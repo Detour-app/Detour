@@ -413,6 +413,13 @@ are identical on all three and belong in `commonMain`; the *glyph* (`ImageVector
 `Maneuver.TYPE_*` / SF Symbol) is per-platform and must stay so — iOS's collapses are legitimate
 and would be destroyed by a shared glyph mapping.
 
+**A second table pair since #1082: the car's turn-card glyphs.** `maneuverIcon` in
+`app/…/car/NavScreen.kt` maps each `Maneuver` type to an `app/src/main/res/drawable/ic_car_maneuver_*.xml`
+drawable. The 12 non-roundabout drawables are hand-copied path data of the `Icons.Rounded.*` glyphs
+`signIcon` draws on the phone, and the car draws one fixed roundabout glyph
+(`ic_car_maneuver_roundabout.xml`) where the phone's `RoundaboutGlyph` follows the real exit angle.
+Nothing checks the two against each other: changing a `signIcon` arrow means changing its drawable too.
+
 **Blocks stage 3: no.** Not a stage-3 machine — stage 3 is the three hazard machines, and the nav
 vocabulary is explicitly **out of scope** at `specs/stage-3-hazard-machines-to-shared.md:122-124`.
 This is the register's clearest candidate for a standalone commit that needs no stage at all.
