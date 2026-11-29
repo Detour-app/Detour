@@ -38,6 +38,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.style.TextAlign
@@ -45,6 +46,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.Observer
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.compose.currentStateAsState
 import androidx.lifecycle.lifecycleScope
 import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavKey
@@ -62,6 +64,7 @@ import com.jellemax.detour.nav.tripNotificationStack
 import com.jellemax.detour.nav.updateNotificationStack
 import com.jellemax.detour.data.Oidc
 import com.jellemax.detour.auth.PendingSignIn
+import com.jellemax.detour.map.phoneDrivingLocked
 import com.jellemax.detour.ble.BleNavServer
 import com.jellemax.detour.data.Account
 import com.jellemax.detour.data.Auth
@@ -96,6 +99,7 @@ import com.jellemax.detour.update.UpdateChecker
 import com.jellemax.detour.ui.BadgesScreen
 import com.jellemax.detour.ui.InstalledNotesDialog
 import com.jellemax.detour.ui.CircleDetailScreen
+import com.jellemax.detour.ui.currentStartupAsk
 import com.jellemax.detour.ui.CirclesScreen
 import com.jellemax.detour.ui.CoverageMapScreen
 import com.jellemax.detour.ui.CrashPrompts
@@ -188,12 +192,12 @@ class MainActivity : ComponentActivity() {
                     // car is projecting. The car screens carry the whole drive.
                     // An overlay, not a swap: AppRoot stays composed underneath
                     // so its map, back stack and any phone nav survive a connect.
-                    val projecting = rememberProjecting()
+                    val locked = rememberPhoneDrivingLocked()
                     Box(
-                        Modifier.fillMaxSize().then(if (projecting) Modifier.clearAndSetSemantics {} else Modifier),
+                        Modifier.fillMaxSize().then(if (locked) Modifier.clearAndSetSemantics {} else Modifier),
                         propagateMinConstraints = true,
                     ) { AppRoot() }
-                    if (projecting) PhoneDrivingLock()
+                    if (locked) PhoneDrivingLock()
                 }
             }
         }
@@ -334,6 +338,22 @@ private fun rememberProjecting(): Boolean {
         onDispose { live.removeObserver(obs) }
     }
     return projecting
+}
+
+/**
+ * [phoneDrivingLocked] for this activity. Permissions and the explainer's
+ * Continue are not observable, so they are re-read on every lifecycle change:
+ * the system permission dialog and app settings both resume the activity on
+ * the way back, which is when a grant shows up and the lock returns.
+ */
+@Composable
+private fun rememberPhoneDrivingLocked(): Boolean {
+    val ctx = LocalContext.current
+    val projecting = rememberProjecting()
+    val signInBusy by PendingSignIn.busy.collectAsStateWithLifecycle()
+    val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
+    val startup = remember(ctx, lifecycle, projecting) { currentStartupAsk(ctx) }
+    return phoneDrivingLocked(projecting, startup, signInBusy)
 }
 
 /** Covers [AppRoot] while projecting: an opaque Surface takes every touch, and Back goes nowhere. */

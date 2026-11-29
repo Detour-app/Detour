@@ -147,4 +147,19 @@ class PermissionPolicyTest {
             startupAsk(missing = true, explainerShown = true, locationGranted = false),
         )
     }
+
+    @Test
+    fun theDrivingLockStandsAsideUntilThePhoneHasNothingLeftToAsk() {
+        // Projecting with everything settled: the car screen carries the drive.
+        assertTrue(phoneDrivingLocked(projecting = true, startup = StartupAsk.READY, signInBusy = false))
+        // A fresh install started on the car: the explainer must be reachable,
+        // since the car screen sends the rider to the phone to grant location.
+        assertFalse(phoneDrivingLocked(projecting = true, startup = StartupAsk.EXPLAIN, signInBusy = false))
+        // Location refused: the denied snackbar's way back is on the phone too.
+        assertFalse(phoneDrivingLocked(projecting = true, startup = StartupAsk.LOCATION_DENIED, signInBusy = false))
+        // The login tab is open, or its code is being exchanged.
+        assertFalse(phoneDrivingLocked(projecting = true, startup = StartupAsk.READY, signInBusy = true))
+        // Not projecting: never locked.
+        assertFalse(phoneDrivingLocked(projecting = false, startup = StartupAsk.READY, signInBusy = false))
+    }
 }
