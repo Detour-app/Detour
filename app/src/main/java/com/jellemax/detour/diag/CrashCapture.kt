@@ -42,7 +42,15 @@ object CrashCapture {
     @Suppress("TooGenericExceptionCaught")
     private fun record(e: Throwable, versionName: String) {
         try {
-            CrashStore.writeBlocking(System.currentTimeMillis(), e.stackTraceToString(), versionName)
+            // Read before the stack trace is built, so the numbers are the
+            // heap the crash left, not the heap plus this handler (#1065).
+            val rt = Runtime.getRuntime()
+            val usedBytes = rt.totalMemory() - rt.freeMemory()
+            val maxBytes = rt.maxMemory()
+            val now = System.currentTimeMillis()
+            CrashStore.writeBlocking(now, e.stackTraceToString(), versionName)
+            // After the crash is safe: a breadcrumb must not cost the report.
+            HeapSample.record(now, usedBytes, maxBytes)
             EventLog.record(EventKind.CRASH, e.javaClass.name)
             // The writer thread won't get to the CRASH line before the process dies.
             EventSink.flushBlocking()

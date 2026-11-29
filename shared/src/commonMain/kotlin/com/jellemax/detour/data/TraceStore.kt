@@ -75,10 +75,17 @@ object TraceStore {
      * cannot see a matching version paired with the previous parse — the same
      * shape, and the same reason, as `Coverage.Cache`.
      */
-    private class PointsCache(val version: Int, val segments: List<List<TracePoint>>)
+    private class PointsCache(val version: Int, val segments: List<List<TracePoint>>) {
+        /** Counted once here, so [cachedPointCount] is a field read. */
+        val points = segments.sumOf { it.size }
+    }
 
     @Volatile
     private var pointsCache: PointsCache? = null
+
+    /** Points held by the parsed history cache, or null when nothing is
+     *  parsed: the size of what a heap breadcrumb ([HeapLog]) asks about. */
+    fun cachedPointCount(): Int? = pointsCache?.points
 
     private class Cache(val version: Int, val traces: List<List<LatLon>>)
 
