@@ -125,13 +125,7 @@ internal fun rememberMapPermissions(
     // recreation while the explainer is up raises it again, which is right —
     // its Continue has not been pressed yet.
     LaunchedEffect(Unit) {
-        val missing = startupPermissionsToAsk(
-            sdkInt = Build.VERSION.SDK_INT,
-            granted = requiredStartupPermissions(Build.VERSION.SDK_INT).filterTo(mutableSetOf()) {
-                ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED
-            },
-        ).isNotEmpty()
-        when (startupAsk(missing, Settings.permissionExplainerShown(), hasLocationPermission(context))) {
+        when (currentStartupAsk(context)) {
             StartupAsk.READY -> ready()
             StartupAsk.EXPLAIN -> s.showPermissionExplainer = true
             StartupAsk.LOCATION_DENIED -> s.error = LOCATION_DENIED_ERROR
@@ -155,6 +149,17 @@ internal fun rememberMapPermissions(
         recordHandedOffTrip = recording::recordHandedOffTrip,
         dropPendingTrip = recording::dropPendingTrip,
     )
+}
+
+/** [startupAsk] for what this install holds right now; MainActivity's driving lock reads it too. */
+internal fun currentStartupAsk(context: Context): StartupAsk {
+    val missing = startupPermissionsToAsk(
+        sdkInt = Build.VERSION.SDK_INT,
+        granted = requiredStartupPermissions(Build.VERSION.SDK_INT).filterTo(mutableSetOf()) {
+            ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED
+        },
+    ).isNotEmpty()
+    return startupAsk(missing, Settings.permissionExplainerShown(), hasLocationPermission(context))
 }
 
 /**

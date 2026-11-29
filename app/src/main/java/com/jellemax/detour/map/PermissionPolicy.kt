@@ -67,6 +67,17 @@ fun startupAsk(missing: Boolean, explainerShown: Boolean, locationGranted: Boole
 }
 
 /**
+ * Whether the phone-driving lock covers the app while the car is [projecting].
+ *
+ * Only once [startup] is [StartupAsk.READY] and no sign-in is [signInBusy]: the
+ * explainer, the denied-location way back and the login tab all live on the
+ * phone, and the car screen sends the rider there to grant location. A lock
+ * over them would leave a fresh install started on the car with no way in.
+ */
+fun phoneDrivingLocked(projecting: Boolean, startup: StartupAsk, signInBusy: Boolean): Boolean =
+    projecting && startup == StartupAsk.READY && !signInBusy
+
+/**
  * Which of [requiredStartupPermissions] to ask for at first composition, given
  * the ones already [granted]. Empty means the map can start as it is.
  *
