@@ -243,7 +243,7 @@ internal fun RouteProgressTrack(fraction: Float, modifier: Modifier = Modifier) 
  *  the rest of the HUD's wording, in `:shared`. Null draws nothing, which is how
  *  callers say "no posted limit here". */
 @Composable
-fun SpeedLimitSign(text: String?, size: Dp = 64.dp, modifier: Modifier = Modifier) {
+fun SpeedLimitSign(text: String?, modifier: Modifier = Modifier, size: Dp = 64.dp) {
     if (text == null) return
     Box(
         modifier

@@ -152,8 +152,8 @@ private fun GlassRailButton(
     icon: ImageVector,
     contentDescription: String,
     onClick: () -> Unit,
-    tinted: Boolean = false,
     modifier: Modifier = Modifier,
+    tinted: Boolean = false,
 ) {
     Card(
         onClick = onClick,

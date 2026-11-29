@@ -425,10 +425,10 @@ fun HubRow(
     icon: ImageVector,
     title: String,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
     subtitle: String? = null,
     trailingText: String? = null,
     trailingCount: Int? = null,
-    modifier: Modifier = Modifier,
     paintCard: Boolean = true,
 ) {
     val row: @Composable () -> Unit = {

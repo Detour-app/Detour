@@ -180,7 +180,7 @@ class ArchitectureTest {
     @Test
     fun `detekt baselines only shrink`() {
         val pinned = mapOf(
-            "config/detekt/baseline-app.xml" to 128,
+            "config/detekt/baseline-app.xml" to 121,
             "config/detekt/baseline-shared.xml" to 62,
         )
         val errors = pinned.mapNotNull { (path, ceiling) ->
