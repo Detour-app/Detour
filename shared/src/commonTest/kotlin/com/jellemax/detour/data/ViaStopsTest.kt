@@ -223,6 +223,24 @@ class ViaStopsTest {
         assertTrue(ride.along.meters > turnaround + 100.0, "on the way back: ${ride.along.meters} m")
     }
 
+    /** #1084: turned 100 m short of an out-and-back's turnaround and ridden
+     *  back in 4 m fixes. The snap holds through the first few metres back,
+     *  then follows the return leg, well inside the 60 m off-route escape. */
+    @Test fun anEarlyUTurnOnAnOutAndBackReachesTheReturnLeg() {
+        val step = 20.0 / 111_320.0
+        val outbound = (0..20).map { LatLon(50.0 + it * step, 3.0) }
+        val line = outbound + outbound.reversed().drop(1)
+        val turnaround = NavEngine.lengthMeters(outbound)
+        val turnedAt = turnaround - 100.0
+        var ride: ViaStops.Ride? = null
+        for (m in 0..turnedAt.toInt() step 4) ride = ViaStops.follow(ride, line, emptyList(), LatLon(50.0 + m / 111_320.0, 3.0), OFF_M)
+        for (back in 4..40 step 4) {
+            ride = ViaStops.follow(ride, line, emptyList(), LatLon(50.0 + (turnedAt - back) / 111_320.0, 3.0), OFF_M)
+            assertTrue(ride.along.offRouteMeters < 25.0, "$back m back: ${ride.along.offRouteMeters} m off")
+        }
+        assertEquals(turnaround + 140.0, ride!!.along.meters, absoluteTolerance = 4.5)
+    }
+
     /** #921: an out-and-back from the rider ends where it starts, and so does
      *  a round loop; a line to somewhere else does not. */
     @Test

@@ -26,13 +26,21 @@ object NavEngine {
     private const val LATER_LEG_MARGIN_METERS = 0.5
 
     /** How much further along than twice its distance back [advance] may
-     *  move a fix that sits behind its start. The window's first segment
-     *  can't snap behind [Along.meters], so such a fix scores worse there
-     *  than on a return leg riding the same tarmac, and the snap would jump
-     *  across the turnaround on a metre of jitter (#1084). A real U-turn
-     *  close to the turnaround moves about twice the distance ridden back,
-     *  plus the bit still short of it; this covers the bit. */
+     *  move a fix that sits behind its start. [advance] can't snap behind
+     *  where it started, so such a fix scores worse on its own road than on
+     *  a return leg riding the same tarmac, and the snap would jump across
+     *  the turnaround on a metre of jitter (#1084). A real U-turn close to
+     *  the turnaround moves about twice the distance ridden back, plus the
+     *  bit still short of it; this covers the bit. */
     private const val TURNAROUND_SLACK_METERS = 10.0
+
+    /** How far behind where it started a fix has to be before [advance]
+     *  takes it as a U-turn rather than holding it (#1084). Above standstill
+     *  jitter and a predicted marker's overshoot, which are a few metres;
+     *  well under the 60 m off-route escape in `ViaStops.follow` and the
+     *  marker loop's unsnap, so an early U-turn reaches the return leg
+     *  before either fires. */
+    private const val U_TURN_BACK_METERS = 20.0
 
     /** [NavEngine.cut]'s two halves of a route: the road behind you and the
      *  road ahead, sharing only the point they meet at. */
@@ -364,7 +372,7 @@ object NavEngine {
      * past a turnaround onto the return leg, so of equally near segments the
      * earliest wins ([LATER_LEG_MARGIN_METERS]), and a fix behind where it
      * started only crosses to the return leg once it is far enough back to
-     * have turned ([TURNAROUND_SLACK_METERS]).
+     * have turned ([U_TURN_BACK_METERS], [TURNAROUND_SLACK_METERS]).
      *
      * When [pos] is beyond the window — the app was in the background, or a fix
      * jumped — the snap clamps to the far end of the window and says so in
@@ -441,34 +449,56 @@ object NavEngine {
 
     /**
      * [from] held, with [pos]'s distance to it, when [best], on a later
-     * segment, beat [from]'s own only because the snap can't go back along
-     * it: [pos] is behind [from] there, no further from that segment than
-     * [bestDist] (within [LATER_LEG_MARGIN_METERS]), and [best] is further
-     * along than twice that distance back plus [TURNAROUND_SLACK_METERS].
-     * That is the return leg of an out-and-back seen from a metre of jitter,
-     * not a rider who turned. [best] otherwise.
+     * segment, beat the road the rider is on only because [advance] can't
+     * go back along it: [pos] is less than [U_TURN_BACK_METERS] behind [from]
+     * on the road leading up to it, no further from that road than [bestDist]
+     * (within [LATER_LEG_MARGIN_METERS]), and [best] is further along than
+     * twice that distance back plus [TURNAROUND_SLACK_METERS]. That is the
+     * return leg of an out-and-back seen from jitter, not a rider who turned.
+     * [best] otherwise.
      */
     private fun heldAtTurnaround(line: List<LatLon>, pos: LatLon, from: Along?, best: Along, bestDist: Double): Along {
         if (from == null || best.index == from.index) return best
-        val a = line[from.index]
-        val b = line[from.index + 1]
+        val back = behindOnRoad(line, pos, from)
+        val held = back.first < U_TURN_BACK_METERS &&
+            back.second <= bestDist + LATER_LEG_MARGIN_METERS &&
+            best.meters - from.meters > 2.0 * back.first + TURNAROUND_SLACK_METERS
+        if (!held) return best
         val mPerLon = 111_320.0 * cos(pos.lat * PI / 180.0)
-        val ax = (a.lon - pos.lon) * mPerLon
-        val ay = (a.lat - pos.lat) * 111_320.0
-        val dx = (b.lon - pos.lon) * mPerLon - ax
-        val dy = (b.lat - pos.lat) * 111_320.0 - ay
-        val segLen2 = dx * dx + dy * dy
-        if (segLen2 == 0.0) return best
-        val tRaw = -(ax * dx + ay * dy) / segLen2
-        val tFrom = startT(line, from)
-        val behindMeters = (tFrom - tRaw) * segmentMeters(a, b)
-        val tBack = max(0.0, tRaw)
-        val crossed = behindMeters > 0.0 &&
-            hypot(ax + tBack * dx, ay + tBack * dy) <= bestDist + LATER_LEG_MARGIN_METERS &&
-            best.meters - from.meters > 2.0 * behindMeters + TURNAROUND_SLACK_METERS
-        return if (crossed) {
-            from.copy(offRouteMeters = hypot(ax + tFrom * dx, ay + tFrom * dy), beyondWindow = false)
-        } else best
+        val off = hypot((from.at.lon - pos.lon) * mPerLon, (from.at.lat - pos.lat) * 111_320.0)
+        return from.copy(offRouteMeters = off, beyondWindow = false)
+    }
+
+    /**
+     * [pos] snapped onto the road up to [from], from [from] back to
+     * [U_TURN_BACK_METERS] behind it (the segment reaching past that whole):
+     * how far behind [from] the snap is, and how far [pos] is from it.
+     */
+    private fun behindOnRoad(line: List<LatLon>, pos: LatLon, from: Along): Pair<Double, Double> {
+        val mPerLon = 111_320.0 * cos(pos.lat * PI / 180.0)
+        var behind = 0.0
+        var dist = Double.MAX_VALUE
+        var i = from.index
+        var segStart = from.indexMeters
+        var tEnd = startT(line, from)
+        while (i >= 0 && from.meters - segStart - tEnd * segmentMeters(line[i], line[i + 1]) < U_TURN_BACK_METERS) {
+            val segment = segmentMeters(line[i], line[i + 1])
+            val ax = (line[i].lon - pos.lon) * mPerLon
+            val ay = (line[i].lat - pos.lat) * 111_320.0
+            val dx = (line[i + 1].lon - pos.lon) * mPerLon - ax
+            val dy = (line[i + 1].lat - pos.lat) * 111_320.0 - ay
+            val segLen2 = dx * dx + dy * dy
+            val t = if (segLen2 == 0.0) 0.0 else (-(ax * dx + ay * dy) / segLen2).coerceIn(0.0, tEnd)
+            val d = hypot(ax + t * dx, ay + t * dy)
+            if (d < dist) {
+                dist = d
+                behind = from.meters - (segStart + t * segment)
+            }
+            i--
+            if (i >= 0) segStart -= segmentMeters(line[i], line[i + 1])
+            tEnd = 1.0
+        }
+        return behind to dist
     }
 
     /** How far [from] is along the segment it sat on, 0..1; 0 with no [from]. */
