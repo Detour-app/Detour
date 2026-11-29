@@ -22,7 +22,8 @@ object NavEngine {
      *  point picked the winner: it picked the return leg hundreds of metres
      *  before the turnaround (#1084). Half a metre is far above that noise.
      *  It costs lag past a vertex: half a metre for a fix on the line, and
-     *  for one `o` m off it about √o m (~3 m at 10 m off, ~4.5 m at 20 m). */
+     *  for one `o` m off it about √o m (~3 m at 10 m off, ~4.5 m at 20 m).
+     *  Only in a window: a full search takes the nearest, as a reseed must. */
     private const val LATER_LEG_MARGIN_METERS = 0.5
 
     /** How much further along than twice its distance back [advance] may
@@ -403,6 +404,11 @@ object NavEngine {
         // they are riding out on, and only going forward tells them apart.
         // Applies to the window's first segment only.
         var tFrom = startT(line, from.takeIf { windowed })
+        // Windowed only. A full search is a reseed, and nothing says the
+        // rider is on the earlier leg: with the margin it would always seed
+        // the outbound leg of an out-and-back, and a rider on the way back
+        // would be pinned there, facing the wrong way, by the window.
+        val margin = laterLegMargin(windowed)
         for (i in first until last) {
             val ax = (line[i].lon - pos.lon) * mPerLon
             val ay = (line[i].lat - pos.lat) * mPerLat
@@ -414,7 +420,7 @@ object NavEngine {
                 else max(tFrom, min(1.0, -(ax * dx + ay * dy) / segLen2))
             val d = hypot(ax + t * dx, ay + t * dy)
             // Earliest wins a tie: see [LATER_LEG_MARGIN_METERS].
-            if (d < bestDist - LATER_LEG_MARGIN_METERS) {
+            if (d < bestDist - margin) {
                 bestDist = d
                 bestT = t
                 best = Along(
@@ -500,6 +506,9 @@ object NavEngine {
         }
         return behind to dist
     }
+
+    /** [LATER_LEG_MARGIN_METERS] in a window, none in a full search. */
+    private fun laterLegMargin(windowed: Boolean): Double = if (windowed) LATER_LEG_MARGIN_METERS else 0.0
 
     /** How far [from] is along the segment it sat on, 0..1; 0 with no [from]. */
     private fun startT(line: List<LatLon>, from: Along?): Double {

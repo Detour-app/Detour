@@ -520,6 +520,24 @@ class NavEngineTest {
     }
 
     @Test
+    fun aFullSearchReseedTakesTheNearestLegNotTheEarliest() {
+        // #1084 review: the earliest-wins margin is for the window only. A
+        // reseed (no from) on the way back, a fraction of a metre nearer the
+        // return leg's lane, must land on the return leg as on main, and the
+        // window must carry on homeward from there.
+        val step = 20.0 / 111_320.0
+        val lane = 0.6 / metrePerLon
+        val line = (0..10).map { LatLon(50.0 + it * step, 3.0) } +
+            (9 downTo 0).map { LatLon(50.0 + it * step, 3.0 + lane) }
+        val turnaround = NavEngine.lengthMeters(line.take(11))
+        val seed = NavEngine.advance(line, LatLon(50.0 + 5.5 * step, 3.0 + 0.5 / metrePerLon), null)
+        assertTrue(seed.meters > turnaround, "reseeded ${seed.meters - turnaround} m from the turnaround")
+        assertEquals(turnaround + 90.0, seed.meters, absoluteTolerance = 0.5)
+        val on = NavEngine.advance(line, LatLon(50.0 + 4.5 * step, 3.0 + 0.5 / metrePerLon), seed)
+        assertEquals(turnaround + 110.0, on.meters, absoluteTolerance = 0.5)
+    }
+
+    @Test
     fun advanceReportsHowFarOffItsOwnLegTheRiderIs() {
         // Out and back on two lanes 71 m apart, long enough that the window
         // cannot see the return leg from the outbound one. Standing on the
