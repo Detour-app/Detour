@@ -16,9 +16,10 @@ still advertises finished work is worse than no list.
   iPhone to check the wake. Scope and notes: #702 (closed as parked).
 - **Running the iPhone section-average chip.** The trajectcontrole average
   readout's iOS half (`SectionAverageHolder`, `SectionReadingWatcher` and the
-  SwiftUI chip) compiles and links in CI's `ios.yml`, but `iosApp/` has no test
-  target and nothing has ever run it. It needs a Mac session with the simulator
-  or an iPhone, replaying `trajectcontrole.txt`. The car half is on the
+  SwiftUI chip) compiles and links in CI's `ios.yml`, but the only Swift test
+  target (`DetourTests`) doesn't cover it, and nothing has ever run it. It needs
+  a Mac session with the simulator or an iPhone, replaying
+  `tools/mocklocation/routes/trajectcontrole.txt`. The car half is on the
   field-test checklist (#809). Notes: #34 (closed as parked).
 - **Push-to-talk, again.** The relay drops voice frames today. What comes back
   will be Opus over binary frames rather than the base64'd PCM the old server
