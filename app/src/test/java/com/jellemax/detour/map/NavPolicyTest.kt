@@ -672,8 +672,9 @@ class NavPolicyTest {
         assertFalse(NavPolicy.headingOffRoute(0f, 20.0, line, pos, null))
     }
 
-    /** Only a reversed segment excuses the course: a rider snapped onto the
-     *  northbound road after a corner, still heading east past it, is off. */
+    /** A segment matching the course excuses it only reversed or alongside: a
+     *  rider snapped onto the northbound road after a corner, still heading
+     *  east past the end of the eastbound one, is off. */
     @Test
     fun ridingStraightOnPastACornerIsStillHeadingOffRoute() {
         val line = listOf(LatLon(52.0, 5.0), LatLon(52.0, 5.005), LatLon(52.005, 5.005))
