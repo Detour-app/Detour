@@ -49,8 +49,13 @@ object CrashCapture {
             val maxBytes = rt.maxMemory()
             val now = System.currentTimeMillis()
             CrashStore.writeBlocking(now, e.stackTraceToString(), versionName)
-            // After the crash is safe: a breadcrumb must not cost the report.
-            HeapSample.record(now, usedBytes, maxBytes)
+            // After the crash is safe, and in its own catch: a breadcrumb that
+            // fails (an OOM on its string) must not cost the CRASH line or the flush.
+            try {
+                HeapSample.record(now, usedBytes, maxBytes)
+            } catch (t: Throwable) {
+                // The CRASH line still matters more than the heap line.
+            }
             EventLog.record(EventKind.CRASH, e.javaClass.name)
             // The writer thread won't get to the CRASH line before the process dies.
             EventSink.flushBlocking()
