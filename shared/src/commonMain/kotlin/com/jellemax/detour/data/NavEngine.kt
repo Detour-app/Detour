@@ -395,13 +395,6 @@ object NavEngine {
         // they are riding out on, and only going forward tells them apart.
         // Applies to the window's first segment only.
         var tFrom = startT(line, from.takeIf { windowed })
-        // How far behind [from] the rider is along its segment, and how near
-        // that segment would be if the snap could go back: what the
-        // turnaround gate after the loop needs.
-        var behindMeters = 0.0
-        var backDist = Double.MAX_VALUE
-        var held = best
-        var heldT = 0.0
         for (i in first until last) {
             val ax = (line[i].lon - pos.lon) * mPerLon
             val ay = (line[i].lat - pos.lat) * mPerLat
@@ -409,14 +402,9 @@ object NavEngine {
             val dy = (line[i + 1].lat - pos.lat) * mPerLat - ay
             val segLen2 = dx * dx + dy * dy
             val segment = segmentMeters(line[i], line[i + 1])
-            val tRaw = if (segLen2 == 0.0) 0.0 else -(ax * dx + ay * dy) / segLen2
-            val t = max(tFrom, min(1.0, tRaw))
+            val t = if (segLen2 == 0.0) 0.0
+                else max(tFrom, min(1.0, -(ax * dx + ay * dy) / segLen2))
             val d = hypot(ax + t * dx, ay + t * dy)
-            if (windowed && i == first && tRaw < tFrom) {
-                behindMeters = (tFrom - tRaw) * segment
-                val tBack = max(0.0, tRaw)
-                backDist = hypot(ax + tBack * dx, ay + tBack * dy)
-            }
             // Earliest wins a tie: see [LATER_LEG_MARGIN_METERS].
             if (d < bestDist - LATER_LEG_MARGIN_METERS) {
                 bestDist = d
@@ -431,10 +419,6 @@ object NavEngine {
                     offRouteMeters = d,
                 )
             }
-            if (i == first) {
-                held = best
-                heldT = bestT
-            }
             cum += segment
             tFrom = 0.0
         }
@@ -442,12 +426,9 @@ object NavEngine {
         // can't go back: a later segment it is no nearer to than that one,
         // a turnaround away, is the same tarmac the other way. Taken only
         // once the rider has come back far enough to have turned.
-        if (behindMeters > 0.0 && best.index != first && backDist <= bestDist + LATER_LEG_MARGIN_METERS &&
-            best.meters - from!!.meters > 2.0 * behindMeters + TURNAROUND_SLACK_METERS
-        ) {
-            best = held
-            bestT = heldT
-        }
+        // (The held snap is at [from]'s own index, so the clamp test below
+        // never reads the stale bestT for it.)
+        best = heldAtTurnaround(line, pos, from.takeIf { windowed }, best, bestDist)
         // The far end of a window that stops short of the line's end is a
         // clamp, not a snap: the rider is further along than it could see. A
         // window that reaches the end clamps there because the rider is past
@@ -456,6 +437,38 @@ object NavEngine {
             best = best.copy(beyondWindow = true)
         }
         return best
+    }
+
+    /**
+     * [from] held, with [pos]'s distance to it, when [best], on a later
+     * segment, beat [from]'s own only because the snap can't go back along
+     * it: [pos] is behind [from] there, no further from that segment than
+     * [bestDist] (within [LATER_LEG_MARGIN_METERS]), and [best] is further
+     * along than twice that distance back plus [TURNAROUND_SLACK_METERS].
+     * That is the return leg of an out-and-back seen from a metre of jitter,
+     * not a rider who turned. [best] otherwise.
+     */
+    private fun heldAtTurnaround(line: List<LatLon>, pos: LatLon, from: Along?, best: Along, bestDist: Double): Along {
+        if (from == null || best.index == from.index) return best
+        val a = line[from.index]
+        val b = line[from.index + 1]
+        val mPerLon = 111_320.0 * cos(pos.lat * PI / 180.0)
+        val ax = (a.lon - pos.lon) * mPerLon
+        val ay = (a.lat - pos.lat) * 111_320.0
+        val dx = (b.lon - pos.lon) * mPerLon - ax
+        val dy = (b.lat - pos.lat) * 111_320.0 - ay
+        val segLen2 = dx * dx + dy * dy
+        if (segLen2 == 0.0) return best
+        val tRaw = -(ax * dx + ay * dy) / segLen2
+        val tFrom = startT(line, from)
+        val behindMeters = (tFrom - tRaw) * segmentMeters(a, b)
+        val tBack = max(0.0, tRaw)
+        val crossed = behindMeters > 0.0 &&
+            hypot(ax + tBack * dx, ay + tBack * dy) <= bestDist + LATER_LEG_MARGIN_METERS &&
+            best.meters - from.meters > 2.0 * behindMeters + TURNAROUND_SLACK_METERS
+        return if (crossed) {
+            from.copy(offRouteMeters = hypot(ax + tFrom * dx, ay + tFrom * dy), beyondWindow = false)
+        } else best
     }
 
     /** How far [from] is along the segment it sat on, 0..1; 0 with no [from]. */
