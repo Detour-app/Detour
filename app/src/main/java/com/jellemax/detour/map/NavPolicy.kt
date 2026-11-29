@@ -215,8 +215,15 @@ internal object NavPolicy {
      * So a fix is not heading off route when, within [HEADING_TIE_SEGMENTS]
      * either side of [along]'s, a segment that runs the other way from it is
      * as near the rider (to [HEADING_TIE_METERS]) and matches the course: that
-     * is the leg the rider is on. Only a reversed segment counts, so a rider
-     * who rode straight on past a corner is still caught.
+     * is the leg the rider is on.
+     *
+     * A cloverleaf does the same at any angle: the route passes under a bridge
+     * and comes back over it within one window, and a fix by the crossing can
+     * leave the forward snap on the upper road, 90° from a rider still on the
+     * lower one. So a segment that matches the course and is as near also
+     * counts when the rider is *alongside* it, between its ends. A rider who
+     * rode straight on past a corner, or took the other branch of a fork, is
+     * past the end of the segment that matches, so is still caught.
      */
     fun headingOffRoute(
         courseDeg: Float?,
@@ -227,15 +234,16 @@ internal object NavPolicy {
     ): Boolean {
         val bearing = along?.bearingDeg
         if (!headingOffRoute(courseDeg, speedMps, bearing) || bearing == null) return false
-        val own = segmentDistance(line, along.index, pos) ?: return true
+        val own = segmentFoot(line, along.index, pos)?.meters ?: return true
         val first = max(0, along.index - HEADING_TIE_SEGMENTS)
         val last = min(line.size - 2, along.index + HEADING_TIE_SEGMENTS)
         return (first..last).filter { it != along.index && line[it] != line[it + 1] }.none { i ->
-            val d = segmentDistance(line, i, pos)
-            if (d == null || d > own + HEADING_TIE_METERS) return@none false
+            val foot = segmentFoot(line, i, pos)
+            if (foot == null || foot.meters > own + HEADING_TIE_METERS) return@none false
             val other = RoadRoulette.bearingDeg(line[i], line[i + 1])
-            turnDeg(other, bearing) > HALF_TURN_DEG - HEADING_OFF_ROUTE_DEG &&
-                !headingOffRoute(courseDeg, speedMps, other)
+            val reversed = turnDeg(other, bearing) > HALF_TURN_DEG - HEADING_OFF_ROUTE_DEG
+            val alongside = foot.t > 0.0 && foot.t < 1.0
+            (reversed || alongside) && !headingOffRoute(courseDeg, speedMps, other)
         }
     }
 
@@ -245,9 +253,13 @@ internal object NavPolicy {
         return min(diff, FULL_TURN_DEG - diff)
     }
 
-    /** Metres from [pos] to the segment starting at `line[i]`, in the same
+    /** The nearest point to a fix on a segment: [meters] away, [t] of the way
+     *  along it, 0 or 1 when the fix is beyond one of its ends. */
+    private data class Foot(val meters: Double, val t: Double)
+
+    /** [Foot] of [pos] on the segment starting at `line[i]`, in the same
      *  local projection [NavEngine.advance] snaps with; null past the end. */
-    private fun segmentDistance(line: List<LatLon>, i: Int, pos: LatLon): Double? {
+    private fun segmentFoot(line: List<LatLon>, i: Int, pos: LatLon): Foot? {
         val a = line.getOrNull(i) ?: return null
         val b = line.getOrNull(i + 1) ?: return null
         val mPerLat = METERS_PER_DEG_LAT
@@ -258,7 +270,7 @@ internal object NavPolicy {
         val dy = (b.lat - pos.lat) * mPerLat - ay
         val len2 = dx * dx + dy * dy
         val t = if (len2 == 0.0) 0.0 else max(0.0, min(1.0, -(ax * dx + ay * dy) / len2))
-        return hypot(ax + t * dx, ay + t * dy)
+        return Foot(hypot(ax + t * dx, ay + t * dy), t)
     }
 
     /**
