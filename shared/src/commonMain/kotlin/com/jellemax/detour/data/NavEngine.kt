@@ -20,9 +20,19 @@ object NavEngine {
      *  the router hands both legs the same vertices, so a rider on the
      *  outbound leg is as near the return leg as to their own, and floating
      *  point picked the winner: it picked the return leg hundreds of metres
-     *  before the turnaround (#1084). Half a metre is far above that noise
-     *  and costs at most half a metre of lag past a vertex. */
+     *  before the turnaround (#1084). Half a metre is far above that noise.
+     *  It costs lag past a vertex: half a metre for a fix on the line, and
+     *  for one `o` m off it about √o m (~3 m at 10 m off, ~4.5 m at 20 m). */
     private const val LATER_LEG_MARGIN_METERS = 0.5
+
+    /** How much further along than twice its distance back [advance] may
+     *  move a fix that sits behind its start. The window's first segment
+     *  can't snap behind [Along.meters], so such a fix scores worse there
+     *  than on a return leg riding the same tarmac, and the snap would jump
+     *  across the turnaround on a metre of jitter (#1084). A real U-turn
+     *  close to the turnaround moves about twice the distance ridden back,
+     *  plus the bit still short of it; this covers the bit. */
+    private const val TURNAROUND_SLACK_METERS = 10.0
 
     /** [NavEngine.cut]'s two halves of a route: the road behind you and the
      *  road ahead, sharing only the point they meet at. */
@@ -352,7 +362,9 @@ object NavEngine {
      * same tarmac twice, because both legs are equally near. A forward window
      * cannot go backwards past where it started. It can still reach
      * past a turnaround onto the return leg, so of equally near segments the
-     * earliest wins ([LATER_LEG_MARGIN_METERS]).
+     * earliest wins ([LATER_LEG_MARGIN_METERS]), and a fix behind where it
+     * started only crosses to the return leg once it is far enough back to
+     * have turned ([TURNAROUND_SLACK_METERS]).
      *
      * When [pos] is beyond the window — the app was in the background, or a fix
      * jumped — the snap clamps to the far end of the window and says so in
@@ -383,6 +395,13 @@ object NavEngine {
         // they are riding out on, and only going forward tells them apart.
         // Applies to the window's first segment only.
         var tFrom = startT(line, from.takeIf { windowed })
+        // How far behind [from] the rider is along its segment, and how near
+        // that segment would be if the snap could go back: what the
+        // turnaround gate after the loop needs.
+        var behindMeters = 0.0
+        var backDist = Double.MAX_VALUE
+        var held = best
+        var heldT = 0.0
         for (i in first until last) {
             val ax = (line[i].lon - pos.lon) * mPerLon
             val ay = (line[i].lat - pos.lat) * mPerLat
@@ -390,9 +409,14 @@ object NavEngine {
             val dy = (line[i + 1].lat - pos.lat) * mPerLat - ay
             val segLen2 = dx * dx + dy * dy
             val segment = segmentMeters(line[i], line[i + 1])
-            val t = if (segLen2 == 0.0) 0.0
-                else max(tFrom, min(1.0, -(ax * dx + ay * dy) / segLen2))
+            val tRaw = if (segLen2 == 0.0) 0.0 else -(ax * dx + ay * dy) / segLen2
+            val t = max(tFrom, min(1.0, tRaw))
             val d = hypot(ax + t * dx, ay + t * dy)
+            if (windowed && i == first && tRaw < tFrom) {
+                behindMeters = (tFrom - tRaw) * segment
+                val tBack = max(0.0, tRaw)
+                backDist = hypot(ax + tBack * dx, ay + tBack * dy)
+            }
             // Earliest wins a tie: see [LATER_LEG_MARGIN_METERS].
             if (d < bestDist - LATER_LEG_MARGIN_METERS) {
                 bestDist = d
@@ -407,8 +431,22 @@ object NavEngine {
                     offRouteMeters = d,
                 )
             }
+            if (i == first) {
+                held = best
+                heldT = bestT
+            }
             cum += segment
             tFrom = 0.0
+        }
+        // A fix behind [from] that only lost its own segment because the snap
+        // can't go back: a later segment it is no nearer to than that one,
+        // a turnaround away, is the same tarmac the other way. Taken only
+        // once the rider has come back far enough to have turned.
+        if (behindMeters > 0.0 && best.index != first && backDist <= bestDist + LATER_LEG_MARGIN_METERS &&
+            best.meters - from!!.meters > 2.0 * behindMeters + TURNAROUND_SLACK_METERS
+        ) {
+            best = held
+            bestT = heldT
         }
         // The far end of a window that stops short of the line's end is a
         // clamp, not a snap: the rider is further along than it could see. A
