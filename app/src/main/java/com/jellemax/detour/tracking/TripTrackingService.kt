@@ -19,8 +19,6 @@ import android.os.SystemClock
 import android.util.Log
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
-import com.jellemax.detour.ble.BleNavServer
-import com.jellemax.detour.ble.BoardTelemetry
 import com.jellemax.detour.data.syncQuietly
 import com.jellemax.detour.data.BadgeDef
 import com.jellemax.detour.data.BadgeStore
@@ -57,52 +55,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlin.math.abs
-
-data class TripStats(
-    val startTimeMs: Long,
-    /** Fixed when the trip began. Switching mode tabs mid-ride must not change
-     *  which stats the running trip is recording, or claim to have recorded. */
-    val mode: TravelMode = TravelMode.CAR,
-    val durationMs: Long = 0,
-    val distanceMeters: Double = 0.0,
-    val currentSpeedMps: Double = 0.0,
-    val topSpeedMps: Double = 0.0,
-    val currentLeanAngleDeg: Double = 0.0,
-    val maxLeanAngleDeg: Double = 0.0,
-    val currentGForce: Double = 0.0,
-    val maxGForce: Double = 0.0,
-    val hardBrakeCount: Int = 0,
-    val hardAccelCount: Int = 0,
-    val hardCornerCount: Int = 0,
-    val stopCount: Int = 0,
-    /** True while the current fix reads over the posted limit, by
-     *  [SpeedLimitTracker.isOverLimit] — the same rule the speed dial reddens
-     *  on, so the card cannot contradict the sign next to it. A live HUD
-     *  signal, not a count; carries the previous value forward on a fix with no
-     *  real speed measurement rather than flickering off. */
-    val currentlyOverLimit: Boolean = false,
-)
-
-/** Latest location fix, published live for the map (fog, navigation) and the
- *  HUD. `speedMps` is the best available source — fresh OBD2, else board
- *  telemetry, else the phone's GPS — not necessarily GPS. Auto-start/stop and
- *  the fog trace deliberately stay on raw GPS; see onLocation. */
-data class Fix(
-    val lat: Double,
-    val lon: Double,
-    val speedMps: Double,
-    val bearingDeg: Float?,
-    val accuracyMeters: Float,
-    /** Provider wall-clock UTC ([android.location.Location.getTime]). For anything that
-     *  leaves this device: a peer reading a convoy or circle position has no way to
-     *  interpret our uptime. */
-    val timeMs: Long,
-    /** Monotonic, on [android.os.SystemClock.elapsedRealtime]'s basis. For measuring this
-     *  fix's *own age*, which is the only thing [timeMs] was ever wrong for: subtracting
-     *  a provider wall clock from ours compares two clocks that only usually agree, so a
-     *  device clock running persistently fast biases every answer in one direction. */
-    val elapsedRealtimeMs: Long,
-)
 
 /**
  * Always-on foreground service that scales its location appetite to what the
@@ -259,12 +211,12 @@ class TripTrackingService : Service() {
          *  a few missed writes are a hiccup, not a disconnect, so this stays a
          *  multiple of that rather than matching it 1:1. Past this, fall back to
          *  the phone's own sensors rather than freezing on a stale board number. */
-        private const val BOARD_TELEMETRY_STALE_MS = 2_000L
+        internal const val BOARD_TELEMETRY_STALE_MS = 2_000L
         /** Same reasoning as [BOARD_TELEMETRY_STALE_MS]: a disconnected/stalled
          *  OBD2 adapter must read as stale, not freeze on its last speed. The
          *  poll loop ticks every ~1s (see Obd2Connection.POLL_INTERVAL_MS); 3s
          *  tolerates one or two missed polls before falling back to GPS. */
-        private const val OBD_TELEMETRY_STALE_MS = 3_000L
+        internal const val OBD_TELEMETRY_STALE_MS = 3_000L
         /** A near-zero OBD2 speed is ignored when the phone's own GPS is this sure the
          *  vehicle is moving — an always-hot ELM327 dongle keeps reporting 0 km/h from a
          *  parked car while its owner walks or cycles past, and _lastFix (unlike the
@@ -607,51 +559,6 @@ class TripTrackingService : Service() {
     /** Throttles the 5 Hz stats publish out of [gForceListener]. Not part of
      *  the recorded trip, so it stays here rather than in [TripSession]. */
     private var lastSensorEmitMs = 0L
-
-    /**
-     * The board's own GPS and IMU, treated as truth over the phone's
-     * FusedLocationProvider/rotation-vector sensor when both are present:
-     * a dash-mounted GPS antenna with clear sky and an IMU bolted to the
-     * bike itself beat a phone in a pocket or a less rigid mount. Position
-     * (lat/lon) stays the phone's alone — only speed and lean are compared
-     * here, see the BLE server for the write side of this.
-     *
-     * `receivedAtMs` is stamped on arrival in [BleNavServer], not sent by the
-     * board, so a stopped or disconnected board reads as stale within
-     * [BOARD_TELEMETRY_STALE_MS] rather than freezing on its last number.
-     */
-    private fun freshBoardTelemetry(): BoardTelemetry? {
-        val telemetry = BleNavServer.boardTelemetry.value ?: return null
-        val age = System.currentTimeMillis() - telemetry.receivedAtMs
-        return if (age in 0..BOARD_TELEMETRY_STALE_MS) telemetry else null
-    }
-
-    /** Mirrors [freshBoardTelemetry] exactly — see its own KDoc for why
-     *  staleness is gated on arrival time rather than trusting the source to
-     *  say when it disconnected. */
-    private fun freshObdTelemetry(): ObdTelemetry? {
-        val telemetry = Obd2Connection.telemetry.value ?: return null
-        val age = System.currentTimeMillis() - telemetry.receivedAtMs
-        return if (age in 0..OBD_TELEMETRY_STALE_MS) telemetry else null
-    }
-
-    /** OBD2 -> board telemetry -> phone GPS, highest priority first, each used
-     *  only while fresh. Single definition of the priority chain that
-     *  onTripLocation's effectiveSpeedMps and _lastFix both read. [obd] and
-     *  [board] default to fresh snapshots; onTripLocation passes the ones it
-     *  already took for that fix so its speed, attribution, engine-summary and
-     *  speedIsReal reads all agree. */
-    private fun resolveDisplaySpeedMps(
-        gpsSpeedMps: Double,
-        mode: TravelMode,
-        obd: ObdTelemetry? = freshObdTelemetry(),
-        board: BoardTelemetry? = freshBoardTelemetry(),
-    ): Double =
-        obdSpeedMpsFrom(obd, gpsSpeedMps, mode)
-            ?: board
-                ?.takeIf { it.hasSpeed }
-                ?.let { it.speedKmh / 3.6 }
-            ?: gpsSpeedMps
 
     /**
      * Shared by [motionSensors]'s two trigger points (a fresh phone reading,
@@ -1282,16 +1189,6 @@ class TripTrackingService : Service() {
         return true
     }
 
-    /** Everything the rest of the per-fix pipeline needs to know about this
-     *  fix's speed, decided once from one telemetry snapshot so no two readers
-     *  can disagree about it. */
-    private data class FixSpeed(
-        val obd: ObdTelemetry?,
-        val effectiveMps: Double,
-        val isReal: Boolean,
-        val recordedFixMs: Long,
-    )
-
     private fun resolveSpeed(location: LocationFix, speed: Double, stats: TripStats): FixSpeed {
         // One OBD2 snapshot for this fix: the speed chain, the attribution
         // counter, the engine-summary fold and speedIsReal all read the same
@@ -1745,26 +1642,6 @@ class TripTrackingService : Service() {
         notifications.build(_stats.value, driveTransitions.stationary, ACTION_END_TRIP)
 }
 
-/** Fresh OBD2 vehicle speed in m/s from an already-taken [telemetry] snapshot,
- *  or null when there is none to trust. Pulled out of the service so one fix
- *  takes a single [com.jellemax.detour.obd2.Obd2Connection.telemetry] snapshot
- *  and feeds it to both the display-speed chain and the attribution counter,
- *  rather than each re-sampling and possibly disagreeing.
- *
- *  `mode.tracksGForce` is currently always true (only CAR and MOTO exist) and
- *  is kept for a future non-g-force mode. The real safeguard is
- *  [TripTrackingService.OBD_ZERO_OVERRIDE_MPS]: a hot dongle in a parked car
- *  reports ~0 km/h, so a near-zero reading is dropped when the phone's own GPS
- *  is sure the vehicle is moving. */
-internal fun obdSpeedMpsFrom(
-    telemetry: ObdTelemetry?,
-    gpsSpeedMps: Double,
-    mode: TravelMode,
-): Double? = telemetry
-    ?.takeIf { mode.tracksGForce && it.hasSpeed }
-    ?.takeUnless { it.speedKmh < 1.0 && gpsSpeedMps > TripTrackingService.OBD_ZERO_OVERRIDE_MPS }
-    ?.let { it.speedKmh / 3.6 }
-
 /** Seconds between [lastMs] and [nowMs], or null when [lastMs] is unset (0) or
  *  the gap is outside [TripFixMath.MIN_FIX_GAP_MS]..[TripFixMath.MAX_FIX_GAP_MS]
  *  — a tunnel, a Doze window, a BT dropout.
@@ -1785,35 +1662,3 @@ internal fun cappedFixDtSec(nowMs: Long, lastMs: Long): Double? =
                 it in TripFixMath.MIN_FIX_GAP_MS..TripFixMath.MAX_FIX_GAP_MS
         }
         ?.let { it / 1000.0 }
-
-/** Which OBD2 adapter the connection loop should be on right now, or null to
- *  stay disconnected. Pure so the connect/disconnect decision is testable
- *  without a service; the caller ([VehicleLinks.desiredObd2Address])
- *  gathers the inputs and acts on the result.
- *
- *  - nothing while parked with the app closed and no trip running (#96);
- *  - a running trip polls its resolved vehicle's adapter — that is the vehicle
- *    you are in, so the one-connection singleton never has to choose (#97). A
- *    resolved vehicle with no adapter means "no OBD for this trip"; only when
- *    NO vehicle resolved do we fall back to the sole configured adapter (and
- *    two-or-more configured is ambiguous, so nothing);
- *  - otherwise, while the UI is up, the first connected mapped vehicle that
- *    has an adapter. */
-internal fun pickObd2Address(
-    tripActive: Boolean,
-    uiVisible: Boolean,
-    tripVehicleResolved: Boolean,
-    tripVehicleObd2Address: String?,
-    connectedObd2Addresses: List<String>,
-    configuredObd2Addresses: List<String>,
-): String? {
-    if (!tripActive && !uiVisible) return null
-    if (tripActive) {
-        // A resolved vehicle without a dongle means "no OBD for this trip",
-        // NOT "guess from the configured set" — guessing dials some other
-        // vehicle's adapter for the whole drive (#96).
-        return if (tripVehicleResolved) tripVehicleObd2Address
-        else configuredObd2Addresses.singleOrNull()
-    }
-    return connectedObd2Addresses.firstOrNull()
-}
