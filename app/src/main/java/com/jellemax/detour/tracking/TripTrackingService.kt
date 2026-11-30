@@ -19,8 +19,6 @@ import android.os.SystemClock
 import android.util.Log
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
-import com.jellemax.detour.ble.BleNavServer
-import com.jellemax.detour.ble.BoardTelemetry
 import com.jellemax.detour.data.syncQuietly
 import com.jellemax.detour.data.BadgeDef
 import com.jellemax.detour.data.BadgeStore
