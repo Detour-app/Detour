@@ -290,7 +290,7 @@ docker compose exec -T keycloak-db sh -c 'pg_dump -U "$POSTGRES_USER" "$POSTGRES
 tail -n 5 detour-db.sql keycloak-db.sql
 ```
 
-Both files must end with `PostgreSQL database dump complete`. If one does not,
+Both files must show `PostgreSQL database dump complete` in those last lines. If one does not,
 stop here. Copy both somewhere off the server.
 
 **2. Remove the two database volumes.** This deletes the old databases; the
