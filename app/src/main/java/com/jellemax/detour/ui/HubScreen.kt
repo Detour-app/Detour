@@ -34,7 +34,6 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -76,8 +75,7 @@ import kotlinx.coroutines.withContext
  * Body is driven entirely by [YouPresenter]/[YouState] (built in an earlier
  * task): profile-or-guest card, a 4-cell stats row, and the RIDES list.
  * Friends and Circles hang off the map's home sheet, and so does Routes, so
- * none of them repeats here (#1024). Settings is both a list row and the
- * top-bar gear: the gear alone was the only way in, and nothing named it.
+ * none of them repeats here (#1024). Settings is reached from its list row.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -105,23 +103,7 @@ fun HubScreen(
     Scaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
-            SubScreenTopBar(stringResource(R.string.hub_title), onBack, scrollBehavior) {
-                IconButton(onClick = onOpenSettings, modifier = Modifier.padding(end = 16.dp)) {
-                    Box(
-                        Modifier
-                            .size(40.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.surfaceContainer),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            Icons.Rounded.Settings,
-                            contentDescription = stringResource(R.string.hub_settings),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-            }
+            SubScreenTopBar(stringResource(R.string.hub_title), onBack, scrollBehavior)
         },
     ) { padding ->
         Column(
