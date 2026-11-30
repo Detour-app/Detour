@@ -7,6 +7,12 @@ The whole stack from published images, rather than a development machine with an
 IDE attached. For what each configuration key means, see
 [`backend/INSTALL.md`](../../backend/INSTALL.md); this covers standing it up.
 
+> **Breaking change: Postgres 19.** Once the compose files here say
+> `postgres:19-alpine`, `docker compose pull && docker compose up -d` is not
+> enough: 19 refuses to start on an existing 18 or 17 volume, taking the API and
+> sign-in down. Dump both databases **before** you update the files:
+> [Postgres 19](#postgres-19-dump-and-restore).
+
 > **Breaking change (2026-09).** Keycloak is no longer in `docker-compose.yml`.
 > It moved to the `docker-compose.idp.yml` layer, and `keycloak-db` is now
 > Postgres 18 (was 17). If you were running
@@ -260,29 +266,66 @@ docker compose run --rm --no-deps --user root --entrypoint chown api -R 1654 /ke
 docker compose restart api
 ```
 
-This release moves `keycloak-db` from Postgres 17 to 18. Postgres does not
-upgrade its data directory across a major version in place. Before `pull`ing,
-dump the realm database:
+### Postgres 19: dump and restore
+
+Needed once, by every existing install, when `db` and `keycloak-db` move to
+`postgres:19-alpine`. Postgres does not upgrade its data directory across a
+major version in place. The same steps work from 18 and from 17. A fresh
+install needs none of this.
+
+Run everything from `docker/prod`. Without the `+idp` layer, leave out
+`keycloak`, `keycloak-db` and their volume.
+
+**1. Dump, with your old compose files still in place.** Stop the writers first,
+so nothing changes after the dump:
 
 ```bash
-docker compose exec -T keycloak-db pg_dump -U keycloak keycloak > kc.sql
+docker compose stop api keycloak
+umask 077   # the dumps hold accounts and every trip
+docker compose exec -T db sh -c 'pg_dump -U "$POSTGRES_USER" "$POSTGRES_DB"' > detour-db.sql
+docker compose exec -T keycloak-db sh -c 'pg_dump -U "$POSTGRES_USER" "$POSTGRES_DB"' > keycloak-db.sql
+tail -n 5 detour-db.sql keycloak-db.sql
 ```
 
-Then, after the new images are up, replace only the `keycloak-db` volume and
-restore into it — never `docker compose down -v`, which would also delete
-`postgres-data` and every trip and trace with it:
+Both files must end with `PostgreSQL database dump complete`. If one does not,
+stop here. Copy both somewhere off the server.
+
+**2. Remove the two database volumes.** This deletes the old databases; the
+dumps are now your only copy. Never use `docker compose down -v`, which deletes
+every other volume too.
 
 ```bash
-docker compose stop keycloak-db
-# The volume is named <project>_keycloak-db-data — "detour_keycloak-db-data" with
-# the default PROJECT_NAME. Confirm the exact name first with `docker volume ls`.
-docker volume rm detour_keycloak-db-data
-docker compose up -d keycloak-db
-docker compose exec -T keycloak-db psql -U keycloak keycloak < kc.sql
+docker compose rm -sf db keycloak-db
+docker volume ls   # confirm the names: <PROJECT_NAME>_postgres-data and so on
+docker volume rm detour_postgres-data detour_keycloak-db-data
 ```
 
-Or accept a fresh realm database: the next start imports the realm again, with no
-accounts (see "The realm" above).
+**3. Update the compose files** (`git pull`, or however you installed them),
+then start the databases alone and restore into them:
+
+```bash
+docker compose pull
+docker compose up -d db keycloak-db
+# -h: wait for the real server, not the temporary one that initialises the volume
+until docker compose exec -T db sh -c 'pg_isready -h localhost -U "$POSTGRES_USER"'; do sleep 2; done
+until docker compose exec -T keycloak-db sh -c 'pg_isready -h localhost -U "$POSTGRES_USER"'; do sleep 2; done
+docker compose exec -T db sh -c 'psql -q -v ON_ERROR_STOP=1 --single-transaction -U "$POSTGRES_USER" "$POSTGRES_DB"' < detour-db.sql
+docker compose exec -T keycloak-db sh -c 'psql -q -v ON_ERROR_STOP=1 --single-transaction -U "$POSTGRES_USER" "$POSTGRES_DB"' < keycloak-db.sql
+```
+
+Do not start the API or Keycloak before the restore: they would create their
+tables in the empty database, and the restore would then fail.
+
+**4. Start the rest** and check that you can sign in and see your trips:
+
+```bash
+docker compose up -d
+```
+
+**Already ran `up -d` on 19?** The databases refuse to start and nothing is
+lost. Set the `image:` of `db` and `keycloak-db` back to the version you had
+(`postgres:18-alpine`; an older `keycloak-db` may be on 17, with its volume
+mounted at `/var/lib/postgresql/data`), start them, and begin at step 1.
 
 ### Keeping the routing graph current
 
