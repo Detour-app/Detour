@@ -275,8 +275,6 @@ fun MapScreen(
     // frame loop further down eases the map toward these targets every frame,
     // which is what turns a sequence of jumps into a glide.
     val defaultZoom by Settings.defaultZoom.collectAsStateWithLifecycle()
-    val mapIcon by Settings.mapIcon.collectAsStateWithLifecycle()
-    val routeColor by Settings.routeColor.collectAsStateWithLifecycle()
     // Held in RetainedMap, not in a remember: these survive a navigation so the
     // camera does not ease back to the default zoom and north-up every time the
     // rider returns to the map. See RetainedMap's camera section.
@@ -545,49 +543,7 @@ fun MapScreen(
         }
     }
 
-    // Push overlay state to the map whenever anything drawable changes. The
-    // layers are created once per style; here we only swap their GeoJSON data.
-    LaunchedEffect(mapOverlays, s.myLocation, s.destination, s.route, radiusKm, mode,
-        directionDeg, s.navigating, visibleCandidates, timedLoopMinutes, s.turnaround) {
-        val overlays = mapOverlays ?: return@LaunchedEffect
-        overlays.render(
-            myLocation = s.myLocation,
-            destination = s.destination ?: s.turnaround, // #889: a "Loop via here" loop keeps its pin
-            routePolyline = s.route?.polyline,
-            reachMeters = reachMeters(
-                hasLocation = s.myLocation != null,
-                navigating = s.navigating,
-                hasDestination = s.destination != null,
-                roundTrip = mode.roundTrip,
-                radiusKm = loopLengthKm(timedLoopMinutes, radiusKm),
-            ),
-            directionDeg = directionDeg?.toInt(),
-            candidates = visibleCandidates.mapIndexed { i, c ->
-                CandidatePin(c.destination, CANDIDATE_COLORS[i % CANDIDATE_COLORS.size])
-            },
-            // The marker loop below owns SRC_POSITION and writes it every frame, so this
-            // render must not touch it. Hide would not mean "leave it alone" — it clears
-            // the source, and this effect is keyed on myLocation, so the dot would be
-            // erased once a second and redrawn by the next frame.
-            positionMarker = PositionMarker.CallerDraws,
-            // Same bearing the camera is easing towards, which is already held
-            // through a stop rather than following the noise below 2 m/s.
-            positionBearingDeg = retained.camTargetBearing?.toDouble(),
-        )
-    }
-
-    // Swapping the vehicle icon only replaces one style image, so it can be its
-    // own effect rather than a key on the render above — which would re-push
-    // every overlay source to change one bitmap.
-    LaunchedEffect(mapOverlays, mapIcon) {
-        mapOverlays?.setPositionIcon(mapIcon)
-    }
-
-    // Same reasoning for the route colour: two paint properties, no reason to
-    // re-serialise the line to change them.
-    LaunchedEffect(mapOverlays, routeColor) {
-        mapOverlays?.setRouteColor(routeColor)
-    }
+    MapOverlayRender(s, retained, radiusKm, mode, directionDeg, visibleCandidates, timedLoopMinutes)
 
     MapFog(s, fogView, fogEnabled, darkTheme, liveFix)
 
