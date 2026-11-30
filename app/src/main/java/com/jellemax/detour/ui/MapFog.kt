@@ -75,7 +75,7 @@ internal fun MapFog(
     // rather than the hole trailing by the prediction lead.
     //
     // It is still set here when there is no fix, because myLocation has a second
-    // writer — the one-shot last-known-location fetch at :474 that centres the map
+    // writer — the one-shot last-known-location fetch in MapScreen that centres the map
     // at startup — and the fog needs a centre in the window before the first fix
     // arrives. Once fixes are flowing the loop owns it.
     LaunchedEffect(liveTrace, s.myLocation) {
