@@ -57,52 +57,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlin.math.abs
 
-data class TripStats(
-    val startTimeMs: Long,
-    /** Fixed when the trip began. Switching mode tabs mid-ride must not change
-     *  which stats the running trip is recording, or claim to have recorded. */
-    val mode: TravelMode = TravelMode.CAR,
-    val durationMs: Long = 0,
-    val distanceMeters: Double = 0.0,
-    val currentSpeedMps: Double = 0.0,
-    val topSpeedMps: Double = 0.0,
-    val currentLeanAngleDeg: Double = 0.0,
-    val maxLeanAngleDeg: Double = 0.0,
-    val currentGForce: Double = 0.0,
-    val maxGForce: Double = 0.0,
-    val hardBrakeCount: Int = 0,
-    val hardAccelCount: Int = 0,
-    val hardCornerCount: Int = 0,
-    val stopCount: Int = 0,
-    /** True while the current fix reads over the posted limit, by
-     *  [SpeedLimitTracker.isOverLimit] — the same rule the speed dial reddens
-     *  on, so the card cannot contradict the sign next to it. A live HUD
-     *  signal, not a count; carries the previous value forward on a fix with no
-     *  real speed measurement rather than flickering off. */
-    val currentlyOverLimit: Boolean = false,
-)
-
-/** Latest location fix, published live for the map (fog, navigation) and the
- *  HUD. `speedMps` is the best available source — fresh OBD2, else board
- *  telemetry, else the phone's GPS — not necessarily GPS. Auto-start/stop and
- *  the fog trace deliberately stay on raw GPS; see onLocation. */
-data class Fix(
-    val lat: Double,
-    val lon: Double,
-    val speedMps: Double,
-    val bearingDeg: Float?,
-    val accuracyMeters: Float,
-    /** Provider wall-clock UTC ([android.location.Location.getTime]). For anything that
-     *  leaves this device: a peer reading a convoy or circle position has no way to
-     *  interpret our uptime. */
-    val timeMs: Long,
-    /** Monotonic, on [android.os.SystemClock.elapsedRealtime]'s basis. For measuring this
-     *  fix's *own age*, which is the only thing [timeMs] was ever wrong for: subtracting
-     *  a provider wall clock from ours compares two clocks that only usually agree, so a
-     *  device clock running persistently fast biases every answer in one direction. */
-    val elapsedRealtimeMs: Long,
-)
-
 /**
  * Always-on foreground service that scales its location appetite to what the
  * phone is doing:
@@ -1783,35 +1737,3 @@ internal fun cappedFixDtSec(nowMs: Long, lastMs: Long): Double? =
                 it in TripFixMath.MIN_FIX_GAP_MS..TripFixMath.MAX_FIX_GAP_MS
         }
         ?.let { it / 1000.0 }
-
-/** Which OBD2 adapter the connection loop should be on right now, or null to
- *  stay disconnected. Pure so the connect/disconnect decision is testable
- *  without a service; the caller ([VehicleLinks.desiredObd2Address])
- *  gathers the inputs and acts on the result.
- *
- *  - nothing while parked with the app closed and no trip running (#96);
- *  - a running trip polls its resolved vehicle's adapter — that is the vehicle
- *    you are in, so the one-connection singleton never has to choose (#97). A
- *    resolved vehicle with no adapter means "no OBD for this trip"; only when
- *    NO vehicle resolved do we fall back to the sole configured adapter (and
- *    two-or-more configured is ambiguous, so nothing);
- *  - otherwise, while the UI is up, the first connected mapped vehicle that
- *    has an adapter. */
-internal fun pickObd2Address(
-    tripActive: Boolean,
-    uiVisible: Boolean,
-    tripVehicleResolved: Boolean,
-    tripVehicleObd2Address: String?,
-    connectedObd2Addresses: List<String>,
-    configuredObd2Addresses: List<String>,
-): String? {
-    if (!tripActive && !uiVisible) return null
-    if (tripActive) {
-        // A resolved vehicle without a dongle means "no OBD for this trip",
-        // NOT "guess from the configured set" — guessing dials some other
-        // vehicle's adapter for the whole drive (#96).
-        return if (tripVehicleResolved) tripVehicleObd2Address
-        else configuredObd2Addresses.singleOrNull()
-    }
-    return connectedObd2Addresses.firstOrNull()
-}
