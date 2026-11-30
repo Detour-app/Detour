@@ -39,11 +39,8 @@ import com.jellemax.detour.data.TripStart
 import com.jellemax.detour.data.TripStore
 import com.jellemax.detour.drive.GravityFrame
 import com.jellemax.detour.drive.HardEventDetector
-import com.jellemax.detour.drive.RoadTypeTracker
-import com.jellemax.detour.drive.SpeedLimitTracker
 import com.jellemax.detour.drive.TripFixMath
 import com.jellemax.detour.obd2.Obd2Connection
-import com.jellemax.detour.obd2.ObdTelemetry
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
