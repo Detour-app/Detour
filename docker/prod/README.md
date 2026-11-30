@@ -19,8 +19,8 @@ IDE attached. For what each configuration key means, see
 > `docker compose -f docker/prod/docker-compose.yml up -d`, that now starts the
 > API and its database **only** — every authenticated request 401s until an
 > issuer is reachable. Set `COMPOSE_FILE` in `.env` (below) and a fresh copy is
-> correct. Upgrading an existing install: dump `keycloak-db` first — see
-> [Upgrading](#upgrading).
+> correct. Upgrading an existing install: dump `keycloak-db` first — the
+> [dump and restore](#postgres-19-dump-and-restore) steps work from 17 too.
 
 ## Before you start
 
@@ -246,6 +246,9 @@ docker compose up -d
 `docker compose` reads `COMPOSE_FILE` from `.env`, so this pulls and recreates
 exactly the layers you run.
 
+If the new compose files move `db` or `keycloak-db` to a newer Postgres major,
+do [Postgres 19: dump and restore](#postgres-19-dump-and-restore) instead.
+
 `DETOUR_IMAGE_TAG=latest` follows `main`. Pin it to a commit sha for a deployment
 you can roll back to a known build — `latest` cannot be rolled back to, because it
 has already moved.
@@ -325,7 +328,8 @@ docker compose up -d
 **Already ran `up -d` on 19?** The databases refuse to start and nothing is
 lost. Set the `image:` of `db` and `keycloak-db` back to the version you had
 (`postgres:18-alpine`; an older `keycloak-db` may be on 17, with its volume
-mounted at `/var/lib/postgresql/data`), start them, and begin at step 1.
+mounted at `/var/lib/postgresql/data`), start them, and begin at step 1. Undo
+that edit before step 3, or `git pull` refuses to update the file.
 
 ### Keeping the routing graph current
 
