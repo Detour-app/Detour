@@ -126,14 +126,6 @@ class ArchitectureTest {
             // +1: #922 loopViaPinKept import (guard body in map/TurnaroundRun.kt)
             // +2: #1027 route preview call (body in MapRoutePreview.kt), guidedTo on stop and in the holder publish
             "app/src/main/java/com/jellemax/detour/ui/MapScreen.kt" to 1482,
-            // +44: #587 tolls/ferries/unpaved rows and the AvoidRow they share with the two old ones
-            // +1: #439 offline tiles row (body in SettingsOfflineTiles.kt)
-            // +7: #823 problem-report spoke's title, dispatch and the onNavigate the Diagnostics row needs
-            // (the screen is ui/settings/ProblemReportScreen.kt)
-            // +2: #902 dim-when-idle row and its import (body in ui/settings/DimMapWhenIdleRow.kt)
-            // +2: #977 notifications master switch section and its import (body in ui/settings/NotificationsSection.kt)
-            // -234: #1116 appearance and map sections and their imports moved to ui/SettingsAppearanceMap.kt
-            "app/src/main/java/com/jellemax/detour/ui/SettingsScreen.kt" to 1051,
             // +35: #648 break/regroup flows and sends (the state itself is in ConvoyBreakRegroup.kt)
             "shared/src/commonMain/kotlin/com/jellemax/detour/drive/ConvoyRelay.kt" to 1246,
             // +10: #653 traffic layers held and refilled on a replacement surface, as cameras are
