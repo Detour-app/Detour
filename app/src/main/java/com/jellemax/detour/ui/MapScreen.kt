@@ -228,18 +228,7 @@ fun MapScreen(
     // than staying a raw id forever.
     val convoysState by ConvoysStore.state.collectAsStateWithLifecycle()
     val activeConvoyMembers = convoysState.convoys.firstOrNull { it.id == activeConvoyId }?.members.orEmpty()
-    // ConvoyLiveClient only knows the id it's connected to; resolve it to a
-    // name for display by asking the same list FriendsScreen uses.
-    LaunchedEffect(activeConvoyId) {
-        val id = activeConvoyId
-        s.convoyName = if (id == null) null else withContext(Dispatchers.IO) {
-            try {
-                Groups.list("convoy").find { it.id == id }?.name
-            } catch (e: Exception) {
-                null
-            }
-        }
-    }
+    MapConvoyName(s, activeConvoyId)
 
 
     // Keep the holder in sync with whatever changed these — a new spin, a
