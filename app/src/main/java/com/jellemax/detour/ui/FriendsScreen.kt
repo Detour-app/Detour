@@ -466,6 +466,19 @@ private fun DeclinedRow(name: String, busy: Boolean, onUndo: () -> Unit) {
     }
 }
 
+/** True when tapping family on [this] drops the tier (a removal, so no Retry). */
+private val LeaderboardRow.dropsFamily: Boolean get() = family == "family" || family == "outgoing"
+
+/** Mutual family is a toggle from the row's current [LeaderboardRow.family]: an agreed or
+ *  outgoing tier drops, anything else asks (which agrees when they already asked). */
+private suspend fun toggleFamily(row: LeaderboardRow) {
+    if (row.dropsFamily) {
+        FriendsStore.unmarkFamily(row.riderId)
+    } else {
+        FriendsStore.markFamily(row.riderId)
+    }
+}
+
 /** "Add a friend" moved behind the top bar's + — this dialog is the whole form. */
 @Composable
 private fun AddFriendDialog(onDismiss: () -> Unit) {

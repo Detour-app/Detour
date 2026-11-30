@@ -27,7 +27,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.jellemax.detour.R
-import com.jellemax.detour.data.FriendsStore
 import com.jellemax.detour.presentation.LeaderboardRow
 import com.jellemax.detour.presentation.friendsBoardStateFrom
 
@@ -142,7 +141,7 @@ internal fun LeaderboardRowItem(
 
 /** The mutual-family toggle on a leaderboard row: one glyph whose label and tint tell the
  *  rider where the request stands, and whose tap moves it — mark, agree, cancel or drop, all
- *  decided by [toggleFamily] off the same [family] string. */
+ *  decided by `toggleFamily` in FriendsScreen.kt off the same [family] string. */
 @Composable
 private fun FamilyButton(family: String, username: String, busy: Boolean, onClick: () -> Unit) {
     val label = when (family) {
@@ -158,18 +157,5 @@ private fun FamilyButton(family: String, username: String, busy: Boolean, onClic
     }
     IconButton(enabled = !busy, onClick = onClick) {
         Icon(Icons.Outlined.Diversity3, contentDescription = label, tint = tint)
-    }
-}
-
-/** True when tapping family on [this] drops the tier (a removal, so no Retry). */
-internal val LeaderboardRow.dropsFamily: Boolean get() = family == "family" || family == "outgoing"
-
-/** Mutual family is a toggle from the row's current [LeaderboardRow.family]: an agreed or
- *  outgoing tier drops, anything else asks (which agrees when they already asked). */
-internal suspend fun toggleFamily(row: LeaderboardRow) {
-    if (row.dropsFamily) {
-        FriendsStore.unmarkFamily(row.riderId)
-    } else {
-        FriendsStore.markFamily(row.riderId)
     }
 }
