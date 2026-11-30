@@ -223,7 +223,7 @@ class TripTrackingService : Service() {
         internal const val OBD_ZERO_OVERRIDE_MPS = 2.78  // ~10 km/h
         /** Throttle position above which a sample counts toward
          *  [DrivingStats.pctWideOpenThrottle]. Provisional. */
-        private const val WIDE_OPEN_THROTTLE_PCT = 90.0
+        internal const val WIDE_OPEN_THROTTLE_PCT = 90.0
         /** Floor between boundary lookups, so a drive along a coastline (where
          *  every point misses) can't turn into a stream of Overpass queries. */
         private const val MUNICIPALITY_LOOKUP_COOLDOWN_MS = 60_000L
