@@ -406,7 +406,10 @@ object NavEngine {
         val mPerLon = 111_320.0 * cos(pos.lat * PI / 180.0)
         var bestDist = Double.MAX_VALUE
         var bestT = 0.0
-        var best = Along(first, line[first], cum, total, segmentBearing(line, first), cum)
+        // What a window of only zero-length segments, which the loop skips,
+        // answers: the vertex they all sit on, and how far the fix is from it.
+        val offFirst = hypot((line[first].lon - pos.lon) * mPerLon, (line[first].lat - pos.lat) * mPerLat)
+        var best = Along(first, line[first], cum, total, segmentBearing(line, first), cum, offFirst)
         // Not behind [from] on the segment it sat on, either: just past a
         // turnaround the rider is as near the leg they rode in on as the one
         // they are riding out on, and only going forward tells them apart.
@@ -424,11 +427,13 @@ object NavEngine {
             val dy = (line[i + 1].lat - pos.lat) * mPerLat - ay
             val segLen2 = dx * dx + dy * dy
             val segment = segmentMeters(line[i], line[i + 1])
-            val t = if (segLen2 == 0.0) 0.0
-                else max(tFrom, min(1.0, -(ax * dx + ay * dy) / segLen2))
+            // A repeated point (GPX imports have them) is no road: it has no
+            // bearing to snap to, and its one point is its neighbours' ends.
+            // Its t is 0/0, so it is skipped before d is read.
+            val t = max(tFrom, min(1.0, -(ax * dx + ay * dy) / segLen2))
             val d = hypot(ax + t * dx, ay + t * dy)
             // Earliest wins a tie ([LATER_LEG_MARGIN_METERS]), but not past a corner.
-            if (takesOver(line, i, d, bestDist - margin, best, bestT)) {
+            if (segLen2 > 0.0 && takesOver(line, i, d, bestDist - margin, best, bestT)) {
                 bestDist = d
                 bestT = t
                 best = Along(
@@ -523,20 +528,22 @@ object NavEngine {
     /**
      * Whether segment [i] takes over from [best], snapped [bestT] of the way
      * along its own segment, whatever the margin: [best] is at the end of the
-     * segment just before, at a corner and not a turnaround ([turnsBack]).
+     * segment just before, or before only repeated points, at a corner and
+     * not a turnaround ([turnsBack]).
      * Segment [i]'s nearest point is then that same vertex or past it, never
      * further, so the rider is past the corner and on it. Held back by the
      * margin, a rider who rode straight on kept the bearing of the road
      * before, and the heading check never saw them leave (#1068).
      */
     private fun pastCorner(line: List<LatLon>, i: Int, best: Along, bestT: Double): Boolean =
-        i == best.index + 1 && bestT >= 1.0 && !turnsBack(line, i)
+        i > best.index && bestT >= 1.0 &&
+            (best.index + 1 until i).all { line[it] == line[it + 1] } && !turnsBack(line, best.index, i)
 
-    /** Whether the route doubles back, by more than [TURNAROUND_DEG], where
-     *  the segment at [i] starts. */
-    private fun turnsBack(line: List<LatLon>, i: Int): Boolean {
-        val before = segmentBearing(line, i - 1) ?: return false
-        val after = segmentBearing(line, i) ?: return false
+    /** Whether the route doubles back, by more than [TURNAROUND_DEG], from
+     *  the segment at [from] to the one at [to]. */
+    private fun turnsBack(line: List<LatLon>, from: Int, to: Int): Boolean {
+        val before = segmentBearing(line, from) ?: return false
+        val after = segmentBearing(line, to) ?: return false
         val diff = abs(after - before) % 360.0
         return min(diff, 360.0 - diff) > TURNAROUND_DEG
     }

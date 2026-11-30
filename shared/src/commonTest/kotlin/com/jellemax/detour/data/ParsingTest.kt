@@ -555,6 +555,49 @@ class NavEngineTest {
     }
 
     @Test
+    fun aFixPastACornerWithARepeatedVertexSnapsToTheRoadAfterIt() {
+        // GPX imports repeat points: the corner twice. The zero-length segment
+        // between them has no bearing, and must not be where the snap lands.
+        val east = 300.0 / metrePerLon
+        val corner = LatLon(50.0, 3.0 + east)
+        val line = listOf(LatLon(50.0, 3.0), corner, corner, LatLon(50.0 + 300.0 / 111_320.0, 3.0 + east))
+        val from = NavEngine.advance(line, LatLon(50.0, 3.0 + 290.0 / metrePerLon), null)
+        assertEquals(0, from.index)
+        for (north in listOf(-1.0, 0.0, 1.0)) {
+            val a = NavEngine.advance(line, LatLon(50.0 + north / 111_320.0, 3.0 + 320.0 / metrePerLon), from)
+            assertEquals(2, a.index, "20 m past the corner, $north m north")
+            assertEquals(0.0, a.bearingDeg!!, absoluteTolerance = 1.0)
+        }
+    }
+
+    @Test
+    fun aRepeatedTurnaroundVertexStillKeepsTheOutboundLegOnATie() {
+        // The turnaround twice: a fix just past it, before the rider turned,
+        // stays on the way out, on a segment with a bearing.
+        val tip = shortOutAndBack[10]
+        val line = shortOutAndBack.take(11) + tip + shortOutAndBack.drop(11)
+        val turnaround = NavEngine.lengthMeters(shortOutAndBack.take(11))
+        // Reached through the window: a full search on the tie may seed either leg.
+        val seed = NavEngine.advance(line, LatLon(50.0 + 5.5 * 0.00018, 3.0), null)
+        val from = NavEngine.advance(line, LatLon(tip.lat - 1.0 / 111_320.0, 3.0), seed)
+        assertEquals(9, from.index)
+        val a = NavEngine.advance(line, LatLon(tip.lat + 1.0 / 111_320.0, 3.0), from)
+        assertEquals(9, a.index)
+        assertEquals(0.0, a.bearingDeg!!, absoluteTolerance = 1.0)
+        assertTrue(a.meters <= turnaround + 0.01, "${a.meters - turnaround} m past the turnaround")
+    }
+
+    @Test
+    fun aWindowOfOnlyRepeatedPointsMeasuresHowFarOffTheRiderIs() {
+        val p = LatLon(50.0, 3.0)
+        val line = List(NavEngine.ADVANCE_SEGMENTS + 2) { p } + LatLon(50.01, 3.0)
+        val from = NavEngine.Along(index = 0, at = p, meters = 0.0, lineMeters = 1113.2, bearingDeg = null)
+        val a = NavEngine.advance(line, LatLon(50.0, 3.0 + 10.0 / metrePerLon), from)
+        assertEquals(10.0, a.offRouteMeters, absoluteTolerance = 0.01)
+        assertEquals(p, a.at)
+    }
+
+    @Test
     fun advanceReportsHowFarOffItsOwnLegTheRiderIs() {
         // Out and back on two lanes 71 m apart, long enough that the window
         // cannot see the return leg from the outbound one. Standing on the
