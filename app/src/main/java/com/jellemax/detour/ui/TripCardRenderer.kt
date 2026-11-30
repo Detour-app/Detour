@@ -496,7 +496,12 @@ private fun StandardCardContent(
             )
         }
         SecondaryStatsRow(cardData, textColor, mutedColor, Modifier.padding(top = 24.dp))
-        CardFooter(routeColor, textColor, mapSnapshot?.let { plainAttribution(it.raw) }, Modifier.padding(top = 28.dp))
+        CardFooter(
+            routeColor,
+            textColor,
+            modifier = Modifier.padding(top = 28.dp),
+            attribution = mapSnapshot?.let { plainAttribution(it.raw) },
+        )
     }
 }
 
@@ -555,7 +560,12 @@ private fun MinimalCardContent(
             SecondaryStatsRow(cardData, textColor, mutedColor, Modifier.padding(top = 8.dp))
         }
         Spacer(Modifier.weight(1f))
-        CardFooter(routeColor, textColor, mapSnapshot?.let { plainAttribution(it.raw) }, Modifier.padding(bottom = 36.dp))
+        CardFooter(
+            routeColor,
+            textColor,
+            modifier = Modifier.padding(bottom = 36.dp),
+            attribution = mapSnapshot?.let { plainAttribution(it.raw) },
+        )
     }
 }
 
@@ -602,7 +612,12 @@ private fun PosterCardContent(
             formatSpeedKmh(trip.topSpeedMps),
         ).joinToString(" · ")
         Text(line, fontSize = 28.sp, fontWeight = FontWeight.SemiBold, color = mutedColor)
-        CardFooter(routeColor, textColor, mapSnapshot?.let { plainAttribution(it.raw) }, Modifier.padding(top = 24.dp))
+        CardFooter(
+            routeColor,
+            textColor,
+            modifier = Modifier.padding(top = 24.dp),
+            attribution = mapSnapshot?.let { plainAttribution(it.raw) },
+        )
     }
 }
 
@@ -613,8 +628,8 @@ private fun MapSnapshotContent(
     routeColor: Color,
     backgroundTop: Color,
     dark: Boolean,
-    fullBleed: Boolean = false,
     modifier: Modifier = Modifier,
+    fullBleed: Boolean = false,
 ) {
     Box(modifier.fillMaxSize()) {
         Image(
@@ -768,8 +783,8 @@ private fun SecondaryStatsRow(cardData: CardData, textColor: Color, mutedColor: 
 private fun CardFooter(
     routeColor: Color,
     textColor: Color,
-    attribution: String? = null,
     modifier: Modifier = Modifier,
+    attribution: String? = null,
 ) {
     Row(
         modifier.fillMaxWidth(),
