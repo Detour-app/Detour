@@ -212,12 +212,12 @@ class TripTrackingService : Service() {
          *  a few missed writes are a hiccup, not a disconnect, so this stays a
          *  multiple of that rather than matching it 1:1. Past this, fall back to
          *  the phone's own sensors rather than freezing on a stale board number. */
-        private const val BOARD_TELEMETRY_STALE_MS = 2_000L
+        internal const val BOARD_TELEMETRY_STALE_MS = 2_000L
         /** Same reasoning as [BOARD_TELEMETRY_STALE_MS]: a disconnected/stalled
          *  OBD2 adapter must read as stale, not freeze on its last speed. The
          *  poll loop ticks every ~1s (see Obd2Connection.POLL_INTERVAL_MS); 3s
          *  tolerates one or two missed polls before falling back to GPS. */
-        private const val OBD_TELEMETRY_STALE_MS = 3_000L
+        internal const val OBD_TELEMETRY_STALE_MS = 3_000L
         /** A near-zero OBD2 speed is ignored when the phone's own GPS is this sure the
          *  vehicle is moving — an always-hot ELM327 dongle keeps reporting 0 km/h from a
          *  parked car while its owner walks or cycles past, and _lastFix (unlike the
