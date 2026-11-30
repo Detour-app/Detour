@@ -1,6 +1,7 @@
 package com.jellemax.detour.data
 
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.max
@@ -36,6 +37,11 @@ object NavEngine {
      *  the turnaround moves about twice the distance ridden back, plus the
      *  bit still short of it; this covers the bit. */
     private const val TURNAROUND_SLACK_METERS = 10.0
+
+    /** A turn sharper than this, in degrees, is a turnaround to [advance],
+     *  which keeps the earlier leg on a tie there; a gentler one is a corner,
+     *  past which the road after it takes over (#1068). */
+    private const val TURNAROUND_DEG = 135.0
 
     /** How far behind where it started a fix has to be before [advance]
      *  takes it as a U-turn rather than holding it (#1084). Above standstill
@@ -421,8 +427,8 @@ object NavEngine {
             val t = if (segLen2 == 0.0) 0.0
                 else max(tFrom, min(1.0, -(ax * dx + ay * dy) / segLen2))
             val d = hypot(ax + t * dx, ay + t * dy)
-            // Earliest wins a tie: see [LATER_LEG_MARGIN_METERS].
-            if (d < bestDist - margin) {
+            // Earliest wins a tie ([LATER_LEG_MARGIN_METERS]), but not past a corner.
+            if (takesOver(line, i, d, bestDist - margin, best, bestT)) {
                 bestDist = d
                 bestT = t
                 best = Along(
@@ -507,6 +513,32 @@ object NavEngine {
             tEnd = 1.0
         }
         return behind to dist
+    }
+
+    /** Whether segment [i], [d] from the fix, beats [best]: nearer than
+     *  [bar], or [pastCorner]. */
+    private fun takesOver(line: List<LatLon>, i: Int, d: Double, bar: Double, best: Along, bestT: Double): Boolean =
+        d < bar || pastCorner(line, i, best, bestT)
+
+    /**
+     * Whether segment [i] takes over from [best], snapped [bestT] of the way
+     * along its own segment, whatever the margin: [best] is at the end of the
+     * segment just before, at a corner and not a turnaround ([turnsBack]).
+     * Segment [i]'s nearest point is then that same vertex or past it, never
+     * further, so the rider is past the corner and on it. Held back by the
+     * margin, a rider who rode straight on kept the bearing of the road
+     * before, and the heading check never saw them leave (#1068).
+     */
+    private fun pastCorner(line: List<LatLon>, i: Int, best: Along, bestT: Double): Boolean =
+        i == best.index + 1 && bestT >= 1.0 && !turnsBack(line, i)
+
+    /** Whether the route doubles back, by more than [TURNAROUND_DEG], where
+     *  the segment at [i] starts. */
+    private fun turnsBack(line: List<LatLon>, i: Int): Boolean {
+        val before = segmentBearing(line, i - 1) ?: return false
+        val after = segmentBearing(line, i) ?: return false
+        val diff = abs(after - before) % 360.0
+        return min(diff, 360.0 - diff) > TURNAROUND_DEG
     }
 
     /** [LATER_LEG_MARGIN_METERS] in a window, none in a full search. */

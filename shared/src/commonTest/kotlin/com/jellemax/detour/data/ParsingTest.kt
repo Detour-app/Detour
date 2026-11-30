@@ -538,6 +538,23 @@ class NavEngineTest {
     }
 
     @Test
+    fun aFixPastACornerSnapsToTheRoadAfterIt() {
+        // #1084 x #1068: rode straight on past a left turn. Past the corner
+        // both segments' nearest point is the corner itself, or the next one
+        // is nearer by a hair, so the earliest-wins margin kept the snap on
+        // the road before it, whose bearing matches the rider's: the heading
+        // check never saw them leave.
+        val east = 300.0 / metrePerLon
+        val line = listOf(LatLon(50.0, 3.0), LatLon(50.0, 3.0 + east), LatLon(50.0 + 300.0 / 111_320.0, 3.0 + east))
+        val from = NavEngine.advance(line, LatLon(50.0, 3.0 + 290.0 / metrePerLon), null)
+        assertEquals(0, from.index)
+        for (north in listOf(-1.0, 0.0, 1.0)) {
+            val fix = LatLon(50.0 + north / 111_320.0, 3.0 + 320.0 / metrePerLon)
+            assertEquals(1, NavEngine.advance(line, fix, from).index, "20 m past the corner, $north m north")
+        }
+    }
+
+    @Test
     fun advanceReportsHowFarOffItsOwnLegTheRiderIs() {
         // Out and back on two lanes 71 m apart, long enough that the window
         // cannot see the return leg from the outbound one. Standing on the
