@@ -11,8 +11,10 @@ import com.jellemax.detour.presentation.reachMeters
 
 /**
  * Pushes MapScreen's drawable state to [MapOverlays]: the overlay render, the
- * vehicle icon and the route colour. Every parameter is a key of the render
- * effect, so a plain value restarts it exactly when the old local did.
+ * vehicle icon and the route colour. Every parameter but [retained] feeds a key
+ * of the render effect, so a plain value restarts it exactly when the old local
+ * did; [retained] supplies `overlays` (a key) and the bearing, read when the
+ * effect runs rather than keyed.
  * `mapOverlays` stays declared in MapScreen too, which hands it elsewhere.
  *
  * Seven parameters, at §8.4's limit and one over detekt's bound: each is a
