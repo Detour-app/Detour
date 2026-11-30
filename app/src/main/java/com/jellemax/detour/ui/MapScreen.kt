@@ -93,7 +93,6 @@ import com.jellemax.detour.presentation.homeBottomCard
 import com.jellemax.detour.presentation.navStateFrom
 import com.jellemax.detour.presentation.obd2FedThisTrip
 import com.jellemax.detour.presentation.pushToTalkShown
-import com.jellemax.detour.presentation.reachMeters
 import com.jellemax.detour.presentation.RiderCardState
 import com.jellemax.detour.presentation.riderCardStateFrom
 import com.jellemax.detour.presentation.withTrafficDelay
