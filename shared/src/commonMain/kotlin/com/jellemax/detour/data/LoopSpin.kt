@@ -74,14 +74,15 @@ object LoopSpin {
      * leaving, not a failure to report.
      */
     @Throws(Exception::class)
-    suspend fun spin(config: ServerConfig, asked: LoopRequest): Result {
+    suspend fun spin(config: ServerConfig, request: LoopRequest): Result {
         // Session memory lives here, not in either app, so Android and iOS both
-        // avoid what they just offered (#1137).
-        val request = asked.copy(avoid = asked.avoid + RecentLoops.snapshot())
-        return spin(request, config).also { RecentLoops.remember(it.route.polyline) }
+        // avoid what they just offered (#1137). `request` stays the parameter
+        // name: it is the Swift argument label SpinModel calls with.
+        val remembering = request.copy(avoid = request.avoid + RecentLoops.snapshot())
+        return spinWithIo(config, remembering).also { RecentLoops.remember(it.route.polyline) }
     }
 
-    private suspend fun spin(request: LoopRequest, config: ServerConfig): Result = spin(
+    private suspend fun spinWithIo(config: ServerConfig, request: LoopRequest): Result = spin(
         request,
         serverUsable = RoutingServer.routingUsable(config),
         roll = { meters ->
