@@ -296,7 +296,7 @@ class LoopSpinTest {
 
     // --- #1137: avoid repeating roads ---
 
-    /** A zigzag from [home] with [bends] bends (curvy), shifted north by [shiftDeg]. */
+    /** An eastward line from [home], zigzagging when [curvy], shifted north by [shiftDeg]. */
     private fun line(shiftDeg: Double, curvy: Boolean): List<LatLon> =
         (0..60).map { i ->
             val wiggle = if (curvy) (if (i % 2 == 0) 0.0 else 0.0004) else 0.0
