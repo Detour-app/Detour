@@ -249,8 +249,8 @@ final class SpinModel: ObservableObject {
                     headingDeg: nil,
                     preferences: SettingsValues.shared.routePreferences,
                     highwayRegex: mode.highwayRegex,
-                    // Kotlin default arguments do not reach Swift; no
-                    // recent-loop memory on iOS yet (#1137 is Android-only).
+                    // Kotlin default arguments do not reach Swift. Shared
+                    // LoopSpin adds its own recent-loop memory (#1137).
                     avoid: []
                 )
             )
