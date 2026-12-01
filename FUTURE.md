@@ -36,7 +36,6 @@ still advertises finished work is worse than no list.
   right there. Wiring the same prompts into the phone's nav path is small.
 - **A watchOS companion.** There is no Android watch app to port from any
   more (#57), so this would be built from scratch.
-- **Avoid repeating roads** across consecutive moto loops.
 
 ## Shipped, and how it turned out
 
