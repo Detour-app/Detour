@@ -1,6 +1,7 @@
 package com.jellemax.detour.data
 
-import kotlin.jvm.Synchronized
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /**
  * The last few spun loops, in memory only (#1137): [LoopSpin.spin] hands them
@@ -11,13 +12,15 @@ internal object RecentLoops {
     private const val KEEP = 3
     private val loops = ArrayDeque<List<LatLon>>()
 
-    @Synchronized
-    fun snapshot(): List<List<LatLon>> = loops.toList()
+    private val lock = Mutex()
 
-    @Synchronized
-    fun remember(polyline: List<LatLon>) {
+    suspend fun snapshot(): List<List<LatLon>> = lock.withLock { loops.toList() }
+
+    suspend fun remember(polyline: List<LatLon>) {
         if (polyline.size < 2) return
-        loops.addLast(polyline)
-        while (loops.size > KEEP) loops.removeFirst()
+        lock.withLock {
+            loops.addLast(polyline)
+            while (loops.size > KEEP) loops.removeFirst()
+        }
     }
 }
