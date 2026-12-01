@@ -293,4 +293,62 @@ class LoopSpinTest {
             }
         }
     }
+
+    // --- #1137: avoid repeating roads ---
+
+    /** A zigzag from [home] with [bends] bends (curvy), shifted north by [shiftDeg]. */
+    private fun line(shiftDeg: Double, curvy: Boolean): List<LatLon> =
+        (0..60).map { i ->
+            val wiggle = if (curvy) (if (i % 2 == 0) 0.0 else 0.0004) else 0.0
+            LatLon(home.lat + shiftDeg + wiggle, home.lon + i * 0.0003)
+        }
+
+    @Test
+    fun overlapSharesAreFullForTheSameRoadAndZeroForADistantOne() {
+        val prev = listOf(line(0.0, curvy = false))
+        assertEquals(1.0, LoopOverlap.share(line(0.0, curvy = false), prev), 1e-9)
+        assertEquals(0.0, LoopOverlap.share(line(0.05, curvy = false), prev), 1e-9)
+        assertEquals(0.0, LoopOverlap.share(line(0.0, curvy = false), emptyList()), 1e-9)
+    }
+
+    @Test
+    fun aSpinPrefersTheLoopSharingFewerRoadsAtEqualCurviness() = runBlocking {
+        val repeated = line(0.0, curvy = false)
+        val fresh = line(0.05, curvy = false)
+        val queue = ArrayDeque(listOf(repeated, fresh, repeated))
+        val roll: suspend (Double) -> RouteResult = {
+            val p = queue.removeFirst()
+            RouteResult(polyline = p, waypoints = emptyList(), distanceMeters = 1000.0)
+        }
+        val withMemory = LoopSpin.spin(
+            request(null).copy(avoid = listOf(repeated)), serverUsable = true, roll, noFallback,
+        )
+        assertEquals(fresh, withMemory.route.polyline)
+    }
+
+    @Test
+    fun aSpinWithNoPreviousLoopsPicksAsBefore() = runBlocking {
+        val curvy = line(0.0, curvy = true)
+        val flat = line(0.05, curvy = false)
+        val queue = ArrayDeque(listOf(flat, curvy, flat))
+        val roll: suspend (Double) -> RouteResult = {
+            RouteResult(polyline = queue.removeFirst(), waypoints = emptyList(), distanceMeters = 1000.0)
+        }
+        val r = LoopSpin.spin(request(null), serverUsable = true, roll, noFallback)
+        assertEquals(curvy, r.route.polyline)
+    }
+
+    @Test
+    fun aCurvyLoopStillWinsWhenEveryRollOverlaps() = runBlocking {
+        val curvy = line(0.0, curvy = true)
+        val flat = line(0.0, curvy = false)
+        val queue = ArrayDeque(listOf(flat, curvy, flat))
+        val roll: suspend (Double) -> RouteResult = {
+            RouteResult(polyline = queue.removeFirst(), waypoints = emptyList(), distanceMeters = 1000.0)
+        }
+        val r = LoopSpin.spin(
+            request(null).copy(avoid = listOf(curvy, flat)), serverUsable = true, roll, noFallback,
+        )
+        assertEquals(curvy, r.route.polyline)
+    }
 }

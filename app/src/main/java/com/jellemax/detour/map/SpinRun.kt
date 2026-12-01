@@ -16,6 +16,25 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
+/**
+ * The last few spun loops, in memory only (#1137): handed to the next spin so
+ * it prefers roads the rider has not just been offered. Gone with the process.
+ */
+internal object RecentLoops {
+    private const val KEEP = 3
+    private val loops = ArrayDeque<List<LatLon>>()
+
+    @Synchronized
+    fun snapshot(): List<List<LatLon>> = loops.toList()
+
+    @Synchronized
+    fun remember(polyline: List<LatLon>) {
+        if (polyline.size < 2) return
+        loops.addLast(polyline)
+        while (loops.size > KEEP) loops.removeFirst()
+    }
+}
+
 /** What a spin produced. */
 sealed interface SpinOutcome {
     /**
@@ -88,9 +107,11 @@ suspend fun runSpin(
                         headingDeg = params.directionDeg?.toDouble(),
                         preferences = Settings.routePreferences(),
                         highwayRegex = params.mode.highwayRegex,
+                        avoid = RecentLoops.snapshot(),
                     ),
                 )
             }
+            RecentLoops.remember(loop.route.polyline)
             SpinOutcome.Loop(loop.route, loop.warning)
         } else {
             // pickThreeCandidates has no Dispatchers.IO of its own (commonMain
