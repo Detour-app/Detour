@@ -14,23 +14,14 @@ import android.os.Build
 import android.provider.Settings as AndroidSettings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -42,7 +33,6 @@ import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -63,9 +53,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.platform.LocalContext
@@ -75,7 +62,6 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
@@ -84,13 +70,11 @@ import com.jellemax.detour.R
 import com.jellemax.detour.ble.BleNavServer
 import com.jellemax.detour.data.syncQuietly
 import com.jellemax.detour.data.TravelMode
-import com.jellemax.detour.data.RouteColors
 import com.jellemax.detour.data.Settings
 import com.jellemax.detour.data.RoutingEncodedValue
 import com.jellemax.detour.data.RoutingSupport
 import com.jellemax.detour.nav.Destination
 import com.jellemax.detour.presentation.formatFixed
-import com.jellemax.detour.ui.settings.DimMapWhenIdleRow
 import com.jellemax.detour.ui.settings.LicencesScreen
 import com.jellemax.detour.ui.settings.NotificationsSection
 import com.jellemax.detour.ui.settings.ProblemReportScreen
@@ -222,53 +206,6 @@ fun SettingsSpokeScreen(
             Destination.SettingsLicences -> LicencesScreen()
             is Destination.SettingsProblemReport -> ProblemReportScreen(onClose = onBack, withCrash = spoke.withCrash)
         }
-    }
-}
-
-@Composable
-private fun AppearanceSection(theme: Settings.Theme, separator: Settings.DecimalSeparator) {
-    SettingsSection(stringResource(R.string.settings_appearance)) {
-        val themes = Settings.Theme.entries
-        ChoiceRow(
-            options = themes.map { t ->
-                stringResource(
-                    when (t) {
-                        Settings.Theme.SYSTEM -> R.string.settings_theme_system
-                        Settings.Theme.LIGHT -> R.string.settings_theme_light
-                        Settings.Theme.DARK -> R.string.settings_theme_dark
-                        Settings.Theme.AUTO -> R.string.settings_theme_auto
-                    },
-                )
-            },
-            selectedIndex = themes.indexOf(theme),
-            onSelect = { Settings.setTheme(themes[it]) },
-        )
-        if (theme == Settings.Theme.AUTO) {
-            Text(
-                stringResource(R.string.settings_theme_auto_hint),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-
-        Text(stringResource(R.string.settings_decimal_separator), style = MaterialTheme.typography.bodyLarge)
-        val separators = Settings.DecimalSeparator.entries
-        ChoiceRow(
-            options = separators.map { d ->
-                when (d) {
-                    Settings.DecimalSeparator.SYSTEM -> stringResource(R.string.settings_decimal_system)
-                    Settings.DecimalSeparator.POINT -> "1.2"
-                    Settings.DecimalSeparator.COMMA -> "1,2"
-                }
-            },
-            selectedIndex = separators.indexOf(separator),
-            onSelect = { Settings.setDecimalSeparator(separators[it]) },
-        )
-        Text(
-            stringResource(R.string.settings_decimal_hint),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
     }
 }
 
@@ -558,177 +495,6 @@ private fun AvoidRow(
             onCheckedChange = onCheckedChange,
             enabled = supported,
         )
-    }
-}
-
-/** Waze-style picker for the marker drawn at your own position. A horizontal
- *  strip rather than a grid: this sits inside a vertically scrolling page,
- *  where a lazy grid has to be given a fixed height before it will lay out at
- *  all. */
-@Composable
-private fun MapIconSection() {
-    val mapIcon by Settings.mapIcon.collectAsStateWithLifecycle()
-    SettingsSection(stringResource(R.string.settings_marker)) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Settings.MapIcon.entries.forEach { icon ->
-                val selected = icon == mapIcon
-                val shape = RoundedCornerShape(14.dp)
-                Column(
-                    Modifier
-                        .width(86.dp)
-                        .clip(shape)
-                        .background(
-                            if (selected) MaterialTheme.colorScheme.secondaryContainer
-                            else MaterialTheme.colorScheme.surfaceVariant
-                        )
-                        .border(
-                            BorderStroke(
-                                if (selected) 2.dp else 1.dp,
-                                if (selected) MaterialTheme.colorScheme.primary
-                                else MaterialTheme.colorScheme.outlineVariant,
-                            ),
-                            shape,
-                        )
-                        .clickable { Settings.setMapIcon(icon) }
-                        .padding(vertical = 10.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Image(
-                        painterResource(mapIconDrawable(icon)),
-                        contentDescription = mapIconLabel(icon),
-                        modifier = Modifier.size(48.dp),
-                    )
-                    Text(
-                        mapIconLabel(icon),
-                        style = MaterialTheme.typography.labelSmall,
-                        textAlign = TextAlign.Center,
-                    )
-                }
-            }
-        }
-        Text(
-            stringResource(R.string.settings_marker_hint),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-    }
-}
-
-/** Route line colour. Same horizontal strip as [MapIconSection], and for the
- *  same reason — a lazy grid inside this scrolling page needs a fixed height
- *  before it will lay out at all.
- *
- *  Each swatch is drawn in two halves, driven on the left and ahead on the
- *  right, because that is the pair the map actually uses: picking a colour
- *  also picks what the road behind you fades to, and the two are resolved
- *  against the current basemap (see [RouteColors]), so THEME previews as the
- *  amber or the blue it will really be. */
-@Composable
-private fun RouteColorSection(theme: Settings.Theme) {
-    val routeColor by Settings.routeColor.collectAsStateWithLifecycle()
-    val darkTheme = isAppDarkTheme(theme)
-    SettingsSection(stringResource(R.string.settings_route_line)) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Settings.RouteColor.entries.forEach { color ->
-                val selected = color == routeColor
-                val shape = RoundedCornerShape(14.dp)
-                Column(
-                    Modifier
-                        .width(78.dp)
-                        .clip(shape)
-                        .background(
-                            if (selected) MaterialTheme.colorScheme.secondaryContainer
-                            else MaterialTheme.colorScheme.surfaceVariant
-                        )
-                        .border(
-                            BorderStroke(
-                                if (selected) 2.dp else 1.dp,
-                                if (selected) MaterialTheme.colorScheme.primary
-                                else MaterialTheme.colorScheme.outlineVariant,
-                            ),
-                            shape,
-                        )
-                        .clickable { Settings.setRouteColor(color) }
-                        .padding(horizontal = 10.dp, vertical = 10.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .height(14.dp)
-                            .clip(RoundedCornerShape(7.dp)),
-                    ) {
-                        Spacer(
-                            Modifier
-                                .weight(1f)
-                                .fillMaxHeight()
-                                .background(hexColor(RouteColors.drivenHex(color, darkTheme))),
-                        )
-                        Spacer(
-                            Modifier
-                                .weight(1f)
-                                .fillMaxHeight()
-                                .background(hexColor(RouteColors.hex(color, darkTheme))),
-                        )
-                    }
-                    Text(
-                        RouteColors.label(color),
-                        style = MaterialTheme.typography.labelSmall,
-                        textAlign = TextAlign.Center,
-                    )
-                }
-            }
-        }
-        Text(
-            stringResource(R.string.settings_route_line_hint),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-    }
-}
-
-/** `#RRGGBB` from [RouteColors] as a Compose colour. */
-private fun hexColor(hex: String): Color = Color(android.graphics.Color.parseColor(hex))
-
-@Composable
-private fun MapSection() {
-    val defaultZoom by Settings.defaultZoom.collectAsStateWithLifecycle()
-    SettingsSection(stringResource(R.string.settings_map)) {
-        Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Text(stringResource(R.string.settings_default_zoom), style = MaterialTheme.typography.bodyLarge)
-            Text(
-                formatFixed(defaultZoom.toDouble(), 1, Settings.decimalSeparatorChar()),
-                style = MaterialTheme.typography.bodyLarge,
-                fontWeight = FontWeight.Bold,
-            )
-        }
-        Slider(
-            value = defaultZoom,
-            onValueChange = { Settings.setDefaultZoom(it) },
-            valueRange = Settings.DEFAULT_ZOOM_MIN..Settings.DEFAULT_ZOOM_MAX,
-        )
-        Text(
-            stringResource(R.string.settings_default_zoom_hint),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        OfflineTilesRow()
-        DimMapWhenIdleRow()
     }
 }
 

@@ -413,6 +413,13 @@ are identical on all three and belong in `commonMain`; the *glyph* (`ImageVector
 `Maneuver.TYPE_*` / SF Symbol) is per-platform and must stay so — iOS's collapses are legitimate
 and would be destroyed by a shared glyph mapping.
 
+**A second table pair since #1082: the car's turn-card glyphs.** `maneuverIcon` in
+`app/…/car/NavScreen.kt` maps each `Maneuver` type to an `app/src/main/res/drawable/ic_car_maneuver_*.xml`
+drawable. The 12 non-roundabout drawables are hand-copied path data of the `Icons.Rounded.*` glyphs
+`signIcon` draws on the phone, and the car draws one fixed roundabout glyph
+(`ic_car_maneuver_roundabout.xml`) where the phone's `RoundaboutGlyph` follows the real exit angle.
+Nothing checks the two against each other: changing a `signIcon` arrow means changing its drawable too.
+
 **Blocks stage 3: no.** Not a stage-3 machine — stage 3 is the three hazard machines, and the nav
 vocabulary is explicitly **out of scope** at `specs/stage-3-hazard-machines-to-shared.md:122-124`.
 This is the register's clearest candidate for a standalone commit that needs no stage at all.
@@ -3287,6 +3294,10 @@ off-route distance is ~0 on the line, so no reroute fires — progress, distance
 freeze at the furthest point until the rider leaves the line by more than 60 m or turns forward
 again. Accepted, as it has been on the phone's planned and closing lines since #736. iOS should call
 `ViaStops.follow` as the car does.
+
+**Since #1009** the phone also keeps a forward ride on a plain line (`MapScreenState.headingAlong`),
+but only for its bearing, which `NavPolicy.headingOffRoute` compares with the GPS course; placing
+the rider there is still the global nearest point. iOS has no heading off-route check at all.
 
 **Fence.**
 
