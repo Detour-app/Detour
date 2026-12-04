@@ -34,18 +34,6 @@
     <ID>LoopWithTooManyJumpStatements:RoundTripPlanner.kt$RoundTripPlanner$for</ID>
     <ID>LoopWithTooManyJumpStatements:SpeedCameras.kt$SpeedCameras$for</ID>
     <ID>MatchingDeclarationName:HomeState.kt$HomeBottomCard</ID>
-    <ID>MaxLineLength:ConvoysStore.kt$internal</ID>
-    <ID>MaxLineLength:RoadRoulette.kt$RoadRoulette$private suspend</ID>
-    <ID>MaxLineLength:RoadTypeStore.kt$RoadTypeStore$internal</ID>
-    <ID>MaxLineLength:RoadTypeStore.kt$RoadTypeStore$suspend</ID>
-    <ID>MaxLineLength:RoadTypeStore.kt$RoadTypeStore$val points = (it.optArray("points") ?: return@mapNotNull null).arrays().map { p -&gt; LatLon(p.optDouble(0), p.optDouble(1)) }</ID>
-    <ID>MaxLineLength:SpeedCameras.kt$SpeedCameras$"RedLight" -&gt; if (!lat.isNaN()) cameras.add(Camera(LatLon(lat, el.optDouble("lon")), maxspeed, CameraKind.RED_LIGHT))</ID>
-    <ID>MaxLineLength:SpeedCameras.kt$SpeedCameras$"SpeedAndRedLight" -&gt; if (!lat.isNaN()) cameras.add(Camera(LatLon(lat, el.optDouble("lon")), maxspeed, CameraKind.COMBINED))</ID>
-    <ID>MaxLineLength:SpeedCameras.kt$SpeedCameras$else -&gt; if (!lat.isNaN()) cameras.add(Camera(LatLon(lat, el.optDouble("lon")), maxspeed, CameraKind.SPEED))</ID>
-    <ID>MaxLineLength:SpeedLimitStore.kt$CachedSpeedLimitTile$internal data</ID>
-    <ID>MaxLineLength:SpeedLimitStore.kt$SpeedLimitStore$internal</ID>
-    <ID>MaxLineLength:SpeedLimitStore.kt$SpeedLimitStore$suspend</ID>
-    <ID>MaxLineLength:SpeedLimitStore.kt$SpeedLimitStore$val points = (it.optArray("points") ?: JsonArrayEmpty).arrays().map { p -&gt; LatLon(p.optDouble(0), p.optDouble(1)) }</ID>
     <ID>MayBeConst:Capabilities.kt$ServerFeature$/** This deployment has APNs credentials and can send iOS wake-pings. */ val PUSH_IOS = "push-ios"</ID>
     <ID>MayBeConst:Capabilities.kt$ServerFeature$/** This deployment has Firebase credentials and can send Android wake-pings. */ val PUSH_ANDROID = "push-android"</ID>
     <ID>MayBeConst:Features.kt$Features$/** * Convoy live location, the shared destination vote and live arrival * notifications. All three ride one WebSocket, per rider rather than per * group. * * Push-to-talk is deliberately *not* covered by this flag: the relay drops * voice frames rather than relaying them, so it needs its own decision and * its own codec before it comes back. See [pushToTalk]. * * Plain vals rather than `const`: a const in a Kotlin object is exported to * Swift as a class member, an ordinary val as a property on `Features.shared` * — and the second is what reads the same on both sides of the boundary. */ val liveRelay = true</ID>
