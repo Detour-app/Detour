@@ -176,8 +176,8 @@ fun NavigationBanner(state: NavState, modifier: Modifier = Modifier) {
                         fontFeatureSettings = "tnum",
                     ),
                     fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                    // No maxLines: a distance fits one line anyway, and capping it
+                    // would clip "Waiting for GPS…" beside the 88dp arrow.
                 )
                 Text(
                     state.maneuverText,
