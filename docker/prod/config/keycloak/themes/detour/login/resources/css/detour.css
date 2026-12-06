@@ -127,3 +127,9 @@
 .pf-v5-c-button.pf-m-primary:hover {
     filter: brightness(1.08);
 }
+
+/* The rules above flatten PatternFly's focus change, so give keyboard users a ring. */
+.pf-v5-c-button.pf-m-primary:focus-visible {
+    outline: 2px solid var(--detour-text);
+    outline-offset: 2px;
+}
