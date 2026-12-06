@@ -144,8 +144,8 @@ private fun RoundaboutGlyph(exitTurnDeg: Float, tint: Color, modifier: Modifier 
 /**
  * Top banner during navigation: the maneuver arrow first, then how far to it,
  * the street, and — as a footer line — the maneuver after it. An opaque dark
- * slab in both themes so no map label shows through (#1148). Every readout is a pre-formatted
- * string off [state]; nothing is computed here.
+ * slab in both themes so no map label shows through (#1148). Every readout is
+ * a pre-formatted string off [state]; nothing is computed here.
  */
 @Composable
 fun NavigationBanner(state: NavState, modifier: Modifier = Modifier) {
