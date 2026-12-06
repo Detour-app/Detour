@@ -410,6 +410,193 @@ class NavEngineTest {
         assertTrue(behind.meters >= outbound.meters)
     }
 
+    /** #1084: out and back on one road, 20 m between vertices, so the window
+     *  reaches the return leg from 100 m before the turnaround. A fix a metre
+     *  or two behind the last snap is as near the return leg as its own; it
+     *  is jitter, or a predicted marker overshooting as the rider slows, and
+     *  must not throw the snap across the turnaround. */
+    private val shortOutAndBack = (0..10).map { LatLon(50.0 + it * 0.00018, 3.0) } +
+        (9 downTo 0).map { LatLon(50.0 + it * 0.00018, 3.0) }
+    private val metrePerLon = 111_320.0 * kotlin.math.cos(50.0 * kotlin.math.PI / 180.0)
+
+    @Test
+    fun advanceDoesNotCrossATurnaroundOnAFixJustBehindTheSnap() {
+        val turnaround = NavEngine.lengthMeters(shortOutAndBack.take(11))
+        val from = NavEngine.advance(shortOutAndBack, LatLon(50.0 + 5.5 * 0.00018, 3.0), null)
+        assertEquals(5, from.index)
+        for (back in listOf(0.6, 1.0, 2.0, 5.0)) {
+            val fix = LatLon(from.at.lat - back / 111_320.0, 3.0)
+            val a = NavEngine.advance(shortOutAndBack, fix, from)
+            assertTrue(a.meters < turnaround, "$back m behind, placed ${a.meters - turnaround} m past the turnaround")
+            assertTrue(a.meters >= from.meters, "$back m behind, snap went back to ${a.meters}")
+        }
+    }
+
+    @Test
+    fun advanceDoesNotCrossATurnaroundOnAFixJustBehindTheSnapOffToOneSide() {
+        val turnaround = NavEngine.lengthMeters(shortOutAndBack.take(11))
+        val from = NavEngine.advance(shortOutAndBack, LatLon(50.0 + 5.5 * 0.00018, 3.0 + 3.0 / metrePerLon), null)
+        for (back in listOf(1.0, 2.0, 5.0)) {
+            val fix = LatLon(from.at.lat - back / 111_320.0, 3.0 + 3.0 / metrePerLon)
+            val a = NavEngine.advance(shortOutAndBack, fix, from)
+            assertTrue(a.meters < turnaround, "$back m behind 3 m off, placed ${a.meters - turnaround} m past the turnaround")
+        }
+    }
+
+    @Test
+    fun advanceStillTakesTheReturnLegOnceRoundTheTurnaround() {
+        val turnaround = NavEngine.lengthMeters(shortOutAndBack.take(11))
+        // A metre short of the turnaround, then 3 m back on the way home: the
+        // rider turned, and the return leg is where they are.
+        val from = NavEngine.advance(shortOutAndBack, LatLon(50.0 + 10 * 0.00018 - 1.0 / 111_320.0, 3.0), null)
+        val back = NavEngine.advance(shortOutAndBack, LatLon(from.at.lat - 3.0 / 111_320.0, 3.0), from)
+        assertEquals(turnaround + 4.0, back.meters, absoluteTolerance = 0.5)
+        // Turned well short of it, the rider is placed on the return leg once
+        // they have ridden back further than they fell short.
+        val early = NavEngine.advance(shortOutAndBack, LatLon(50.0 + 9.5 * 0.00018, 3.0), null)
+        val gone = NavEngine.advance(shortOutAndBack, LatLon(early.at.lat - 30.0 / 111_320.0, 3.0), early)
+        assertTrue(gone.meters > turnaround, "30 m back from 10 m short: ${gone.meters - turnaround}")
+    }
+
+    /** An out-and-back of [n] vertices [spacing] m apart, due north. */
+    private fun outAndBack(n: Int, spacing: Double): List<LatLon> {
+        val step = spacing / 111_320.0
+        return (0..n).map { LatLon(50.0 + it * step, 3.0) } + (n - 1 downTo 0).map { LatLon(50.0 + it * step, 3.0) }
+    }
+
+    @Test
+    fun advanceHoldsAFixBehindTheVertexItsSnapJustPassed() {
+        // A few metres past a vertex, a fix behind it is nearest the segment
+        // before, which the window does not search.
+        val line = outAndBack(10, 20.0)
+        val turnaround = 200.0
+        val from = NavEngine.advance(line, LatLon(50.0 + 140.7 / 111_320.0, 3.0), null)
+        assertEquals(7, from.index)
+        for ((back, off) in listOf(2.0 to 0.0, 5.0 to 3.0, 15.0 to 0.0)) {
+            val fix = LatLon(from.at.lat - back / 111_320.0, 3.0 + off / metrePerLon)
+            val a = NavEngine.advance(line, fix, from)
+            assertTrue(a.meters < turnaround, "$back m back $off m off: ${a.meters - turnaround} m past the turnaround")
+        }
+    }
+
+    @Test
+    fun advanceHoldsThroughStandstillJitterOnDenseVertices() {
+        // 5 m vertices, 30 m short of the turnaround, 1.5 m of jitter each way
+        // for 200 fixes over 50 runs, each continued from the last as the marker loop does.
+        val line = outAndBack(40, 5.0)
+        val turnaround = 200.0
+        val stand = LatLon(50.0 + 170.0 / 111_320.0, 3.0)
+        for (seed in 0 until 50) {
+            val random = kotlin.random.Random(seed)
+            var a = NavEngine.advance(line, stand, null)
+            repeat(200) {
+                val fix = LatLon(
+                    stand.lat + (random.nextDouble() * 3.0 - 1.5) / 111_320.0,
+                    stand.lon + (random.nextDouble() * 3.0 - 1.5) / metrePerLon,
+                )
+                a = NavEngine.advance(line, fix, a)
+                assertTrue(a.meters < turnaround, "seed $seed fix $it: ${a.meters - turnaround} m past the turnaround")
+            }
+        }
+    }
+
+    @Test
+    fun advanceReachesTheReturnLegAfterAnEarlyUTurn() {
+        // Turned 100 m short of the turnaround on 20 m vertices, and 50 m short
+        // on 10 m ones, then ridden back in 4 m steps: once well behind where
+        // the snap stopped, the rider is on the return leg.
+        for ((spacing, short) in listOf(20.0 to 100.0, 10.0 to 50.0)) {
+            val n = 20
+            val line = outAndBack(n, spacing)
+            val turnaround = n * spacing
+            val turnedAt = turnaround - short
+            var a = NavEngine.advance(line, LatLon(50.0, 3.0), null)
+            for (m in 0..turnedAt.toInt() step 4) a = NavEngine.advance(line, LatLon(50.0 + m / 111_320.0, 3.0), a)
+            for (back in 4..40 step 4) {
+                a = NavEngine.advance(line, LatLon(50.0 + (turnedAt - back) / 111_320.0, 3.0), a)
+            }
+            assertEquals(turnaround + short + 40.0, a.meters, absoluteTolerance = 4.5, "$spacing m vertices, $short m short")
+        }
+    }
+
+    @Test
+    fun aFullSearchReseedTakesTheNearestLegNotTheEarliest() {
+        // #1084 review: the earliest-wins margin is for the window only. A
+        // reseed (no from) on the way back, a fraction of a metre nearer the
+        // return leg's lane, must land on the return leg as on main, and the
+        // window must carry on homeward from there.
+        val step = 20.0 / 111_320.0
+        val lane = 0.6 / metrePerLon
+        val line = (0..10).map { LatLon(50.0 + it * step, 3.0) } +
+            (9 downTo 0).map { LatLon(50.0 + it * step, 3.0 + lane) }
+        val turnaround = NavEngine.lengthMeters(line.take(11))
+        val seed = NavEngine.advance(line, LatLon(50.0 + 5.5 * step, 3.0 + 0.5 / metrePerLon), null)
+        assertTrue(seed.meters > turnaround, "reseeded ${seed.meters - turnaround} m from the turnaround")
+        assertEquals(turnaround + 90.0, seed.meters, absoluteTolerance = 0.5)
+        val on = NavEngine.advance(line, LatLon(50.0 + 4.5 * step, 3.0 + 0.5 / metrePerLon), seed)
+        assertEquals(turnaround + 110.0, on.meters, absoluteTolerance = 0.5)
+    }
+
+    @Test
+    fun aFixPastACornerSnapsToTheRoadAfterIt() {
+        // #1084 x #1068: rode straight on past a left turn. Past the corner
+        // both segments' nearest point is the corner itself, or the next one
+        // is nearer by a hair, so the earliest-wins margin kept the snap on
+        // the road before it, whose bearing matches the rider's: the heading
+        // check never saw them leave.
+        val east = 300.0 / metrePerLon
+        val line = listOf(LatLon(50.0, 3.0), LatLon(50.0, 3.0 + east), LatLon(50.0 + 300.0 / 111_320.0, 3.0 + east))
+        val from = NavEngine.advance(line, LatLon(50.0, 3.0 + 290.0 / metrePerLon), null)
+        assertEquals(0, from.index)
+        for (north in listOf(-1.0, 0.0, 1.0)) {
+            val fix = LatLon(50.0 + north / 111_320.0, 3.0 + 320.0 / metrePerLon)
+            assertEquals(1, NavEngine.advance(line, fix, from).index, "20 m past the corner, $north m north")
+        }
+    }
+
+    @Test
+    fun aFixPastACornerWithARepeatedVertexSnapsToTheRoadAfterIt() {
+        // GPX imports repeat points: the corner twice. The zero-length segment
+        // between them has no bearing, and must not be where the snap lands.
+        val east = 300.0 / metrePerLon
+        val corner = LatLon(50.0, 3.0 + east)
+        val line = listOf(LatLon(50.0, 3.0), corner, corner, LatLon(50.0 + 300.0 / 111_320.0, 3.0 + east))
+        val from = NavEngine.advance(line, LatLon(50.0, 3.0 + 290.0 / metrePerLon), null)
+        assertEquals(0, from.index)
+        for (north in listOf(-1.0, 0.0, 1.0)) {
+            val a = NavEngine.advance(line, LatLon(50.0 + north / 111_320.0, 3.0 + 320.0 / metrePerLon), from)
+            assertEquals(2, a.index, "20 m past the corner, $north m north")
+            assertEquals(0.0, a.bearingDeg!!, absoluteTolerance = 1.0)
+        }
+    }
+
+    @Test
+    fun aRepeatedTurnaroundVertexStillKeepsTheOutboundLegOnATie() {
+        // The turnaround twice: a fix just past it, before the rider turned,
+        // stays on the way out, on a segment with a bearing.
+        val tip = shortOutAndBack[10]
+        val line = shortOutAndBack.take(11) + tip + shortOutAndBack.drop(11)
+        val turnaround = NavEngine.lengthMeters(shortOutAndBack.take(11))
+        // Reached through the window: a full search on the tie may seed either leg.
+        val seed = NavEngine.advance(line, LatLon(50.0 + 5.5 * 0.00018, 3.0), null)
+        val from = NavEngine.advance(line, LatLon(tip.lat - 1.0 / 111_320.0, 3.0), seed)
+        assertEquals(9, from.index)
+        val a = NavEngine.advance(line, LatLon(tip.lat + 1.0 / 111_320.0, 3.0), from)
+        assertEquals(9, a.index)
+        assertEquals(0.0, a.bearingDeg!!, absoluteTolerance = 1.0)
+        assertTrue(a.meters <= turnaround + 0.01, "${a.meters - turnaround} m past the turnaround")
+    }
+
+    @Test
+    fun aWindowOfOnlyRepeatedPointsMeasuresHowFarOffTheRiderIs() {
+        val p = LatLon(50.0, 3.0)
+        val line = List(NavEngine.ADVANCE_SEGMENTS + 2) { p } + LatLon(50.01, 3.0)
+        val from = NavEngine.Along(index = 0, at = p, meters = 0.0, lineMeters = 1113.2, bearingDeg = null)
+        val a = NavEngine.advance(line, LatLon(50.0, 3.0 + 10.0 / metrePerLon), from)
+        assertEquals(10.0, a.offRouteMeters, absoluteTolerance = 0.01)
+        assertEquals(p, a.at)
+    }
+
     @Test
     fun advanceReportsHowFarOffItsOwnLegTheRiderIs() {
         // Out and back on two lanes 71 m apart, long enough that the window
