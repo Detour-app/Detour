@@ -269,6 +269,8 @@ class SessionSwitchTest {
         SavedPlaces._places.value = listOf(
             SavedPlace(1L, "Previous rider's home", LatLon(51.05, 3.72)),
         )
+        SavedPlaceLabels.loaded = true
+        SavedPlaceLabels._labels.value = mapOf(1L to "Kerkstraat, Gent")
         RouteStore.loaded = true
         RouteStore._routes.value = listOf(
             SavedRoute(
@@ -313,6 +315,12 @@ class SessionSwitchTest {
             emptyList(),
             SavedPlaces.places.value,
             "the shortcut chips still hold the previous rider's places",
+        )
+        assertFalse(SavedPlaceLabels.loaded, "SavedPlaceLabels kept the previous rider's labels")
+        assertEquals(
+            emptyMap(),
+            SavedPlaceLabels.labels.value,
+            "the saved places list still holds the previous rider's place labels",
         )
         assertFalse(RouteStore.loaded, "RouteStore kept the previous rider's routes")
         assertEquals(

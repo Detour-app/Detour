@@ -3314,6 +3314,38 @@ check 'iOS still takes the nearest point on the whole route' 1 \
 
 ---
 
+## 46. Saved places rows: Android shows where a place is and how far, iOS still shows coordinates
+
+**New with `#1155`** — recorded because iOS is parked (owner decision 2026-10-27) and the data is
+shared.
+
+**What.** Android's Saved places row subtitle is the place's label — "Kerkstraat, Gent", the
+geocoder name without its country (`shortPlaceLabel`) — and the distance from the tracker's last
+fix sits on the right. The labels live in `SavedPlaceLabels` (`saved_place_labels.json`, local
+only, never synced): set from the picked search hit when a place is added on the screen, and
+reverse-geocoded once for every place without one each time the list opens
+(`PlacesPresenter.fillLabels`). Coordinates show only while a place has no label.
+
+**Copies.** The mapping is shared: `placesStateFrom(places, labels, here)` in
+`shared/…/presentation/PlacesState.kt`. iOS's `SavedPlacesScreen.swift` does not call it; it
+formats `"%.5f, %.5f"` itself and has no position or labels. It would also need a `FlowWatcher`
+for `SavedPlaceLabels.labels`.
+
+**Verdict: bug — iOS follows.** Not a product question: render rows through `placesStateFrom`,
+call `fillLabels` on appear, and label a place on save when iOS is unparked.
+
+**Fence.**
+
+```sh
+# Entry 46 — saved place labels. Measured against this entry's commit.
+check 'Android saved places rows map labels and distance' 1 \
+    "$(grep -c 'placesStateFrom(places, labels, here)' app/src/main/java/com/jellemax/detour/ui/SavedPlacesScreen.kt)"
+check 'iOS saved places rows still print coordinates' 1 \
+    "$(grep -c '"%.5f, %.5f"' iosApp/Detour/SavedPlacesScreen.swift)"
+```
+
+---
+
 ## §D — Keeping this register current
 
 This file is stale the moment anyone edits a copy it cites, and it cites 40-odd line numbers
