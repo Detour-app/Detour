@@ -16,7 +16,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 
 /**
  * The prototype's list/section card: 20dp corners, a low-emphasis surface
@@ -56,20 +55,16 @@ fun CardDivider() {
 }
 
 /**
- * The header above a [ListCard] — uppercase, tracked out, low emphasis, and
- * outside the card rather than inside it. The You screen's RIDES header was the
- * first of these; Settings uses the same one rather than a second copy.
- *
- * Callers pass the text already uppercased, because the words are copy, not a
- * transformation: "OBD2" and "GPS" are not `"obd2".uppercase()`.
+ * The header above a [ListCard] — sentence case, low emphasis, and outside the
+ * card rather than inside it. The You screen's Rides header was the first of
+ * these; Settings uses the same one rather than a second copy.
  */
 @Composable
 fun SectionLabel(text: String, modifier: Modifier = Modifier) {
     Text(
         text,
-        style = MaterialTheme.typography.labelSmall,
+        style = DetourType.label,
         fontWeight = FontWeight.SemiBold,
-        letterSpacing = 1.sp,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = modifier.padding(start = 4.dp),
     )

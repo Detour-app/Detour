@@ -870,8 +870,7 @@ private fun LeanCalibrationSection() {
  *  limit. Duplicating the card there would let the two drift.
  *
  *  The header sits above the card, not inside it, so a settings group reads the
- *  same as the You screen's RIDES group — one design, one definition. The title
- *  is uppercased here rather than at all 16 call sites. */
+ *  same as the You screen's Rides group — one design, one definition. */
 @Composable
 internal fun SettingsSection(
     title: String,
@@ -879,7 +878,7 @@ internal fun SettingsSection(
     content: @Composable () -> Unit,
 ) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        SectionLabel(title.uppercase())
+        SectionLabel(title)
         ListCard {
             Column(
                 Modifier.padding(16.dp),

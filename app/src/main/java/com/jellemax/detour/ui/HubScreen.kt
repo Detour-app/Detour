@@ -381,7 +381,7 @@ internal fun StatCell(value: String, label: String, modifier: Modifier = Modifie
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         Text(
-            value, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
+            value, style = DetourType.stat, fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.primary,
         )
         Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

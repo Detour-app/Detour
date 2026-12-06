@@ -50,7 +50,7 @@ class BadgesStateTest {
     }
 
     @Test fun aGroupCarriesItsKindLabelUppercasedForTheSectionHeader() {
-        assertEquals("DISTANCE", mapped().groups.first().label)
+        assertEquals("Distance", mapped().groups.first().label)
     }
 
     @Test fun kindsWithNoBadgesAreOmittedEntirelyRatherThanShownEmpty() {

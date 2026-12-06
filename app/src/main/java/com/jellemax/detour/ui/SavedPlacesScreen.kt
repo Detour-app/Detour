@@ -45,7 +45,6 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.jellemax.detour.R
 import com.jellemax.detour.data.GeocodeResult
@@ -228,12 +227,12 @@ private fun PlaceListRow(
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
             Text(
                 row.name,
-                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp),
+                style = DetourType.body,
                 fontWeight = FontWeight.Medium,
             )
             Text(
                 row.subtitle,
-                style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.5.sp),
+                style = DetourType.caption,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }

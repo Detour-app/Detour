@@ -40,7 +40,6 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.jellemax.detour.R
 import com.jellemax.detour.audio.PushToTalk
@@ -148,8 +147,7 @@ internal fun SpeedHud(state: SpeedHudState, modifier: Modifier = Modifier) {
         ) {
             Text(
                 state.speedText,
-                fontSize = 26.sp,
-                lineHeight = 28.sp,
+                style = DetourType.hud,
                 fontWeight = FontWeight.Bold,
                 color = onIsland,
                 modifier = Modifier.padding(top = 10.dp),
@@ -187,8 +185,7 @@ internal fun SpeedHud(state: SpeedHudState, modifier: Modifier = Modifier) {
                 )
                 Text(
                     average,
-                    fontSize = 17.sp,
-                    lineHeight = 19.sp,
+                    style = DetourType.stat,
                     fontWeight = FontWeight.Bold,
                     color = overAccent ?: onIsland,
                     modifier = Modifier.padding(top = 4.dp),
