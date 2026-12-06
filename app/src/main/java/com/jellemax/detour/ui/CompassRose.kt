@@ -115,7 +115,15 @@ internal fun CompassRose(
                     radius = CENTRE_SIZE.toPx() / 2,
                 )
             }
-            RoseTarget(anyLabel, anyLabel, selectedIndex == 0, onClick = { onSelect(0) })
+            // Sized to the drawn disc, not the 48 dp floor: room for the
+            // label at large font scales, and TalkBack's focus box matches.
+            RoseTarget(
+                label = anyLabel,
+                description = anyLabel,
+                selected = selectedIndex == 0,
+                modifier = Modifier.size(CENTRE_SIZE),
+                onClick = { onSelect(0) },
+            )
             repeat(HEADINGS) { i ->
                 val bearing = Math.toRadians((i * WEDGE_DEG).toDouble())
                 RoseTarget(
@@ -143,6 +151,8 @@ private fun RoseTarget(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    // A caller's own size wins over this one (the outer size fixes the
+    // constraints), so TARGET_SIZE is the floor, not a cap.
     Box(
         modifier
             .size(TARGET_SIZE)
