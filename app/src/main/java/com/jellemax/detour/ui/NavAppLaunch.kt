@@ -124,7 +124,7 @@ private fun handleGoTap(
     }
 }
 
-/** Shared "Go" menu items — in-app when reachable, otherwise the external-app
+/** Shared "Start" menu items — in-app when reachable, otherwise the external-app
  *  chooser. Split out of [NavButton] so the routing logic lives in exactly one
  *  place, and stays there if a second trigger is ever added back. */
 @Composable

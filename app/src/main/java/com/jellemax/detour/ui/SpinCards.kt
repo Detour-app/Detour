@@ -467,9 +467,9 @@ internal fun SpinSheet(
             // lines of text. Hidden while a spin runs: spin() only clears the
             // previous destination/route once its network work returns, so the
             // row would otherwise keep advertising the last result as if it
-            // were the pending one - and its Re-spin is normally onSpin, the
-            // button below, which toggles to Cancel while spinning. With the
-            // gate, Re-spin only renders when onSpin still rolls.
+            // were the pending one. The same gate (hasResult below) turns the
+            // spin button into Spin again, so it never offers a re-roll of a
+            // result that is already being replaced.
             // A loop also says how long it rides — the number a time-sized
             // spin was asked for, and worth knowing for a distance-sized one.
             val resultDistance = route?.let { r ->
