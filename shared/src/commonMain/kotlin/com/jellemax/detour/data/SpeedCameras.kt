@@ -201,9 +201,15 @@ object SpeedCameras {
                     val span = pts.zipWithNext { a, b -> RoadRoulette.distanceMeters(a, b) }.sum()
                     sections.add(Section(listOf(pts.first()), listOf(pts.last()), span, maxspeed, pts))
                 }
-                "RedLight" -> if (!lat.isNaN()) cameras.add(Camera(LatLon(lat, el.optDouble("lon")), maxspeed, CameraKind.RED_LIGHT))
-                "SpeedAndRedLight" -> if (!lat.isNaN()) cameras.add(Camera(LatLon(lat, el.optDouble("lon")), maxspeed, CameraKind.COMBINED))
-                else -> if (!lat.isNaN()) cameras.add(Camera(LatLon(lat, el.optDouble("lon")), maxspeed, CameraKind.SPEED))
+                "RedLight" -> if (!lat.isNaN()) {
+                    cameras.add(Camera(LatLon(lat, el.optDouble("lon")), maxspeed, CameraKind.RED_LIGHT))
+                }
+                "SpeedAndRedLight" -> if (!lat.isNaN()) {
+                    cameras.add(Camera(LatLon(lat, el.optDouble("lon")), maxspeed, CameraKind.COMBINED))
+                }
+                else -> if (!lat.isNaN()) {
+                    cameras.add(Camera(LatLon(lat, el.optDouble("lon")), maxspeed, CameraKind.SPEED))
+                }
             }
         }
         return Result(cameras, sections)
