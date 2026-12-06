@@ -292,7 +292,7 @@ class CircleNotifyService : Service() {
             // only listens for transitions other members' devices already
             // decided from theirs.
             .setContentText(getString(R.string.notif_circle_service_text))
-            .setSmallIcon(android.R.drawable.ic_menu_mylocation)
+            .setSmallIcon(R.drawable.ic_stat_detour)
             .setContentIntent(contentIntent)
             .setOngoing(true)
             .build()
