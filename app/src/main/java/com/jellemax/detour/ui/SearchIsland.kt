@@ -26,6 +26,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Clear
+import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -348,10 +349,11 @@ fun SearchIsland(
     }
 }
 
-/** The rider's initial in a circle: the way to You and settings. Shared by the
+/** The rider's initial (a person icon when signed out) in a circle: the way to You and settings. Shared by the
  *  search bar and the nav sheet's closed strip, so both name and size it alike. */
 @Composable
 internal fun YouAvatar(username: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val initial = username.firstOrNull()?.uppercaseChar()?.toString()
     // minimumInteractiveComponentSize() comes before the size, so the 40 dp
     // circle keeps its own ripple while the layout reserves the full 48 —
     // outside it, the fixed size would clamp the target back to 40.
@@ -360,19 +362,31 @@ internal fun YouAvatar(username: String, onClick: () -> Unit, modifier: Modifier
             .minimumInteractiveComponentSize()
             .size(40.dp)
             .clip(CircleShape)
-            .background(MaterialTheme.colorScheme.primary)
+            .background(
+                if (initial == null) MaterialTheme.colorScheme.surfaceVariant
+                else MaterialTheme.colorScheme.primaryContainer,
+            )
             .clickable(onClick = onClick, role = Role.Button)
             // The initial alone told TalkBack nothing about where the tap goes;
             // this names the screen it opens ("You", plus the Settings button on it).
             .semantics { contentDescription = "You and settings" },
         contentAlignment = Alignment.Center,
     ) {
-        Text(
-            username.firstOrNull()?.uppercaseChar()?.toString() ?: "?",
-            style = MaterialTheme.typography.labelLarge,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onPrimary,
-        )
+        if (initial == null) {
+            // A "?" reads as Help; a signed-out rider gets a person glyph (#1147).
+            Icon(
+                Icons.Rounded.Person,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        } else {
+            Text(
+                initial,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onPrimaryContainer,
+            )
+        }
     }
 }
 

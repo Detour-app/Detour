@@ -152,7 +152,8 @@ class CircleNotifyService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         Settings.init()
         createChannel()
-        PlaceNotifications.ensureChannel(this) // the arrival/departure pings' own channel, separate from this ongoing one
+        // the arrival/departure pings' own channel, separate from this ongoing one
+        PlaceNotifications.ensureChannel(this)
         ServiceCompat.startForeground(
             this,
             NOTIFICATION_ID,
@@ -224,7 +225,12 @@ class CircleNotifyService : Service() {
             // its own broadcast; this just
             // means a bug on that side can never surface as self-spam here.
             if (relay.event.riderId == Account.riderId.value) return@collect
-            PlaceNotifications.notify(this, relay.groupId, relay.event, displayNameFor(relay.groupId, relay.event.riderId))
+            PlaceNotifications.notify(
+                this,
+                relay.groupId,
+                relay.event,
+                displayNameFor(relay.groupId, relay.event.riderId),
+            )
             CircleEvents.setLastSeenEventTsMs(relay.groupId, relay.event.tsMs)
         }
     }
