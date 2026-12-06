@@ -43,7 +43,8 @@ class CarNavIntentTest {
 
     @Test
     fun googleNavigationScheme() {
-        assertEquals(CarNavTarget.Query("Leuven station"), CarNavIntent.parse("google.navigation:q=Leuven+station&mode=d"))
+        val parsed = CarNavIntent.parse("google.navigation:q=Leuven+station&mode=d")
+        assertEquals(CarNavTarget.Query("Leuven station"), parsed)
         assertEquals(CarNavTarget.Place(LatLon(50.88, 4.7), null), CarNavIntent.parse("google.navigation:q=50.88,4.7"))
     }
 

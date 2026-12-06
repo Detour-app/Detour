@@ -288,7 +288,8 @@ class SpinScreen(
             return
         }
         pendingPlace = null
-        navigateTo(place.at, place.label ?: carContext.getString(R.string.car_nav_destination), handOffOnFailure = false)
+        val label = place.label ?: carContext.getString(R.string.car_nav_destination)
+        navigateTo(place.at, label, handOffOnFailure = false)
     }
 
     private fun toast(text: Int) {
