@@ -5,6 +5,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
+/** The bundled night style (#1157): served from assets, and its ground matches the quiet Logbook map. */
 class NightMapStyleTest {
     private val url = openFreeMapStyleUrl(darkTheme = true)
     private val style = File("src/main/assets/" + url.removePrefix("asset://")).readText()
