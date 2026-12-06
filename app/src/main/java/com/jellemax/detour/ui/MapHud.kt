@@ -110,14 +110,8 @@ internal fun PushToTalkButton(talking: Boolean, modifier: Modifier = Modifier) {
     }
 }
 
-/** The island's width, and so the posted-limit sign's diameter: the sign runs
- *  edge to edge at the bottom of it, as the prototype draws it. Wider than the
- *  prototype's 56 px because of the sign, not because of the text — every
- *  string in here fits well inside 56 dp. `SpeedLimitSign` is drawn wholly in
- *  proportion to its diameter, its number at 0.38 of it, so the island's width
- *  is what sets how big the posted limit reads: 26 sp (the dial's own size,
- *  the floor for the number that governs it) needs 26 / 0.38 = 68.4 dp, and
- *  the next 8 dp step up is this. */
+/** The island's width: room for a three-digit speed at 36 sp bold (about
+ *  61 dp) and for [ISLAND_SIGN_SIZE] with a margin either side of it. */
 private val ISLAND_WIDTH = 72.dp
 
 /** The posted-limit sign inside the island: smaller than the island so the
@@ -127,7 +121,7 @@ private val ISLAND_SIGN_SIZE = 56.dp
 
 /** Speed, the posted limit for the road we're on and — inside a
  *  trajectcontrole — the running average, stacked in one island at the top-left
- *  of the map. The whole island turns red once we're over the limit by
+ *  of the map. The whole island fills solid `error` red once we're over the limit by
  *  `SpeedLimitTracker.isOverLimit` — the same rule the head unit's dial and the
  *  trip recorder's over-limit time apply, so nothing on screen can contradict
  *  this island.
@@ -179,7 +173,7 @@ internal fun SpeedHud(state: SpeedHudState, modifier: Modifier = Modifier) {
             // matters. Error red on the red island would be unreadable, so the
             // rule carries the signal instead of the digits — it thickens and
             // takes the accent, `error` on the glass island and
-            // `onErrorContainer` on the red one, and the label drops its
+            // `onError` on the red one, and the label drops its
             // muting with it.
             state.averageText?.let { average ->
                 val overAccent = when {
@@ -210,7 +204,7 @@ internal fun SpeedHud(state: SpeedHudState, modifier: Modifier = Modifier) {
                     modifier = Modifier.padding(bottom = 8.dp),
                 )
             }
-            // Edge to edge at the foot of the island, and absent entirely when
+            // At the foot of the island, and absent entirely when
             // there is no posted limit — SpeedLimitSign draws nothing on null.
             Crossfade(
                 targetState = state.limitSignText,
