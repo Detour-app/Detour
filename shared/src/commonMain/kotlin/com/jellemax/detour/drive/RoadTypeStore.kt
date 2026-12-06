@@ -89,7 +89,11 @@ object RoadTypeStore {
     internal fun fresh(tile: CachedRoadTypeTile, nowMs: Long): Boolean = nowMs - tile.fetchedAtMs <= TTL_MS
 
     /** `suspend`, taking [writeLock], for the same reason `SpeedLimitStore.save` is. */
-    suspend fun save(center: LatLon, radiusMeters: Double, ways: List<RoadTypeTracker.ClassifiedWay>): Unit = writeLock.withLock {
+    suspend fun save(
+        center: LatLon,
+        radiusMeters: Double,
+        ways: List<RoadTypeTracker.ClassifiedWay>,
+    ): Unit = writeLock.withLock {
         val tile = CachedRoadTypeTile(key(center, radiusMeters), nowMs(), ways)
         val next = withTile(loadAll(), tile, nowMs())
         accountFile(FILE_NAME).writeText(serialise(next))
@@ -98,7 +102,11 @@ object RoadTypeStore {
 
     /** [save]'s pure half: the tile list once [tile] lands — same replace-or-append-then-prune
      *  shape as `SpeedLimitStore.withTile`. */
-    internal fun withTile(existing: List<CachedRoadTypeTile>, tile: CachedRoadTypeTile, nowMs: Long): List<CachedRoadTypeTile> =
+    internal fun withTile(
+        existing: List<CachedRoadTypeTile>,
+        tile: CachedRoadTypeTile,
+        nowMs: Long,
+    ): List<CachedRoadTypeTile> =
         existing.filterNot { it.key == tile.key || nowMs - it.fetchedAtMs > TTL_MS } + tile
 
     fun reset() {
@@ -115,7 +123,8 @@ object RoadTypeStore {
             } catch (e: IllegalArgumentException) {
                 return@mapNotNull null
             }
-            val points = (it.optArray("points") ?: return@mapNotNull null).arrays().map { p -> LatLon(p.optDouble(0), p.optDouble(1)) }
+            val points = (it.optArray("points") ?: return@mapNotNull null).arrays()
+                .map { p -> LatLon(p.optDouble(0), p.optDouble(1)) }
             if (points.size < 2) null else RoadTypeTracker.ClassifiedWay(cls, points)
         }
         return CachedRoadTypeTile(key, fetchedAt, ways)
