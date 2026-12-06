@@ -274,6 +274,9 @@ do [Postgres 19: dump and restore](#postgres-19-dump-and-restore) instead.
 you can roll back to a known build — `latest` cannot be rolled back to, because it
 has already moved.
 
+With `+idp`, an existing realm keeps Keycloak's stock sign-in page after the
+update; [The realm](#the-realm) has the one command that switches it to Detour's.
+
 The API applies migrations on startup, so a `pull` that crosses a schema change
 applies it the moment the container comes up. Back up `postgres-data` first.
 
