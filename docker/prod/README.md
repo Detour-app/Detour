@@ -208,6 +208,27 @@ Keycloak skips the import when a `detour` realm already exists, so a restart, an
 upgrade or an edit to the file changes nothing on a running server. Change a live
 realm in the admin console. With `+group`, `group-realm.json` is imported instead.
 
+The sign-in page uses the `detour` login theme from `config/keycloak/themes/`,
+which the `+idp` layer mounts into Keycloak. **A realm that already existed** keeps
+Keycloak's own page. To switch it, update the files, recreate Keycloak, then in the
+admin console pick realm `detour` → Realm settings → Themes → Login theme →
+`detour` → Save. Or run this from `docker/prod/`:
+
+```bash
+docker compose up -d keycloak
+docker compose exec keycloak sh -c '/opt/keycloak/bin/kcadm.sh update realms/detour -s loginTheme=detour \
+  --no-config --server "http://localhost:8080${KC_HTTP_RELATIVE_PATH%/}" --realm master \
+  --user "$KC_BOOTSTRAP_ADMIN_USERNAME" --password "$KC_BOOTSTRAP_ADMIN_PASSWORD"'
+```
+
+Keycloak keeps compressed copies of theme files in its data volume. If an update
+changes the theme and the page looks as before, clear them:
+
+```bash
+docker compose exec keycloak rm -rf /opt/keycloak/data/tmp/kc-gzip-cache
+docker compose restart keycloak
+```
+
 **A server set up before the planner** has a realm without `detour-web`. Set
 `DETOUR_HOSTNAME` in `.env`, then run this once from `docker/prod/`:
 
