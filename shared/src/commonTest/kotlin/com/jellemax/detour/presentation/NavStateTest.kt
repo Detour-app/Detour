@@ -13,7 +13,7 @@ import kotlin.test.assertNull
 
 /**
  * The pure mapping behind the nav banner, the "then" pill and the nav sheet
- * (`app/.../ui/Navigation.kt`'s `NavigationBanner` and `ThenChip`,
+ * (`app/.../ui/Navigation.kt`'s `NavigationBanner` and `ThenFooter`,
  * `RideSheet.kt`'s `NavSheet`), plus the speed-limit source switch and the
  * off-route comparison `MapScreen.kt` has always computed inline. Does not
  * cover `NavEngine.progress()` itself, `NavPolicy.decide`, the reroute call,

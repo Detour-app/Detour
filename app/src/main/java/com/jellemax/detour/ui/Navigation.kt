@@ -143,18 +143,16 @@ private fun RoundaboutGlyph(exitTurnDeg: Float, tint: Color, modifier: Modifier 
 
 /**
  * Top banner during navigation: the maneuver arrow first, then how far to it,
- * the street, and — as a footer line — the maneuver after it. An opaque inverse
- * slab so no map label shows through (#1148). Every readout is a pre-formatted
+ * the street, and — as a footer line — the maneuver after it. An opaque dark
+ * slab in both themes so no map label shows through (#1148). Every readout is a pre-formatted
  * string off [state]; nothing is computed here.
  */
 @Composable
 fun NavigationBanner(state: NavState, modifier: Modifier = Modifier) {
-    val slab = MaterialTheme.colorScheme.inverseSurface
-    val onSlab = MaterialTheme.colorScheme.inverseOnSurface
     Card(
         modifier = modifier,
         shape = MaterialTheme.shapes.extraLarge,
-        colors = CardDefaults.cardColors(containerColor = slab, contentColor = onSlab),
+        colors = CardDefaults.cardColors(containerColor = NavSlab, contentColor = NavSlabContent),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
     ) {
         Row(
@@ -167,7 +165,7 @@ fun NavigationBanner(state: NavState, modifier: Modifier = Modifier) {
                 sign = state.maneuverSign,
                 roundaboutTurnDeg = state.maneuverRoundaboutTurnDeg,
                 size = 88.dp,
-                tint = onSlab,
+                tint = NavSlabContent,
             )
             Column(Modifier.weight(1f)) {
                 Text(
@@ -182,13 +180,13 @@ fun NavigationBanner(state: NavState, modifier: Modifier = Modifier) {
                 Text(
                     state.maneuverText,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = onSlab.copy(alpha = 0.8f),
+                    color = NavSlabContent.copy(alpha = 0.8f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
         }
-        state.thenPill?.let { ThenFooter(it, onSlab) }
+        state.thenPill?.let { ThenFooter(it, NavSlabContent) }
     }
 }
 
