@@ -137,7 +137,7 @@ internal fun SpeedHud(state: SpeedHudState, modifier: Modifier = Modifier) {
         else MaterialTheme.colorScheme.onSurfaceVariant
     Card(
         modifier = modifier.width(ISLAND_WIDTH).glassBorder(CircleShape)
-            .semantics { if (state.speeding) stateDescription = "Over the speed limit" },
+            .semantics(mergeDescendants = true) { if (state.speeding) stateDescription = "Over the speed limit" },
         shape = CircleShape,
         colors = if (state.speeding) CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.error,
@@ -152,6 +152,9 @@ internal fun SpeedHud(state: SpeedHudState, modifier: Modifier = Modifier) {
                 state.speedText,
                 fontSize = 36.sp,
                 lineHeight = 38.sp,
+                // A wrapped "120" would read as 12 km/h while speeding.
+                maxLines = 1,
+                softWrap = false,
                 fontWeight = FontWeight.Bold,
                 color = onIsland,
                 modifier = Modifier.padding(top = 10.dp),
