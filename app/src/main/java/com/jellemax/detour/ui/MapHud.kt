@@ -38,6 +38,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -118,6 +120,11 @@ internal fun PushToTalkButton(talking: Boolean, modifier: Modifier = Modifier) {
  *  the next 8 dp step up is this. */
 private val ISLAND_WIDTH = 72.dp
 
+/** The posted-limit sign inside the island: smaller than the island so the
+ *  speed digits (36 sp) outrank the sign's number (0.38 x 56 = 21 dp) in the
+ *  glance, which is the island's job. Centred under the readout. */
+private val ISLAND_SIGN_SIZE = 56.dp
+
 /** Speed, the posted limit for the road we're on and — inside a
  *  trajectcontrole — the running average, stacked in one island at the top-left
  *  of the map. The whole island turns red once we're over the limit by
@@ -130,15 +137,16 @@ private val ISLAND_WIDTH = 72.dp
  *  a light keeps its instruments, the way the head unit always has. */
 @Composable
 internal fun SpeedHud(state: SpeedHudState, modifier: Modifier = Modifier) {
-    val onIsland = if (state.speeding) MaterialTheme.colorScheme.onErrorContainer
+    val onIsland = if (state.speeding) MaterialTheme.colorScheme.onError
         else MaterialTheme.colorScheme.onSurface
-    val onIslandMuted = if (state.speeding) MaterialTheme.colorScheme.onErrorContainer
+    val onIslandMuted = if (state.speeding) MaterialTheme.colorScheme.onError
         else MaterialTheme.colorScheme.onSurfaceVariant
     Card(
-        modifier = modifier.width(ISLAND_WIDTH).glassBorder(CircleShape),
+        modifier = modifier.width(ISLAND_WIDTH).glassBorder(CircleShape)
+            .semantics { if (state.speeding) stateDescription = "Over the speed limit" },
         shape = CircleShape,
         colors = if (state.speeding) CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.errorContainer,
+            containerColor = MaterialTheme.colorScheme.error,
         ) else glassCardColors(),
         elevation = CardDefaults.cardElevation(defaultElevation = 6.dp),
     ) {
@@ -148,8 +156,8 @@ internal fun SpeedHud(state: SpeedHudState, modifier: Modifier = Modifier) {
         ) {
             Text(
                 state.speedText,
-                fontSize = 26.sp,
-                lineHeight = 28.sp,
+                fontSize = 36.sp,
+                lineHeight = 38.sp,
                 fontWeight = FontWeight.Bold,
                 color = onIsland,
                 modifier = Modifier.padding(top = 10.dp),
@@ -176,7 +184,7 @@ internal fun SpeedHud(state: SpeedHudState, modifier: Modifier = Modifier) {
             state.averageText?.let { average ->
                 val overAccent = when {
                     !state.averageOverLimit -> null
-                    state.speeding -> MaterialTheme.colorScheme.onErrorContainer
+                    state.speeding -> MaterialTheme.colorScheme.onError
                     else -> MaterialTheme.colorScheme.error
                 }
                 HorizontalDivider(
@@ -209,7 +217,7 @@ internal fun SpeedHud(state: SpeedHudState, modifier: Modifier = Modifier) {
                 animationSpec = tween(300),
                 label = "speedLimit",
             ) {
-                SpeedLimitSign(it, size = ISLAND_WIDTH)
+                SpeedLimitSign(it, size = ISLAND_SIGN_SIZE, modifier = Modifier.padding(bottom = 4.dp))
             }
         }
     }
