@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material3.Card
@@ -152,9 +153,11 @@ internal fun SpeedHud(state: SpeedHudState, modifier: Modifier = Modifier) {
                 state.speedText,
                 fontSize = 36.sp,
                 lineHeight = 38.sp,
-                // A wrapped "120" would read as 12 km/h while speeding.
+                // A wrapped or clipped "120" would read as 12 km/h while
+                // speeding: one line, shrunk to fit at a large font scale.
                 maxLines = 1,
                 softWrap = false,
+                autoSize = TextAutoSize.StepBased(minFontSize = 18.sp, maxFontSize = 36.sp),
                 fontWeight = FontWeight.Bold,
                 color = onIsland,
                 modifier = Modifier.padding(top = 10.dp),
