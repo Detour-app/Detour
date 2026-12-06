@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -43,6 +44,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -140,16 +142,19 @@ private fun RoundaboutGlyph(exitTurnDeg: Float, tint: Color, modifier: Modifier 
 }
 
 /**
- * Top banner during navigation: the maneuver arrow, how far to it, the
- * instruction, and — in the trailing slot — the maneuver after it. Every
- * readout is a pre-formatted string off [state]; nothing is computed here.
+ * Top banner during navigation: the maneuver arrow first, then how far to it,
+ * the street, and — as a footer line — the maneuver after it. An opaque inverse
+ * slab so no map label shows through (#1148). Every readout is a pre-formatted
+ * string off [state]; nothing is computed here.
  */
 @Composable
 fun NavigationBanner(state: NavState, modifier: Modifier = Modifier) {
+    val slab = MaterialTheme.colorScheme.inverseSurface
+    val onSlab = MaterialTheme.colorScheme.inverseOnSurface
     Card(
-        modifier = modifier.glassBorder(MaterialTheme.shapes.extraLarge),
+        modifier = modifier,
         shape = MaterialTheme.shapes.extraLarge,
-        colors = glassCardColors(),
+        colors = CardDefaults.cardColors(containerColor = slab, contentColor = onSlab),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
     ) {
         Row(
@@ -161,49 +166,56 @@ fun NavigationBanner(state: NavState, modifier: Modifier = Modifier) {
             ManeuverGlyph(
                 sign = state.maneuverSign,
                 roundaboutTurnDeg = state.maneuverRoundaboutTurnDeg,
-                size = 38.dp,
-                tint = MaterialTheme.colorScheme.primary,
+                size = 88.dp,
+                tint = onSlab,
             )
             Column(Modifier.weight(1f)) {
                 Text(
                     state.headlineText,
-                    style = MaterialTheme.typography.titleLarge,
+                    style = MaterialTheme.typography.headlineMedium.copy(
+                        fontFeatureSettings = "tnum",
+                    ),
                     fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     state.maneuverText,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 2,
+                    color = onSlab.copy(alpha = 0.8f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
-            state.thenPill?.let { ThenChip(it) }
         }
+        state.thenPill?.let { ThenFooter(it, onSlab) }
     }
 }
 
-/** The maneuver after the current one, tucked into the banner's trailing slot
- *  so a driver can see a turn-then-turn coming before the first is done. Drawn
+/** The maneuver after the current one, as a footer line of the banner so a
+ *  driver can see a turn-then-turn coming before the first is done. Drawn
  *  only when there is one: past the last turn [NavState.thenPill] is null. */
 @Composable
-private fun ThenChip(pill: NavThenPill) {
-    Column(
+private fun ThenFooter(pill: NavThenPill, tint: Color) {
+    Row(
         Modifier
-            .clip(MaterialTheme.shapes.medium)
-            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-            .padding(horizontal = 10.dp, vertical = 6.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
+            .fillMaxWidth()
+            .background(tint.copy(alpha = 0.12f))
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         ManeuverGlyph(
             sign = pill.sign,
             roundaboutTurnDeg = pill.roundaboutTurnDeg,
-            size = 18.dp,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            size = 24.dp,
+            tint = tint,
         )
         Text(
             "then ${pill.distanceText}",
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"),
+            color = tint,
+            maxLines = 1,
         )
     }
 }
