@@ -386,9 +386,9 @@ private fun ShortcutChipRow(
  *  50  Social           glyph
  *  60  a favourite      capped at LANDSCAPE_PLACE_MAX_WIDTH
  *  60  a favourite
- *  32  four 8 dp gaps
+ *  24  four CHIP_GAP (6 dp) gaps
  * ---
- * 302, inside 304.
+ * 294, inside 304.
  * ```
  *
  * Home and Work are 50 each, so any other pair is narrower. A third place
