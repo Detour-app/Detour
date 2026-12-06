@@ -111,7 +111,8 @@ class ArchitectureTest {
             // +13: #822 event-log lines at the start/stop/dormancy sites (helpers in Dormancy.kt, TripSession)
             // -78: #1106 TripStats, Fix to own files; pickObd2Address into VehicleLinks.kt
             // -77: #1107 speed-source chain (fresh*Telemetry, resolveDisplaySpeedMps, FixSpeed) to FixSpeed.kt
-            "app/src/main/java/com/jellemax/detour/tracking/TripTrackingService.kt" to 1662,
+            // +2: #1065 heap breadcrumb's trace-point count and its import (logic in shared HeapLog)
+            "app/src/main/java/com/jellemax/detour/tracking/TripTrackingService.kt" to 1664,
             // +3: #456 stale-destination guard; +1: #485 MapSurface import; -1: #432 route-fetch guard
             // -14: #531 fitTo + SpeedIsland extraction; +11: #532 location recovery; +1: #511 R import
             // +2: #549 camera banner and the island's gap under it
