@@ -37,11 +37,12 @@ import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
 
-/** OpenFreeMap hosted vector styles, keyless and free. Neutral greys — "positron"
- *  by day, "dark" by night — so the map sits quietly under the Graphite chrome
- *  instead of the colourful "liberty" fighting the amber accent. */
+/** OpenFreeMap vector styles, keyless and free, quiet under the Graphite chrome.
+ *  By day the hosted "positron". By night a bundled copy of their "dark" style
+ *  recoloured into the warm graphite family of [GraphiteDark] (#1157); its tiles,
+ *  sprites and glyphs still come from OpenFreeMap. */
 fun openFreeMapStyleUrl(darkTheme: Boolean): String =
-    if (darkTheme) "https://tiles.openfreemap.org/styles/dark"
+    if (darkTheme) "asset://map-style-night.json"
     else "https://tiles.openfreemap.org/styles/positron"
 
 /** Source/layer ids. One GeoJSON source per overlay kind; [MapOverlays.render]
