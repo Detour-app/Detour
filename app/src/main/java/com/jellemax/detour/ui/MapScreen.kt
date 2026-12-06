@@ -42,7 +42,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -53,25 +52,19 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.google.android.gms.location.Priority
 import com.jellemax.detour.R
 import com.jellemax.detour.audio.NavVoice
-import com.jellemax.detour.audio.PushToTalk
 import com.jellemax.detour.data.Features
 import com.jellemax.detour.net.ConvoyLiveClient
 import com.jellemax.detour.data.Account
 import com.jellemax.detour.data.CircleFixes
 import com.jellemax.detour.data.ConvoysStore
 import com.jellemax.detour.data.FollowedRoute
-import com.jellemax.detour.data.FriendFog
-import com.jellemax.detour.data.Groups
 import com.jellemax.detour.data.LatLon
 import com.jellemax.detour.data.NamedMemberFix
 import com.jellemax.detour.data.NavAnnouncer
@@ -87,7 +80,6 @@ import com.jellemax.detour.data.RoutingServer
 import com.jellemax.detour.data.SavedPlaces
 import com.jellemax.detour.data.Settings
 import com.jellemax.detour.data.SpeedCameras
-import com.jellemax.detour.data.TraceStore
 import com.jellemax.detour.data.TravelMode
 import com.jellemax.detour.drive.CameraPrefetch
 import com.jellemax.detour.drive.CameraWarner
@@ -101,7 +93,6 @@ import com.jellemax.detour.presentation.homeBottomCard
 import com.jellemax.detour.presentation.navStateFrom
 import com.jellemax.detour.presentation.obd2FedThisTrip
 import com.jellemax.detour.presentation.pushToTalkShown
-import com.jellemax.detour.presentation.reachMeters
 import com.jellemax.detour.presentation.RiderCardState
 import com.jellemax.detour.presentation.riderCardStateFrom
 import com.jellemax.detour.presentation.withTrafficDelay
@@ -130,19 +121,16 @@ import com.jellemax.detour.map.smoothBearing
 import com.jellemax.detour.obd2.Obd2Connection
 import com.jellemax.detour.obd2.Obd2ConnectionState
 import com.jellemax.detour.tracking.LocationSources
-import com.jellemax.detour.tracking.MapSurface
 import com.jellemax.detour.tracking.TripTrackingService
 import com.jellemax.detour.ble.BleNavServer
 import com.jellemax.detour.tracking.hasLocationPermission
 import com.jellemax.detour.ui.map.DimMapWhenIdle
 import com.jellemax.detour.ui.map.MapIdleDimmer
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
-import kotlinx.coroutines.withContext
 import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.maps.MapLibreMap
@@ -207,26 +195,8 @@ fun MapScreen(
     // own click listeners can close it — see where they clear it below.
     // The destination search island, hoisted for the same reason: a tap on the
     // map is its outside-tap dismissal.
-    // Stored traces reload on every store write; the live trace and fix come
-    // straight from the tracking service, so fog and position update in real
-    // time instead of only when a trip is saved.
-    //
-    // Loaded off the main thread: reading + JSON-decoding traces.jsonl inside a
-    // remember{} ran during composition and stalled the first frame — this is
-    // the app's default landing screen, so that stall was the app's cold start.
-    // Empty until the read lands; the fog effect below just redraws when it does.
-    val storeVersion by TraceStore.version.collectAsStateWithLifecycle()
-    val traces by produceState(initialValue = emptyList<List<LatLon>>(), storeVersion) {
-        value = withContext(Dispatchers.IO) { TraceStore.loadAll() }
-    }
-    // Friends' territory, unioned into the same fog. Empty unless both sides
-    // opted in; the overlay can't tell whose trace is whose, and neither can we.
-    val shareFog by Settings.shareFog.collectAsStateWithLifecycle()
-    val friendTraceSource by FriendFog.traces.collectAsStateWithLifecycle()
-    val friendTraces = friendTraceSource
     val stats by TripTrackingService.stats.collectAsStateWithLifecycle()
     val liveFix by TripTrackingService.lastFix.collectAsStateWithLifecycle()
-    val liveTrace by TripTrackingService.liveTrace.collectAsStateWithLifecycle()
     val obd2State by Obd2Connection.connectionState.collectAsStateWithLifecycle()
     val obd2LastDataAtMs by Obd2Connection.lastDataAtMs.collectAsStateWithLifecycle()
     // Convoy: only present while ConvoyLiveService is running (started/stopped
@@ -246,18 +216,7 @@ fun MapScreen(
     // than staying a raw id forever.
     val convoysState by ConvoysStore.state.collectAsStateWithLifecycle()
     val activeConvoyMembers = convoysState.convoys.firstOrNull { it.id == activeConvoyId }?.members.orEmpty()
-    // ConvoyLiveClient only knows the id it's connected to; resolve it to a
-    // name for display by asking the same list FriendsScreen uses.
-    LaunchedEffect(activeConvoyId) {
-        val id = activeConvoyId
-        s.convoyName = if (id == null) null else withContext(Dispatchers.IO) {
-            try {
-                Groups.list("convoy").find { it.id == id }?.name
-            } catch (e: Exception) {
-                null
-            }
-        }
-    }
+    MapConvoyName(s, activeConvoyId)
 
 
     // Keep the holder in sync with whatever changed these — a new spin, a
@@ -315,8 +274,6 @@ fun MapScreen(
     // frame loop further down eases the map toward these targets every frame,
     // which is what turns a sequence of jumps into a glide.
     val defaultZoom by Settings.defaultZoom.collectAsStateWithLifecycle()
-    val mapIcon by Settings.mapIcon.collectAsStateWithLifecycle()
-    val routeColor by Settings.routeColor.collectAsStateWithLifecycle()
     // Held in RetainedMap, not in a remember: these survive a navigation so the
     // camera does not ease back to the default zoom and north-up every time the
     // rider returns to the map. See RetainedMap's camera section.
@@ -334,17 +291,9 @@ fun MapScreen(
         if (minRadiusKm > radiusKm) minRadiusKm = radiusKm
     }
 
-    // Re-fetch when sharing is switched on, and drop what we hold the moment it
-    // is switched off — a stale union would keep revealing a friend's roads.
-    LaunchedEffect(shareFog) {
-        if (shareFog) withContext(Dispatchers.IO) { FriendFog.refresh() }
-        else FriendFog.clear()
-    }
-
     // OpenFreeMap vector basemap: bright "liberty" by day, "dark" by night.
     val themePref by Settings.theme.collectAsStateWithLifecycle()
     val darkTheme = isAppDarkTheme(themePref)
-    val fogRadius by Settings.fogRadiusMeters.collectAsStateWithLifecycle()
 
     // All four outlive this composition — see RetainedMap. Leaving the map for
     // the Hub no longer destroys the GL surface or re-fetches the style.
@@ -365,35 +314,7 @@ fun MapScreen(
         fitTo(s.candidates.map { it.destination } + listOfNotNull(s.myLocation))
     }
 
-    // Tell the tracker the map is being looked at, so it drops its battery-saving
-    // batched fixes for navigation-grade ones while we're here. Tied to the
-    // lifecycle, not to the composition: backgrounding the app keeps the map
-    // composed, and a phone in a pocket must not hold a 1 Hz GPS request open.
-    val lifecycleOwner = LocalLifecycleOwner.current
-    DisposableEffect(lifecycleOwner) {
-        val observer = LifecycleEventObserver { _, event ->
-            when (event) {
-                Lifecycle.Event.ON_START -> TripTrackingService.setUiVisible(context, MapSurface.PHONE, true)
-                // Belt-and-braces for push-to-talk: the button's own
-                // awaitRelease() releases the mic on a normal press-and-let-go,
-                // but backgrounding mid-press (e.g. an incoming call taking
-                // over) may not deliver a pointer-up at all. A stuck-open mic
-                // is the worst failure mode here, so this stops it regardless
-                // of whether the gesture ever saw a release.
-                Lifecycle.Event.ON_STOP -> {
-                    TripTrackingService.setUiVisible(context, MapSurface.PHONE, false)
-                    PushToTalk.stopTalking()
-                }
-                else -> {}
-            }
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose {
-            lifecycleOwner.lifecycle.removeObserver(observer)
-            TripTrackingService.setUiVisible(context, MapSurface.PHONE, false)
-            PushToTalk.stopTalking()
-        }
-    }
+    MapUiVisibility()
 
     // The MapView's lifecycle, getMapAsync and style load all moved into
     // RetainedMap, which owns them for the Activity's life rather than for this
@@ -621,75 +542,9 @@ fun MapScreen(
         }
     }
 
-    // Push overlay state to the map whenever anything drawable changes. The
-    // layers are created once per style; here we only swap their GeoJSON data.
-    LaunchedEffect(mapOverlays, s.myLocation, s.destination, s.route, radiusKm, mode,
-        directionDeg, s.navigating, visibleCandidates, timedLoopMinutes, s.turnaround) {
-        val overlays = mapOverlays ?: return@LaunchedEffect
-        overlays.render(
-            myLocation = s.myLocation,
-            destination = s.destination ?: s.turnaround, // #889: a "Loop via here" loop keeps its pin
-            routePolyline = s.route?.polyline,
-            reachMeters = reachMeters(
-                hasLocation = s.myLocation != null,
-                navigating = s.navigating,
-                hasDestination = s.destination != null,
-                roundTrip = mode.roundTrip,
-                radiusKm = loopLengthKm(timedLoopMinutes, radiusKm),
-            ),
-            directionDeg = directionDeg?.toInt(),
-            candidates = visibleCandidates.mapIndexed { i, c ->
-                CandidatePin(c.destination, CANDIDATE_COLORS[i % CANDIDATE_COLORS.size])
-            },
-            // The marker loop below owns SRC_POSITION and writes it every frame, so this
-            // render must not touch it. Hide would not mean "leave it alone" — it clears
-            // the source, and this effect is keyed on myLocation, so the dot would be
-            // erased once a second and redrawn by the next frame.
-            positionMarker = PositionMarker.CallerDraws,
-            // Same bearing the camera is easing towards, which is already held
-            // through a stop rather than following the noise below 2 m/s.
-            positionBearingDeg = retained.camTargetBearing?.toDouble(),
-        )
-    }
+    MapOverlayRender(s, retained, radiusKm, mode, directionDeg, visibleCandidates, timedLoopMinutes)
 
-    // Swapping the vehicle icon only replaces one style image, so it can be its
-    // own effect rather than a key on the render above — which would re-push
-    // every overlay source to change one bitmap.
-    LaunchedEffect(mapOverlays, mapIcon) {
-        mapOverlays?.setPositionIcon(mapIcon)
-    }
-
-    // Same reasoning for the route colour: two paint properties, no reason to
-    // re-serialise the line to change them.
-    LaunchedEffect(mapOverlays, routeColor) {
-        mapOverlays?.setRouteColor(routeColor)
-    }
-
-    // Fog-of-war, fed in two effects on purpose: stored traces change rarely
-    // but cost a full re-decimation to assign, while the live fix and trace
-    // arrive every second — one combined effect re-paid the decimation on
-    // every GPS fix.
-    LaunchedEffect(fogEnabled, fogRadius, traces, friendTraces, darkTheme) {
-        fogView.active = fogEnabled
-        fogView.traces = traces + friendTraces
-        fogView.corridorMeters = fogRadius
-        fogView.darkTheme = darkTheme
-        fogView.invalidate()
-    }
-    // The trace polyline genuinely changes once per fix, so it belongs here. The
-    // reveal centre does not: the marker loop sets it per frame from the same
-    // interpolated position the dot is drawn at, so the hole and the dot agree
-    // rather than the hole trailing by the prediction lead.
-    //
-    // It is still set here when there is no fix, because myLocation has a second
-    // writer — the one-shot last-known-location fetch at :474 that centres the map
-    // at startup — and the fog needs a centre in the window before the first fix
-    // arrives. Once fixes are flowing the loop owns it.
-    LaunchedEffect(liveTrace, s.myLocation) {
-        fogView.liveTrace = liveTrace
-        if (liveFix == null) fogView.currentLocation = s.myLocation
-        fogView.invalidate()
-    }
+    MapFog(s, fogView, fogEnabled, darkTheme, liveFix)
 
     // Long-press drops a destination pin; a tap on a candidate dot commits to it
     // (or, mid convoy-vote, casts a vote instead - see spinOfferRef below).
