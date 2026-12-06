@@ -42,8 +42,13 @@ import kotlin.math.sin
  *  recoloured into the warm graphite family of [GraphiteDark] (#1157); its tiles,
  *  sprites and glyphs still come from OpenFreeMap. */
 fun openFreeMapStyleUrl(darkTheme: Boolean): String =
-    if (darkTheme) "asset://map-style-night.json"
-    else "https://tiles.openfreemap.org/styles/positron"
+    if (darkTheme) "asset://map-style-night.json" else openFreeMapHostedStyleUrl(darkTheme)
+
+/** The hosted style behind [openFreeMapStyleUrl]. Offline regions need it: MapLibre
+ *  downloads a region's style over the network, and the night copy keeps the hosted
+ *  one's tiles, sprites and glyphs. */
+fun openFreeMapHostedStyleUrl(darkTheme: Boolean): String =
+    "https://tiles.openfreemap.org/styles/" + if (darkTheme) "dark" else "positron"
 
 /** Source/layer ids. One GeoJSON source per overlay kind; [MapOverlays.render]
  *  swaps only the data so the layers themselves are set up once. */

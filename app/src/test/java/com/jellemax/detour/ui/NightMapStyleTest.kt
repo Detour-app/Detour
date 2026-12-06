@@ -16,6 +16,13 @@ class NightMapStyleTest {
         assertTrue(openFreeMapStyleUrl(darkTheme = false).startsWith("https://"))
     }
 
+    @Test
+    fun offlineRegionsGetAHostedStyleInBothThemes() {
+        for (dark in listOf(true, false)) {
+            assertTrue(openFreeMapHostedStyleUrl(dark).startsWith("https://"))
+        }
+    }
+
     /** MapLibre skips a missing layer id silently, so the quiet map depends on these staying. */
     @Test
     fun keepsTheLayersTheQuietMapRecolours() {
