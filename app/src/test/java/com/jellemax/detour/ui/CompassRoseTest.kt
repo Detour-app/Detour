@@ -4,6 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
+/** [compassIndexAt]: which of Any + the eight wedges a tap on the rose selects. */
 class CompassRoseTest {
     private fun at(dx: Float, dy: Float) = compassIndexAt(dx, dy, centre = 32f, inner = 52f, outer = 100f)
 
@@ -15,7 +16,9 @@ class CompassRoseTest {
         assertEquals(1, at(0f, -76f))
         assertEquals(2, at(54f, -54f))
         assertEquals(3, at(76f, 0f))
+        assertEquals(4, at(54f, 54f))
         assertEquals(5, at(0f, 76f))
+        assertEquals(6, at(-54f, 54f))
         assertEquals(7, at(-76f, 0f))
         assertEquals(8, at(-54f, -54f))
     }

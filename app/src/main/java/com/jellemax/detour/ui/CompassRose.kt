@@ -4,7 +4,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -46,7 +46,7 @@ private val CENTRE_SIZE = 64.dp
 private val RING_RADIUS = (ROSE_SIZE - TARGET_SIZE) / 2
 
 /**
- * Which pill of the old list a tap lands on: 0 is "Any" (the centre disc),
+ * Which target a tap lands on: 0 is "Any" (the centre disc),
  * 1..8 the headings clockwise from north, null the corners and the gap
  * between disc and ring. [dx]/[dy] are from the centre, y pointing down.
  */
@@ -122,7 +122,9 @@ internal fun CompassRose(
                     label = shortNames[i],
                     description = names[i],
                     selected = selectedIndex == i + 1,
-                    modifier = Modifier.offset(
+                    // absoluteOffset: the canvas and the tap mapping are not
+                    // mirrored in RTL, so the TalkBack targets must not be either.
+                    modifier = Modifier.absoluteOffset(
                         x = RING_RADIUS * sin(bearing).toFloat(),
                         y = -RING_RADIUS * cos(bearing).toFloat(),
                     ),
