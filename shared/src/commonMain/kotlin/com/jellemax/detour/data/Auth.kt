@@ -481,6 +481,7 @@ object Auth {
         SavedPlaces.reset()
         RouteStore.reset()
         MunicipalityStore.reset()
+        VisitedMunicipalities.reset()
         TraceStore.reset()
         RiderTotals.reset()
         SpeedCameraStore.reset()
