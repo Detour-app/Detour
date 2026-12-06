@@ -3,7 +3,7 @@ package com.jellemax.detour.data
 import kotlin.concurrent.Volatile
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.serialization.json.addJsonObject
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.put
@@ -56,7 +56,7 @@ object SavedPlaceLabels {
     fun put(id: Long, fullName: String) {
         ensureLoaded()
         val label = shortPlaceLabel(fullName) ?: return
-        write(_labels.value + (id to label))
+        write { it + (id to label) }
     }
 
     /**
@@ -70,16 +70,19 @@ object SavedPlaceLabels {
     suspend fun fill(places: List<SavedPlace>, reverse: suspend (LatLon) -> String?) {
         ensureLoaded()
         val ids = places.map { it.id }.toSet()
-        if (_labels.value.keys.any { it !in ids }) write(_labels.value.filterKeys { it in ids })
+        if (_labels.value.keys.any { it !in ids }) write { all -> all.filterKeys { it in ids } }
         for (p in places.filter { it.id !in _labels.value }) {
             val label = reverse(p.location)?.let(::shortPlaceLabel)
             if (!loaded) return
-            if (label != null) write(_labels.value + (p.id to label))
+            if (label != null) write { it + (p.id to label) }
         }
     }
 
-    private fun write(labels: Map<Long, String>) {
-        _labels.update { labels }
+    // A transform, not a finished map: put() runs on the main thread while
+    // fill() runs on IO, and a map built from a stale read would drop the
+    // other's label.
+    private fun write(change: (Map<Long, String>) -> Map<Long, String>) {
+        val labels = _labels.updateAndGet(change)
         accountFile(FILE_NAME).writeText(encodePlaceLabels(labels))
     }
 

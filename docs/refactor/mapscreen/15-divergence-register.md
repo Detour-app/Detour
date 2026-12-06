@@ -3328,8 +3328,8 @@ reverse-geocoded once for every place without one each time the list opens
 
 **Copies.** The mapping is shared: `placesStateFrom(places, labels, here)` in
 `shared/…/presentation/PlacesState.kt`. iOS's `SavedPlacesScreen.swift` does not call it; it
-formats `"%.5f, %.5f"` itself and has no position or labels. It would also need a `FlowWatcher`
-for `SavedPlaceLabels.labels`.
+formats `"%.5f, %.5f"` itself and has no position or labels. `StoreFlows.savedPlaceLabels()`
+already exposes `SavedPlaceLabels.labels` to Swift.
 
 **Verdict: bug — iOS follows.** Not a product question: render rows through `placesStateFrom`,
 call `fillLabels` on appear, and label a place on save when iOS is unparked.
