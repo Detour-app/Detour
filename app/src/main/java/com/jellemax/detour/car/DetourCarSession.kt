@@ -1,10 +1,14 @@
 package com.jellemax.detour.car
 
 import android.content.Intent
+import android.os.Handler
+import android.os.Looper
 import android.util.Log
 import androidx.car.app.AppManager
+import androidx.car.app.CarContext
 import androidx.car.app.CarToast
 import androidx.car.app.Screen
+import androidx.car.app.ScreenManager
 import androidx.car.app.Session
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.Lifecycle
@@ -31,6 +35,9 @@ class DetourCarSession : Session() {
      */
     private var renderer: CarMapRenderer? = null
 
+    /** The root screen, which every navigation intent is handed to. */
+    private var home: SpinScreen? = null
+
     override fun onCreateScreen(intent: Intent): Screen {
         // The head unit can start this process with the phone UI never having
         // run, and the car screens both read (map zoom) and write (voice
@@ -47,7 +54,33 @@ class DetourCarSession : Session() {
         })
         toastConvoyGapAlerts()
         CarBreakRegroup.announce(this, carContext)
-        return SpinScreen(carContext, map)
+        val spin = SpinScreen(carContext, map)
+        home = spin
+        // A cold start from "Navigate to X": the host's own intent, answered
+        // once the root screen exists. Posted, not launched: lifecycleScope is
+        // Main.immediate and would push onto a stack that is still empty.
+        navTarget(intent)?.let { target -> Handler(Looper.getMainLooper()).post { spin.handleNavTarget(target) } }
+        return spin
+    }
+
+    /** "Navigate to X" with Detour already running: back to the root and go. */
+    override fun onNewIntent(intent: Intent) {
+        val target = navTarget(intent) ?: return
+        val spin = home ?: return
+        carContext.getCarService(ScreenManager::class.java).popToRoot()
+        spin.handleNavTarget(target)
+    }
+
+    /**
+     * The destination of a [CarContext.ACTION_NAVIGATE] intent, or null for any
+     * other intent and for the echo of our own handoff (see
+     * [CarNavIntent.handOff]).
+     */
+    private fun navTarget(intent: Intent): CarNavTarget? {
+        if (intent.action != CarContext.ACTION_NAVIGATE) return null
+        if (CarNavIntent.isOwnEcho()) return null
+        return CarNavIntent.parse(intent.dataString)
+            .also { Log.i(TAG, "navigation intent: ${if (it == null) "unreadable" else it::class.simpleName}") }
     }
 
     /**

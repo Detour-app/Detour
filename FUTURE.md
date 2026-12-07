@@ -30,10 +30,6 @@ still advertises finished work is worse than no list.
   is unreachable there. `ASWebAuthenticationSession` plus PKCE is the missing
   piece; everything after the redirect already exists in shared `Auth`. This is
   the largest single gap in the project — [docs/IOS_PORT.md](docs/IOS_PORT.md).
-- **Spoken guidance on the Android phone screen.** The car screen speaks
-  (`car/NavVoice.kt`) and so does iOS (`NavVoice.swift`); in-app turn-by-turn on
-  an Android phone is still silent, even though the *Spoken guidance* setting is
-  right there. Wiring the same prompts into the phone's nav path is small.
 - **A watchOS companion.** There is no Android watch app to port from any
   more (#57), so this would be built from scratch.
 - **Avoid repeating roads** across consecutive moto loops.
@@ -62,4 +58,4 @@ in whatever provisions your GraphHopper.
 
 Also since shipped, and no longer ideas: a **minimum distance** floor on a spin,
 **GPX import** (`RouteGpx.parseRouteFile`, on both platforms), and spoken
-guidance on the car screen and on iPhone.
+guidance on the Android phone screen, the car screen and iPhone.

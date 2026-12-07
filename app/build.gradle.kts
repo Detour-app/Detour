@@ -87,7 +87,7 @@ android {
         applicationId = "io.github.maxke24.detour"
         minSdk = 26
         targetSdk = 36
-        versionName = "4.28.3"
+        versionName = "4.32.1"
         // Derived from versionName instead of a CI run counter, so the code
         // Play sees always matches the name shown to riders and a workflow
         // rename/reset can't drop it back below an already-published code
@@ -302,7 +302,7 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.9.4")
     // ProcessLifecycleOwner: convoy alerts post only while the app is in the background (#906).
     implementation("androidx.lifecycle:lifecycle-process:2.9.4")
-    implementation("org.maplibre.gl:android-sdk-opengl:13.7.1")
+    implementation("org.maplibre.gl:android-sdk-opengl:13.8.0")
     implementation("com.google.android.gms:play-services-location:21.4.0")
     // Android Auto: projects a car-screen "Spin" flow onto the head unit.
     implementation("androidx.car.app:app:1.7.0")
