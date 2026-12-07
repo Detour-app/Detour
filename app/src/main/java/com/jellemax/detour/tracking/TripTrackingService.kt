@@ -412,7 +412,6 @@ class TripTrackingService : Service() {
     private var destLat: Double? = null
     private var destLon: Double? = null
     private var spinRouteId: Long? = null
-    private val tracePoints = ArrayList<TraceStore.TracePoint>()
     private var origin: LatLon? = null
     private var awayFromOrigin = false
 
@@ -492,8 +491,6 @@ class TripTrackingService : Service() {
      *  why [onDestroy] still has to reach it separately. */
     private val mainHandler = Handler(Looper.getMainLooper())
 
-    private var lastMunicipalityLookupMs = 0L
-
     /** One delivery from whichever [LocationSource] is running — a batch,
      *  because an IDLE request is batched and the two calls after the loop are
      *  per-burst rather than per-fix. Eager, not guarded-init, for the same
@@ -540,7 +537,7 @@ class TripTrackingService : Service() {
 
             override fun onStill() {
                 resetStartDetector()
-                flushTrace()
+                trace.flushTrace()
             }
 
             override fun onWalking() = resetStartDetector()
@@ -830,7 +827,7 @@ class TripTrackingService : Service() {
         val wasAuto = autoStarted
         stopMotionSensors()
         session.cancelFetchJobs()
-        flushTrace()
+        trace.flushTrace()
         val saveJob = session.end(stats, wasAuto, destLat, destLon, spinRouteId)
         _stats.value = null
         vehicleLinks.reconcileObd2Connections()
@@ -1035,7 +1032,7 @@ class TripTrackingService : Service() {
         EventLog.record(EventKind.SERVICE_STOP, "dormant")
         stopping = true
         if (::locationSource.isInitialized) locationSource.stop()
-        flushTrace()
+        trace.flushTrace()
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
         getSystemService(NotificationManager::class.java).cancel(TripNotifications.NOTIFICATION_ID)
         return true
@@ -1088,7 +1085,7 @@ class TripTrackingService : Service() {
     /** Idle/probe/sleep: extend the explored trace, watch for a drive starting. */
     private fun onIdleLocation(location: LocationFix, speed: Double) {
         if (location.accuracyMeters <= TripFixMath.MAX_TRACE_ACCURACY_M) {
-            addTracePoint(
+            trace.addTracePoint(
                 LatLon(location.lat, location.lon),
                 clock.fixTimeMs(location.timeMs),
                 speed,
@@ -1161,7 +1158,7 @@ class TripTrackingService : Service() {
         // and append the point to the persisted trace. No usable accuracy, no draw.
         if (!(location.accuracyMeters <= TripFixMath.MAX_TRACE_ACCURACY_M)) return false
         val p = LatLon(location.lat, location.lon)
-        addTracePoint(p, clock.fixTimeMs(location.timeMs), speed)
+        trace.addTracePoint(p, clock.fixTimeMs(location.timeMs), speed)
 
         // Auto-stop when back at the starting point after a real trip.
         if (origin == null) origin = p
@@ -1244,51 +1241,6 @@ class TripTrackingService : Service() {
     }
 
     /**
-     * Trace for the fog-of-war map, decimated to ~25 m spacing, now carrying
-     * what the ride was doing at each point as well as where it was.
-     *
-     * Lean is the peak since the previous point, not the reading at this
-     * instant: points are 25 m apart, which is a whole corner at town speed, and
-     * the deepest lean through it is the interesting number. Sign is kept, so
-     * the peak is the largest magnitude with its direction intact.
-     */
-    private fun addTracePoint(p: LatLon, timeMs: Long, speedMps: Double) {
-        val lastTrace = tracePoints.lastOrNull()?.at
-        if (lastTrace != null) {
-            val gap = RoadRoulette.distanceMeters(lastTrace, p)
-            if (gap < 25.0) return
-            // Big jump (location off for a while): close this segment first.
-            if (gap > 500.0) flushTrace()
-        }
-        tracePoints.add(
-            TraceStore.TracePoint(
-                at = p,
-                timeMs = timeMs,
-                speedKmh = speedMps * 3.6,
-                leanDeg = motionSensors.peakLeanSinceLastTracePoint(),
-            )
-        )
-        motionSensors.resetPeakLean()
-        HeapSample.onTracePoint()
-        if (tracePoints.size >= 200) flushTrace(keepLast = true)
-        _liveTrace.value = tracePoints.map { it.at }
-        maybeDiscoverMunicipality(p)
-    }
-
-    /**
-     * Learn the boundary of whatever municipality we just drove into. Points
-     * inside a boundary we already hold cost a polygon test and nothing else, so
-     * a whole ride through familiar territory makes zero network requests.
-     */
-    private fun maybeDiscoverMunicipality(p: LatLon) {
-        val now = System.currentTimeMillis()
-        if (now - lastMunicipalityLookupMs < MUNICIPALITY_LOOKUP_COOLDOWN_MS) return
-        if (!MunicipalityStore.needsLookup(p)) return
-        lastMunicipalityLookupMs = now
-        serviceScope.launch { MunicipalityStore.discoverQuietly(p) }
-    }
-
-    /**
      * Circles' second sink on [_lastFix] - the "one collector, two sinks"
      * rule from docs/CIRCLES_AND_CONVOYS.md section 10. This never opens its
      * own location request; it just samples whatever the mode-driven fused
@@ -1338,15 +1290,6 @@ class TripTrackingService : Service() {
         }
     }
 
-    private fun flushTrace(keepLast: Boolean = false) {
-        if (tracePoints.isEmpty()) return
-        TraceStore.append(tracePoints)
-        val last = tracePoints.lastOrNull()
-        tracePoints.clear()
-        if (keepLast && last != null) tracePoints.add(last)
-        _liveTrace.value = tracePoints.map { it.at }
-    }
-
     /** Outlives no single trip: municipality discovery and badge rescoring
      *  both start as a trip *ends* and must not be cancelled by that. Torn
      *  down with the service in onDestroy. */
@@ -1367,6 +1310,13 @@ class TripTrackingService : Service() {
     )
 
     private val pipeline = TripFixPipeline(session, clock, serviceScope)
+
+    private val trace = FogTraceRecorder(
+        serviceScope = serviceScope,
+        liveTrace = _liveTrace,
+        peakLean = { motionSensors.peakLeanSinceLastTracePoint() },
+        resetPeakLean = { motionSensors.resetPeakLean() },
+    )
 
     override fun onDestroy() {
         destroyed = true
@@ -1402,7 +1352,7 @@ class TripTrackingService : Service() {
         }
         serviceScope.cancel()  // kills circleSyncLoop — only now does the worker take the tick back
         running = false
-        flushTrace()
+        trace.flushTrace()
         super.onDestroy()
     }
 
