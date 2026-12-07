@@ -71,6 +71,26 @@ import kotlin.math.abs
  * that activity recognition misclassifies. Either way the run must last
  * [MIN_FAST_RUN_MS] and cover [MIN_FAST_RUN_METERS] from tight fixes only, so
  * indoor GPS drift while you walk around the house can't fake a trip.
+ *
+ * Still over boundaries.md §8.3's 1,000 lines after #1102's split, on purpose.
+ * What has an owner left ([TripStats], [Fix], [FixSpeed], [TripFixPipeline],
+ * [FogTraceRecorder]); what stays here and why:
+ *
+ *  - The dormancy/park path (`maybeGoDormant`, `cannotParkReason`,
+ *    `applyGeofence`, `requestDormancyEvaluation`, `stopDormant`): it reads and
+ *    writes `stopping`, `destroyed`, `lastStartId`, `geofenceRequested`,
+ *    `dormancyEvaluationPending`, `mainHandler`, `locationSource`,
+ *    `lastLocation`, `geofenceWakeGraceUntilMs` and calls `stopSelfResult` —
+ *    over §8.4's seven, and it is service lifecycle.
+ *  - `gForceListener`, `recordLean`, `startMotionSensors`/`stopMotionSensors`:
+ *    they write the published `_stats`, which `onTripLocation` also writes —
+ *    two writers of one flow, no owner yet.
+ *  - The companion façade (`start`/`stop`/`refresh`/`setUiVisible`, the
+ *    `StateFlow`s) and the tuning constants, which live in one place.
+ *  - `onStartCommand`, `beginTrip`, `endTrip`, `onLocation`/`onIdleLocation`/
+ *    `onTripLocation`, `speedOf`, `accumulateDistance`, `appendTracePoint`
+ *    (origin auto-stop), `checkVehicleExit`, `circleSyncLoop`, `checkBadges`
+ *    and the notification glue: the per-fix orchestration and service plumbing.
  */
 class TripTrackingService : Service() {
 
