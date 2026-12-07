@@ -112,7 +112,8 @@ class ArchitectureTest {
             // -78: #1106 TripStats, Fix to own files; pickObd2Address into VehicleLinks.kt
             // -77: #1107 speed-source chain (fresh*Telemetry, resolveDisplaySpeedMps, FixSpeed) to FixSpeed.kt
             // +2: #1065 heap breadcrumb's trace-point count and its import (logic in shared HeapLog)
-            "app/src/main/java/com/jellemax/detour/tracking/TripTrackingService.kt" to 1664,
+            // -240: #1108 per-fix pipeline (resolveSpeed..updateRoadType, cappedFixDtSec) to TripFixPipeline.kt
+            "app/src/main/java/com/jellemax/detour/tracking/TripTrackingService.kt" to 1424,
             // +3: #456 stale-destination guard; +1: #485 MapSurface import; -1: #432 route-fetch guard
             // -14: #531 fitTo + SpeedIsland extraction; +11: #532 location recovery; +1: #511 R import
             // +2: #549 camera banner and the island's gap under it
@@ -127,7 +128,7 @@ class ArchitectureTest {
             // +19: #921 "Loop via here" through spin(), the pin's PinActions/LoopResultActions call sites
             // +1: #922 loopViaPinKept import (guard body in map/TurnaroundRun.kt)
             // +2: #1027 route preview call (body in MapRoutePreview.kt), guidedTo on stop and in the holder publish
-            "app/src/main/java/com/jellemax/detour/ui/MapScreen.kt" to 1337,
+            "app/src/main/java/com/jellemax/detour/ui/MapScreen.kt" to 1264,
             // +35: #648 break/regroup flows and sends (the state itself is in ConvoyBreakRegroup.kt)
             "shared/src/commonMain/kotlin/com/jellemax/detour/drive/ConvoyRelay.kt" to 1243,
             // +10: #653 traffic layers held and refilled on a replacement surface, as cameras are
