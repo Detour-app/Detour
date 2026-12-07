@@ -27,7 +27,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd)"
 cd "$ROOT"
 
 MOCK=tools/mocklocation/src/main/java/com/jellemax/mocklocation/MockService.kt
-TRACK=app/src/main/java/com/jellemax/detour/tracking/TripTrackingService.kt
+TRACK=app/src/main/java/com/jellemax/detour/tracking/FogTraceRecorder.kt
 # The moving gate moved out of TripTrackingService with the auto-stop machine
 # (#307); the literal is unchanged, and is still written as a literal precisely
 # so this grep can pin the value rather than a name.

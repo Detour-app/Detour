@@ -251,7 +251,7 @@ object TripInsights {
     fun signalGaps(points: List<LatLon>): Int =
         (1 until points.size).count { RoadRoulette.distanceMeters(points[it - 1], points[it]) > GAP_METERS }
 
-    /** `TripTrackingService.addTracePoint`'s segment break. */
+    /** `FogTraceRecorder.addTracePoint`'s segment break. */
     private const val GAP_METERS = 500.0
 
     /**
