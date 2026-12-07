@@ -129,7 +129,7 @@ class ArchitectureTest {
             // +2: #1027 route preview call (body in MapRoutePreview.kt), guidedTo on stop and in the holder publish
             "app/src/main/java/com/jellemax/detour/ui/MapScreen.kt" to 1337,
             // +35: #648 break/regroup flows and sends (the state itself is in ConvoyBreakRegroup.kt)
-            "shared/src/commonMain/kotlin/com/jellemax/detour/drive/ConvoyRelay.kt" to 1246,
+            "shared/src/commonMain/kotlin/com/jellemax/detour/drive/ConvoyRelay.kt" to 1243,
             // +10: #653 traffic layers held and refilled on a replacement surface, as cameras are
             "app/src/main/java/com/jellemax/detour/car/CarMapRenderer.kt" to 1015,
             // +11: #902 dimMapWhenIdle (flow, load, setter), 9 over the limit; one bag of
@@ -150,12 +150,12 @@ class ArchitectureTest {
         val pinned = mapOf(
             // -7: #778 moved the trip write-back into writeBackTrips
             "shared/src/commonMain/kotlin/com/jellemax/detour/data/SyncClient.kt#syncLocked" to 104,
-            "shared/src/commonMain/kotlin/com/jellemax/detour/drive/ConvoyRelay.kt#run" to 150,
+            "shared/src/commonMain/kotlin/com/jellemax/detour/drive/ConvoyRelay.kt#run" to 126,
             "shared/src/commonMain/kotlin/com/jellemax/detour/data/CirclePresence.kt#tick" to 108,
             // +3: #587 the three graph-dependent avoid options; +1: #902 dim_map_when_idle
             // +1: #977 notifications_enabled
             "shared/src/commonMain/kotlin/com/jellemax/detour/data/Settings.kt#init" to 106,
-            "shared/src/commonMain/kotlin/com/jellemax/detour/drive/ConvoyRelay.kt#attempt" to 105,
+            "shared/src/commonMain/kotlin/com/jellemax/detour/drive/ConvoyRelay.kt#attempt" to 104,
         )
         val sizes = files.filter { it.rel.startsWith("shared/") }
             .flatMap { f ->

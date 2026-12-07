@@ -3,7 +3,6 @@ package com.jellemax.detour.data
 import com.jellemax.detour.drive.BreakRequest
 import com.jellemax.detour.drive.FriendPosition
 import com.jellemax.detour.drive.GroupSpin
-import com.jellemax.detour.drive.IncomingAudioChunk
 import com.jellemax.detour.drive.RegroupPin
 import com.jellemax.detour.drive.SectionAverageTracker
 import com.jellemax.detour.drive.TrafficBudget
@@ -350,19 +349,7 @@ class OptionalStringWatcher internal constructor(
  *  and a [SharedFlow] is one, so the same shape as every watcher above
  *  serves here too. [value] starts `null` rather than off [flow]'s own
  *  value - a `SharedFlow` has none - since nothing has "just happened" yet
- *  at construction time. */
-class AudioChunkWatcher internal constructor(
-    private val flow: SharedFlow<IncomingAudioChunk>,
-) : Watcher() {
-    var value: IncomingAudioChunk? = null
-        private set
-
-    override suspend fun collect(onChange: () -> Unit) =
-        flow.collect { value = it; onChange() }
-}
-
-/** Same shape as [AudioChunkWatcher] - see its doc - for a `place_event`
- *  arriving on the relay rather than a `ptt_audio` chunk. */
+ *  at construction time. Carries a `place_event` arriving on the relay. */
 class PlaceEventWatcher internal constructor(
     private val flow: SharedFlow<RelayPlaceEvent>,
 ) : Watcher() {
@@ -521,9 +508,6 @@ val CirclePlace.ownerIdValue: String get() = ownerId.value
 
 /** See this file's "Model properties..." section above. */
 val PlaceEvent.riderIdValue: String get() = riderId.value
-
-/** See this file's "Model properties..." section above. */
-val IncomingAudioChunk.riderIdValue: String get() = riderId.value
 
 /**
  * Values that exist in Kotlin but not in the Objective-C header.

@@ -16,10 +16,12 @@ import kotlinx.coroutines.launch
 import kotlin.concurrent.thread
 
 /**
- * Push-to-talk capture and playback: raw 16kHz mono PCM16 over
- * [ConvoyLiveClient], no codec — a convoy of a handful of friends makes the
- * ~32kbps/speaker this costs trivial, and it skips MediaCodec/Opus entirely
- * for v1. `VOICE_COMMUNICATION`/`USAGE_VOICE_COMMUNICATION` plus
+ * Push-to-talk capture and playback over [ConvoyLiveClient]'s binary voice
+ * frames. **Still raw 16kHz mono PCM16 in those frames**, not the Opus the
+ * relay's format names: the encoder is #1184, and until it lands this stays
+ * behind `Features.pushToTalk` (off). Each 40 ms chunk goes out as one
+ * "packet"; the relay never decodes them, so two of these clients still hear
+ * each other. `VOICE_COMMUNICATION`/`USAGE_VOICE_COMMUNICATION` plus
  * `MODE_IN_COMMUNICATION` (set by [com.jellemax.detour.convoy.ConvoyLiveService])
  * get hardware echo cancellation so playback doesn't loop back into the mic.
  */
@@ -27,8 +29,8 @@ object PushToTalk {
 
     private const val SAMPLE_RATE = 16_000
 
-    /** 40ms per chunk: small enough to feel live, big enough that the
-     *  base64+JSON envelope overhead per chunk doesn't dominate. */
+    /** 40ms per chunk: small enough to feel live, and 1280 bytes, so three
+     *  fit one voice frame. */
     private const val CHUNK_SAMPLES = SAMPLE_RATE / 25
     private const val CHUNK_BYTES = CHUNK_SAMPLES * 2 // 16-bit PCM
 
@@ -69,7 +71,7 @@ object PushToTalk {
             while (recording) {
                 val read = record.read(buf, 0, buf.size)
                 if (read > 0) {
-                    ConvoyLiveClient.sendAudioChunk(if (read == buf.size) buf else buf.copyOf(read))
+                    ConvoyLiveClient.sendVoicePacket(buf.copyOf(read))
                 }
             }
             record.stop()
@@ -96,8 +98,9 @@ object PushToTalk {
     fun startPlayback(scope: CoroutineScope) {
         if (playbackJob != null) return
         playbackJob = scope.launch(Dispatchers.Default) {
-            ConvoyLiveClient.audioChunks.collect { chunk ->
-                trackFor(chunk.riderId).write(chunk.pcm, 0, chunk.pcm.size)
+            ConvoyLiveClient.voicePackets.collect { voice ->
+                val track = trackFor(voice.riderId)
+                voice.packets.forEach { track.write(it, 0, it.size) }
             }
         }
     }

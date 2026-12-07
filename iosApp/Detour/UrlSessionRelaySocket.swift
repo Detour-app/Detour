@@ -227,20 +227,24 @@ final class UrlSessionRelaySocket: NSObject, RelaySocket, URLSessionWebSocketDel
         attempt.setPinger(Task { [weak self] in await self?.keepAlive(attempt) })
     }
 
-    func receive() async throws -> String? {
+    func receive() async throws -> RelayFrame? {
         guard let s = currentSession(), let task = s.task else { return nil }
         do {
-            let message = try await task.receive()
-            switch message {
-            case .string(let text):
-                return text
-            case .data:
-                // The relay never sends a binary frame; a non-text frame is
-                // exactly the "abnormal failure" RelaySocket.receive's own
-                // doc enumerates, not a silent skip.
-                throw relayError("Unexpected binary frame from the live server")
-            @unknown default:
-                throw relayError("Unexpected frame from the live server")
+            while true {
+                let message = try await task.receive()
+                switch message {
+                case .string(let text):
+                    return RelayFrame.Text(text: text)
+                case .data:
+                    // Binary frames carry push-to-talk voice only, which this
+                    // client does not speak and never opts into on `join`
+                    // (ConvoyRelay(voiceCapable: false)), so the relay should
+                    // send none. One that arrives anyway is skipped, not an
+                    // error: RelaySocket.receive's doc allows exactly that.
+                    continue
+                @unknown default:
+                    throw relayError("Unexpected frame from the live server")
+                }
             }
         } catch {
             // "We closed it" reads back as a graceful nil, matching a
@@ -255,6 +259,11 @@ final class UrlSessionRelaySocket: NSObject, RelaySocket, URLSessionWebSocketDel
         guard let task = currentSession()?.task else { return }
         task.send(.string(text)) { _ in }
     }
+
+    /// No-op: only voice goes out as a binary frame, and this client has no
+    /// voice path (the iOS half of push-to-talk is parked). Present because
+    /// Swift must implement every `RelaySocket` member.
+    func sendBinary(bytes: KotlinByteArray) {}
 
     func close() {
         // forceClose() cancels the pinger itself now (see Session's own
