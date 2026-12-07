@@ -64,7 +64,6 @@ import com.jellemax.detour.data.FollowedRoute
 import com.jellemax.detour.data.LatLon
 import com.jellemax.detour.data.NamedMemberFix
 import com.jellemax.detour.data.NavAnnouncer
-import com.jellemax.detour.data.handleFor
 import com.jellemax.detour.data.PoiKind
 import com.jellemax.detour.data.RoadRoulette
 import com.jellemax.detour.data.RouteCandidate
@@ -87,8 +86,6 @@ import com.jellemax.detour.presentation.homeBottomCard
 import com.jellemax.detour.presentation.navStateFrom
 import com.jellemax.detour.presentation.obd2FedThisTrip
 import com.jellemax.detour.presentation.pushToTalkShown
-import com.jellemax.detour.presentation.RiderCardState
-import com.jellemax.detour.presentation.riderCardStateFrom
 import com.jellemax.detour.presentation.withTrafficDelay
 import com.jellemax.detour.map.CAM_BEARING_EPS_DEG
 import com.jellemax.detour.map.CAM_BEARING_TAU
@@ -121,7 +118,6 @@ import com.jellemax.detour.ui.map.DimMapWhenIdle
 import com.jellemax.detour.ui.map.MapIdleDimmer
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import org.maplibre.android.camera.CameraUpdateFactory
