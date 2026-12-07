@@ -224,7 +224,7 @@ class TripTrackingService : Service() {
         internal const val WIDE_OPEN_THROTTLE_PCT = 90.0
         /** Floor between boundary lookups, so a drive along a coastline (where
          *  every point misses) can't turn into a stream of Overpass queries. */
-        private const val MUNICIPALITY_LOOKUP_COOLDOWN_MS = 60_000L
+        internal const val MUNICIPALITY_LOOKUP_COOLDOWN_MS = 60_000L
 
         private val _stats = MutableStateFlow<TripStats?>(null)
         val stats: StateFlow<TripStats?> = _stats
