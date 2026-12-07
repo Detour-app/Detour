@@ -2,8 +2,6 @@
 <SmellBaseline>
   <ManuallySuppressedIssues></ManuallySuppressedIssues>
   <CurrentIssues>
-    <ID>ComposableNaming:TripCardRenderer.kt$heroStat</ID>
-    <ID>ComposableNaming:TripCardRenderer.kt$secondaryStat</ID>
     <ID>ComposableParamOrder:CandidatesCard.kt$CandidatesCard</ID>
     <ID>ComposableParamOrder:HubScreen.kt$HubRow</ID>
     <ID>ComposableParamOrder:MapChrome.kt$GlassRailButton</ID>
@@ -70,14 +68,6 @@
     <ID>LoopWithTooManyJumpStatements:CarMapRenderer.kt$CarMapRenderer$while</ID>
     <ID>LoopWithTooManyJumpStatements:PlaceGeofenceReceiver.kt$PlaceGeofenceReceiver$for</ID>
     <ID>MatchingDeclarationName:TripOpen.kt$PendingTripOpen</ID>
-    <ID>MaxLineLength:BleNavServer.kt$*</ID>
-    <ID>MaxLineLength:TripCardRenderer.kt$CardFooter(routeColor, textColor, mapSnapshot?.let { plainAttribution(it.raw) }, Modifier.padding(bottom = 36.dp))</ID>
-    <ID>MaxLineLength:TripCardRenderer.kt$CardLayout.MINIMAL -&gt; MinimalCardContent(cardData, mapSnapshot, routeColor, backgroundTop, textColor, mutedColor)</ID>
-    <ID>MaxLineLength:TripCardRenderer.kt$CardLayout.POSTER -&gt; PosterCardContent(cardData, mapSnapshot, routeColor, backgroundTop, textColor, mutedColor, dark, trimmed)</ID>
-    <ID>MaxLineLength:TripCardRenderer.kt$CardLayout.STANDARD -&gt; StandardCardContent(cardData, mapSnapshot, routeColor, backgroundTop, textColor, mutedColor, dark, trimmed)</ID>
-    <ID>MaxLineLength:TripCardRenderer.kt$Text("DETOUR", fontSize = 20.sp, fontWeight = FontWeight.Bold, letterSpacing = 3.sp, color = textColor.copy(alpha = 0.45f))</ID>
-    <ID>MaxLineLength:TripCardRenderer.kt$private</ID>
-    <ID>MaxLineLength:TripCardRenderer.kt$val cardData = points?.let { pts -&gt; remember(pts, fullRoute) { TripCardGeometry.build(trip, pts, full = fullRoute) } }</ID>
     <ID>ModifierMissing:AppBar.kt$SubScreenTopBar</ID>
     <ID>ModifierMissing:BadgesScreen.kt$BadgesScreen</ID>
     <ID>ModifierMissing:CirclesScreen.kt$CircleDetailScreen</ID>
