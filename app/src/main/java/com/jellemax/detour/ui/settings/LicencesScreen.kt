@@ -36,6 +36,13 @@ fun LicencesScreen() {
         text = stringResource(R.string.settings_licence_lufop),
         url = "https://lufop.net/mentions-legales/",
     )
+    // The night basemap is a recoloured copy shipped in assets (#1157); its
+    // full notice sits beside it in map-style-night.LICENSE.md.
+    LicenceSection(
+        name = "OpenFreeMap dark",
+        text = stringResource(R.string.settings_licence_night_style),
+        url = "https://github.com/hyperknot/openfreemap-styles/blob/main/styles/dark/LICENSE.md",
+    )
 }
 
 @Composable
