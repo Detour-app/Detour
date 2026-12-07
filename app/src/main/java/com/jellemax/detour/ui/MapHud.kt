@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material3.Card
@@ -38,6 +39,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -108,19 +111,18 @@ internal fun PushToTalkButton(talking: Boolean, modifier: Modifier = Modifier) {
     }
 }
 
-/** The island's width, and so the posted-limit sign's diameter: the sign runs
- *  edge to edge at the bottom of it, as the prototype draws it. Wider than the
- *  prototype's 56 px because of the sign, not because of the text — every
- *  string in here fits well inside 56 dp. `SpeedLimitSign` is drawn wholly in
- *  proportion to its diameter, its number at 0.38 of it, so the island's width
- *  is what sets how big the posted limit reads: 26 sp (the dial's own size,
- *  the floor for the number that governs it) needs 26 / 0.38 = 68.4 dp, and
- *  the next 8 dp step up is this. */
+/** The island's width: room for a three-digit speed at 36 sp bold (about
+ *  61 dp) and for [ISLAND_SIGN_SIZE] with a margin either side of it. */
 private val ISLAND_WIDTH = 72.dp
+
+/** The posted-limit sign inside the island: smaller than the island so the
+ *  speed digits (36 sp) outrank the sign's number (0.38 x 56 = 21 dp) in the
+ *  glance, which is the island's job. Centred under the readout. */
+private val ISLAND_SIGN_SIZE = 56.dp
 
 /** Speed, the posted limit for the road we're on and — inside a
  *  trajectcontrole — the running average, stacked in one island at the top-left
- *  of the map. The whole island turns red once we're over the limit by
+ *  of the map. The whole island fills solid `error` red once we're over the limit by
  *  `SpeedLimitTracker.isOverLimit` — the same rule the head unit's dial and the
  *  trip recorder's over-limit time apply, so nothing on screen can contradict
  *  this island.
@@ -130,15 +132,16 @@ private val ISLAND_WIDTH = 72.dp
  *  a light keeps its instruments, the way the head unit always has. */
 @Composable
 internal fun SpeedHud(state: SpeedHudState, modifier: Modifier = Modifier) {
-    val onIsland = if (state.speeding) MaterialTheme.colorScheme.onErrorContainer
+    val onIsland = if (state.speeding) MaterialTheme.colorScheme.onError
         else MaterialTheme.colorScheme.onSurface
-    val onIslandMuted = if (state.speeding) MaterialTheme.colorScheme.onErrorContainer
+    val onIslandMuted = if (state.speeding) MaterialTheme.colorScheme.onError
         else MaterialTheme.colorScheme.onSurfaceVariant
     Card(
-        modifier = modifier.width(ISLAND_WIDTH).glassBorder(CircleShape),
+        modifier = modifier.width(ISLAND_WIDTH).glassBorder(CircleShape)
+            .semantics(mergeDescendants = true) { if (state.speeding) stateDescription = "Over the speed limit" },
         shape = CircleShape,
         colors = if (state.speeding) CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.errorContainer,
+            containerColor = MaterialTheme.colorScheme.error,
         ) else glassCardColors(),
         elevation = CardDefaults.cardElevation(defaultElevation = 6.dp),
     ) {
@@ -148,8 +151,13 @@ internal fun SpeedHud(state: SpeedHudState, modifier: Modifier = Modifier) {
         ) {
             Text(
                 state.speedText,
-                fontSize = 26.sp,
-                lineHeight = 28.sp,
+                fontSize = 36.sp,
+                lineHeight = 38.sp,
+                // A wrapped or clipped "120" would read as 12 km/h while
+                // speeding: one line, shrunk to fit at a large font scale.
+                maxLines = 1,
+                softWrap = false,
+                autoSize = TextAutoSize.StepBased(minFontSize = 18.sp, maxFontSize = 36.sp),
                 fontWeight = FontWeight.Bold,
                 color = onIsland,
                 modifier = Modifier.padding(top = 10.dp),
@@ -171,12 +179,12 @@ internal fun SpeedHud(state: SpeedHudState, modifier: Modifier = Modifier) {
             // matters. Error red on the red island would be unreadable, so the
             // rule carries the signal instead of the digits — it thickens and
             // takes the accent, `error` on the glass island and
-            // `onErrorContainer` on the red one, and the label drops its
+            // `onError` on the red one, and the label drops its
             // muting with it.
             state.averageText?.let { average ->
                 val overAccent = when {
                     !state.averageOverLimit -> null
-                    state.speeding -> MaterialTheme.colorScheme.onErrorContainer
+                    state.speeding -> MaterialTheme.colorScheme.onError
                     else -> MaterialTheme.colorScheme.error
                 }
                 HorizontalDivider(
@@ -202,14 +210,14 @@ internal fun SpeedHud(state: SpeedHudState, modifier: Modifier = Modifier) {
                     modifier = Modifier.padding(bottom = 8.dp),
                 )
             }
-            // Edge to edge at the foot of the island, and absent entirely when
+            // At the foot of the island, and absent entirely when
             // there is no posted limit — SpeedLimitSign draws nothing on null.
             Crossfade(
                 targetState = state.limitSignText,
                 animationSpec = tween(300),
                 label = "speedLimit",
             ) {
-                SpeedLimitSign(it, size = ISLAND_WIDTH)
+                SpeedLimitSign(it, size = ISLAND_SIGN_SIZE, modifier = Modifier.padding(bottom = 4.dp))
             }
         }
     }
