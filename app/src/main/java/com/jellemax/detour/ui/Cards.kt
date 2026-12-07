@@ -28,8 +28,7 @@ fun ListCard(
     modifier: Modifier = Modifier,
     borderColor: Color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
     // Overridable for the one card that floats over the live map: the search
-    // island passes glassCardColors() so it frosts like the pill above it
-    // instead of punching an opaque hole in the map.
+    // island passes glassCardColors() so it matches the other floating cards.
     colors: CardColors = CardDefaults.cardColors(
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
     ),

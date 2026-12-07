@@ -17,7 +17,13 @@ class DormancyTest {
         for (autoDetect in listOf(true, false)) {
             assertEquals(
                 DormancyDecision.STAY_ALIVE,
-                dormancyDecision(autoDetect, tripActive = true, convoyActive = false, uiVisible = false, stationary = true),
+                dormancyDecision(
+                    autoDetect,
+                    tripActive = true,
+                    convoyActive = false,
+                    uiVisible = false,
+                    stationary = true,
+                ),
             )
         }
     }
@@ -25,14 +31,26 @@ class DormancyTest {
     @Test fun `a joined convoy stays alive even parked with the map closed`() {
         assertEquals(
             DormancyDecision.STAY_ALIVE,
-            dormancyDecision(autoDetect = true, tripActive = false, convoyActive = true, uiVisible = false, stationary = true),
+            dormancyDecision(
+                autoDetect = true,
+                tripActive = false,
+                convoyActive = true,
+                uiVisible = false,
+                stationary = true,
+            ),
         )
     }
 
     @Test fun `a visible map stays alive even with auto-detect off`() {
         assertEquals(
             DormancyDecision.STAY_ALIVE,
-            dormancyDecision(autoDetect = false, tripActive = false, convoyActive = false, uiVisible = true, stationary = true),
+            dormancyDecision(
+                autoDetect = false,
+                tripActive = false,
+                convoyActive = false,
+                uiVisible = true,
+                stationary = true,
+            ),
         )
     }
 
@@ -42,7 +60,13 @@ class DormancyTest {
         for (stationary in listOf(true, false)) {
             assertEquals(
                 DormancyDecision.STOP_BARE,
-                dormancyDecision(autoDetect = false, tripActive = false, convoyActive = false, uiVisible = false, stationary = stationary),
+                dormancyDecision(
+                    autoDetect = false,
+                    tripActive = false,
+                    convoyActive = false,
+                    uiVisible = false,
+                    stationary = stationary,
+                ),
             )
         }
     }
@@ -50,14 +74,26 @@ class DormancyTest {
     @Test fun `auto-detect on, stationary, nothing active - stop and arm the geofence`() {
         assertEquals(
             DormancyDecision.STOP_WITH_GEOFENCE,
-            dormancyDecision(autoDetect = true, tripActive = false, convoyActive = false, uiVisible = false, stationary = true),
+            dormancyDecision(
+                autoDetect = true,
+                tripActive = false,
+                convoyActive = false,
+                uiVisible = false,
+                stationary = true,
+            ),
         )
     }
 
     @Test fun `auto-detect on but still moving on foot stays alive to watch for a drive`() {
         assertEquals(
             DormancyDecision.STAY_ALIVE,
-            dormancyDecision(autoDetect = true, tripActive = false, convoyActive = false, uiVisible = false, stationary = false),
+            dormancyDecision(
+                autoDetect = true,
+                tripActive = false,
+                convoyActive = false,
+                uiVisible = false,
+                stationary = false,
+            ),
         )
     }
 
