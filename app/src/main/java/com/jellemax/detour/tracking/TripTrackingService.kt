@@ -28,7 +28,6 @@ import com.jellemax.detour.data.DrivingStats
 import com.jellemax.detour.data.EventKind
 import com.jellemax.detour.data.EventLog
 import com.jellemax.detour.data.LatLon
-import com.jellemax.detour.data.MunicipalityStore
 import com.jellemax.detour.data.RiderTotals
 import com.jellemax.detour.data.RoadRoulette
 import com.jellemax.detour.data.Settings
@@ -37,7 +36,6 @@ import com.jellemax.detour.data.TraceStore
 import com.jellemax.detour.data.TravelMode
 import com.jellemax.detour.data.TripStart
 import com.jellemax.detour.data.TripStore
-import com.jellemax.detour.diag.HeapSample
 import com.jellemax.detour.drive.GravityFrame
 import com.jellemax.detour.drive.HardEventDetector
 import com.jellemax.detour.drive.TripFixMath
