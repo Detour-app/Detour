@@ -1,5 +1,6 @@
 package com.jellemax.detour.ui
 
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Typography
 import androidx.compose.runtime.Composable
@@ -15,7 +16,10 @@ internal object DetourType {
     private val material = Typography()
 
     /** The speed dial. Tabular figures, so it doesn't shift as digits change. */
-    val hud = material.headlineMedium.copy(fontSize = 26.sp, lineHeight = 28.sp, fontFeatureSettings = TABULAR)
+    val hud = material.headlineMedium.copy(fontSize = 36.sp, lineHeight = 38.sp, fontFeatureSettings = TABULAR)
+
+    /** [hud] shrunk to fit at a large font scale. */
+    val hudAutoSize = TextAutoSize.StepBased(minFontSize = 18.sp, maxFontSize = hud.fontSize)
 
     /** A screen or panel heading. */
     val title = material.titleMedium.copy(fontSize = 18.sp)
@@ -31,6 +35,12 @@ internal object DetourType {
 
     /** Subtitles, legends, tile footnotes. */
     val caption = material.labelSmall
+
+    /** Badge grid labels: nothing there goes under 12 sp. */
+    val badgeCaption = material.labelSmall.copy(fontSize = 12.sp)
+
+    /** A badge's name, on up to two lines. */
+    val badgeTitle = material.labelSmall.copy(fontSize = 12.5.sp, letterSpacing = 0.sp)
 
     /** Digits inside a round speed-limit sign: sized by the sign, not by a role. */
     fun speedSign(diameter: Dp): TextStyle = TextStyle(fontSize = (diameter.value * 0.38f).sp)
