@@ -127,7 +127,7 @@ class ArchitectureTest {
             // +19: #921 "Loop via here" through spin(), the pin's PinActions/LoopResultActions call sites
             // +1: #922 loopViaPinKept import (guard body in map/TurnaroundRun.kt)
             // +2: #1027 route preview call (body in MapRoutePreview.kt), guidedTo on stop and in the holder publish
-            "app/src/main/java/com/jellemax/detour/ui/MapScreen.kt" to 1337,
+            "app/src/main/java/com/jellemax/detour/ui/MapScreen.kt" to 1264,
             // +35: #648 break/regroup flows and sends (the state itself is in ConvoyBreakRegroup.kt)
             "shared/src/commonMain/kotlin/com/jellemax/detour/drive/ConvoyRelay.kt" to 1246,
             // +10: #653 traffic layers held and refilled on a replacement surface, as cameras are
@@ -176,7 +176,7 @@ class ArchitectureTest {
     @Test
     fun `detekt baselines only shrink`() {
         val pinned = mapOf(
-            "config/detekt/baseline-app.xml" to 128,
+            "config/detekt/baseline-app.xml" to 113,
             "config/detekt/baseline-shared.xml" to 50,
         )
         val errors = pinned.mapNotNull { (path, ceiling) ->

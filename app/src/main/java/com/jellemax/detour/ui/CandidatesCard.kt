@@ -190,10 +190,10 @@ internal fun CandidatesCard(
                 // Rerolling would only change this device's own list, not the
                 // sheet everyone else is voting on - hide it once shared.
                 if (convoyVotes == null) {
-                    Button(onClick = onReroll, modifier = Modifier.weight(1f)) {
+                    OutlinedButton(onClick = onReroll, modifier = Modifier.weight(1f)) {
                         Icon(Icons.Rounded.Casino, contentDescription = null, Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
-                        Text(stringResource(R.string.candidates_reroll))
+                        Text(stringResource(R.string.spin_again))
                     }
                 }
             }
