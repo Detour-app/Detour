@@ -142,7 +142,7 @@ travel to Google Drive with the rest of a backed-up account.
 | `edited_modes.json` | `TripStore.kt:33` | local vehicle-mode overrides awaiting server echo |
 | `municipalities.json` | `Coverage.kt:116` | discovered municipality polygons |
 | `visited-municipalities.json` | `VisitedMunicipalities.kt:25` | append-only `{id, name}` of every municipality explored; the badge count |
-| `municipality-backfill.json` | `MunicipalityBackfill.kt:28` | `{"boundaries": n}`, the boundary count the last completed backfill pass left; absent or above the current count = a pass runs after the next sync |
+| `municipality-backfill.json` | `MunicipalityBackfill.kt:29` | `{"boundaries": n}`, the boundary count the last completed backfill pass left; absent or above the current count = a pass runs after the next sync |
 | `badges.json` | `Badges.kt:61` | earned badges |
 | `routes.json` | `Routes.kt:106` | saved routes |
 | `saved_places.json` | `SavedPlaces.kt:24` | named pins |

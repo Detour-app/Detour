@@ -17,8 +17,9 @@ import kotlinx.serialization.json.put
  *
  * Whether a pass is due is kept in an account-scoped marker holding the
  * boundary count a completed pass ended with, raised by later triggers as live
- * discovery adds boundaries; see [isDue] for why it is a count. No in-memory state beyond the single-flight lock, so
- * [Auth.resetAccountScopedStores] has nothing to clear here.
+ * discovery adds boundaries; see [isDue] for why it is a count. No in-memory
+ * state beyond the single-flight lock, so [Auth.resetAccountScopedStores] has
+ * nothing to clear here.
  *
  * Picks no dispatcher (architecture.md §2.1); [run] reads the trace file and
  * walks every point, so callers run it off the main thread.
@@ -71,6 +72,10 @@ object MunicipalityBackfill {
             if (MunicipalityStore.load().any { it.contains(p) }) continue
             if (!first) delay(BACKFILL_SPACING_MS)
             first = false
+            // resolve() captures its own epoch, so check the pass's here: after
+            // a sign-out the next lookup would file this rider's point under
+            // the next rider's municipalities.json.
+            if (epoch != Auth.sessionEpoch.value) return false
             when (MunicipalityStore.resolve(p)) {
                 MunicipalityStore.Lookup.ADDED -> added = true
                 MunicipalityStore.Lookup.FAILED, MunicipalityStore.Lookup.STALE -> return false
