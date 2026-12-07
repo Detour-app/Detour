@@ -7,8 +7,6 @@ import android.media.ToneGenerator
 import android.util.Log
 import android.os.Build
 import android.os.SystemClock
-import android.view.MotionEvent
-import android.view.ViewConfiguration
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -67,7 +65,6 @@ import com.jellemax.detour.data.LatLon
 import com.jellemax.detour.data.NamedMemberFix
 import com.jellemax.detour.data.NavAnnouncer
 import com.jellemax.detour.data.handleFor
-import com.jellemax.detour.data.NavEngine
 import com.jellemax.detour.data.PoiKind
 import com.jellemax.detour.data.RoadRoulette
 import com.jellemax.detour.data.RouteCandidate
@@ -96,7 +93,6 @@ import com.jellemax.detour.presentation.withTrafficDelay
 import com.jellemax.detour.map.CAM_BEARING_EPS_DEG
 import com.jellemax.detour.map.CAM_BEARING_TAU
 import com.jellemax.detour.map.CameraAuthority
-import com.jellemax.detour.map.FollowCamera
 import com.jellemax.detour.map.MapMotion
 import com.jellemax.detour.map.ModeSwipePolicy
 import com.jellemax.detour.map.NavStart
@@ -131,7 +127,6 @@ import kotlinx.coroutines.tasks.await
 import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.maps.MapView
-import kotlin.math.abs
 
 /** How long a rider-focus request (#294) waits for a position before giving
  *  up. Circle fixes poll on the order of [CIRCLE_FIX_POLL_MS]; a convoy peer
