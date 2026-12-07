@@ -90,7 +90,7 @@ object UpdateNotification {
             NotificationKind.UPDATE_AVAILABLE,
             NOTIFICATION_ID,
             NotificationCompat.Builder(context, CHANNEL_ID)
-                .setSmallIcon(android.R.drawable.ic_popup_sync)
+                .setSmallIcon(R.drawable.ic_stat_detour)
                 .setContentTitle(context.getString(R.string.update_available, version))
                 .setContentText(context.getString(R.string.update_available_text))
                 .setContentIntent(open)
