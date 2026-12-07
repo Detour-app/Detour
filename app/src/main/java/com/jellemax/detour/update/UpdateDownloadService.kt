@@ -374,7 +374,7 @@ class UpdateDownloadService : Service() {
      *  [UpdateNotification]'s breadcrumb does. */
     private fun builder(): NotificationCompat.Builder =
         NotificationCompat.Builder(this, CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.ic_popup_sync)
+            .setSmallIcon(R.drawable.ic_stat_detour)
             .setContentIntent(
                 PendingIntent.getActivity(
                     this,

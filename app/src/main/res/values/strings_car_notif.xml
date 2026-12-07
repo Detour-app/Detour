@@ -5,6 +5,7 @@
     <string name="car_nav_exit">Exit</string>
     <string name="car_nav_destination">Destination</string>
     <string name="car_nav_off_route">Off route</string>
+    <string name="car_nav_simulation_started">Test drive: simulating the route</string>
     <string name="car_nav_continue">Continue</string>
     <!-- car/SearchScreen.kt -->
     <string name="car_search_hint">Search for a destination</string>
@@ -14,7 +15,10 @@
     <string name="car_waiting_for_location">Waiting for your location…</string>
     <!-- car/SpinScreen.kt -->
     <string name="car_spin_location_needed_title">Location needed</string>
-    <string name="car_spin_location_needed_text">Open Detour on your phone once to grant location access, then come back.</string>
+    <string name="car_spin_location_needed_text">Detour needs your location to show the map and guide you.</string>
+    <string name="car_spin_location_allow">Allow</string>
+    <string name="car_spin_location_check_phone">Check your phone to allow location access</string>
+    <string name="car_intent_route_failed">Couldn’t start a route to that place</string>
     <string name="car_spin_radius">Radius: %1$d km</string>
     <string name="car_spin_radius_hint">Tap the radius button below to change it</string>
     <string name="car_spin_spinning">Spinning…</string>
