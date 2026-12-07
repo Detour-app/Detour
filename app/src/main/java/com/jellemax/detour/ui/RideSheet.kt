@@ -162,7 +162,6 @@ internal fun DriveSheet(
                     ResultCallout(
                         title = go.destinationName ?: "Loop found",
                         subtitle = go.route?.distanceMeters?.let { formatDistanceKm(it) },
-                        onRespin = null,
                     )
                     NavButton(
                         destination = go.destination,

@@ -86,3 +86,8 @@ val GraphiteLight = lightColorScheme(
     inverseOnSurface = Color(0xFFEDF3FA),
     inversePrimary = Color(0xFFAACDF8),
 )
+
+/** The turn banner's slab and its content: dark in both themes, because the
+ *  dark scheme's `inverseSurface` is cream and would glare at night. */
+val NavSlab = Color(0xFF1A1E15)
+val NavSlabContent = Color.White
