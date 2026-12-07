@@ -10,9 +10,9 @@ import com.jellemax.detour.data.handleFor
 
 /**
  * Turns unseen circle place-events into notifications. For each circle that
- * wants delivery, fetch everything since the last one already shown, run the
- * shared [CircleNotifyPolicy] to decide which survive, post them, and advance
- * the last-seen marker.
+ * wants delivery, fetch everything since the last one already shown (less an
+ * overlap window), run the shared [CircleNotifyPolicy] to decide which survive,
+ * post them, and advance the last-seen marker.
  *
  * Extracted from [CircleNotifyService] so the two ways a catch-up is triggered —
  * the relay reconnect it drives, and the push wake [DetourMessagingService]
@@ -36,10 +36,15 @@ object CircleCatchUp {
 
     suspend fun catchUp(context: Context, circleId: String, resolveHandle: (RiderId) -> String) {
         try {
-            val since = CircleEvents.lastSeenEventTsMs(circleId)
-            val events = CircleEvents.events(circleId, since)
+            // Re-read an overlap window behind the marker and drop what was already
+            // shown: stamps are the mover's clock and rows commit out of stamp order,
+            // so a plain `since = marker` loses an arrival committed late (#1143).
+            val cursor = CircleEvents.deliveryCursor(circleId)
+            val events = CircleEvents.events(circleId, CircleNotifyPolicy.fetchSinceMs(cursor))
             if (events.isEmpty()) return
-            val plan = CircleNotifyPolicy.planCatchUp(events, Account.riderId.value, System.currentTimeMillis())
+            val nowMs = System.currentTimeMillis()
+            val fresh = CircleNotifyPolicy.unseen(events, cursor)
+            val plan = CircleNotifyPolicy.planCatchUp(fresh, Account.riderId.value, nowMs)
             // Reversed: the plan is newest-first (that is how it picks which five
             // survive), but this tray has no sort key, so it ranks by post time and
             // the last one posted sits on top — see planCatchUp's doc.
@@ -47,9 +52,9 @@ object CircleCatchUp {
                 PlaceNotifications.notify(context, circleId, it, resolveHandle(it.riderId))
             }
             if (plan.collapsedCount > 0) PlaceNotifications.notifySummary(context, circleId, plan.collapsedCount)
-            // Advance past everything returned, not just what got shown — a self- or
-            // stale transition still must not be re-fetched and re-considered next time.
-            CircleEvents.setLastSeenEventTsMs(circleId, events.maxOf { it.tsMs })
+            // Record everything returned, not just what got shown — a self- or stale
+            // transition still must not be re-considered next time.
+            CircleEvents.markDelivered(circleId, events, nowMs)
         } catch (e: Exception) {
             // Offline or a server hiccup; retried on the next reconnect or wake.
         }
