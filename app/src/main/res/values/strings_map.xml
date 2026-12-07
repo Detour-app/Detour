@@ -57,6 +57,16 @@
     <string name="spin_off">Off</string>
     <string name="spin_direction">Direction</string>
     <string name="spin_direction_any">Any</string>
+    <string-array name="spin_direction_short">
+        <item>N</item>
+        <item>NE</item>
+        <item>E</item>
+        <item>SE</item>
+        <item>S</item>
+        <item>SW</item>
+        <item>W</item>
+        <item>NW</item>
+    </string-array>
     <string name="spin_bends">Twistiness %1$d of %2$d</string>
     <string name="spin_loop_found">Loop found</string>
     <string name="spin_cancel">Cancel</string>
