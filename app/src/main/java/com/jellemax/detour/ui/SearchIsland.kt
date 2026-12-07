@@ -186,9 +186,8 @@ fun SearchIsland(
     }
 
     val showResults = open && (results.isNotEmpty() || error != null || noResults)
-    // Glass, not the default opaque ListCard surface: the bar this hangs off
-    // is frosted and so is the map chrome across from it, and an opaque slab
-    // between them reads as a different app.
+    // glassCardColors (opaque surface plus the glass border and elevation) so
+    // it matches the other floating cards rather than the flat ListCard default.
     val resultsCard: @Composable (Modifier) -> Unit = { cardModifier ->
         ListCard(
             modifier = cardModifier,
