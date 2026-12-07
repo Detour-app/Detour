@@ -54,6 +54,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
@@ -464,8 +465,10 @@ internal fun SpinSheet(
             }
 
             Text(stringResource(R.string.spin_direction), style = MaterialTheme.typography.labelLarge)
-            ChoiceRow(
-                options = listOf(stringResource(R.string.spin_direction_any)) + DIRECTION_NAMES,
+            CompassRose(
+                anyLabel = stringResource(R.string.spin_direction_any),
+                names = DIRECTION_NAMES,
+                shortNames = stringArrayResource(R.array.spin_direction_short).toList(),
                 selectedIndex = directionDeg?.let { (it / 45f).toInt() + 1 } ?: 0,
                 onSelect = { i -> onDirectionChange(if (i == 0) null else (i - 1) * 45f) },
             )

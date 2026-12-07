@@ -2,6 +2,7 @@ package com.jellemax.detour.car
 
 import android.media.AudioManager
 import android.media.ToneGenerator
+import android.os.SystemClock
 import android.util.Log
 import androidx.annotation.DrawableRes
 import androidx.car.app.AppManager
@@ -198,6 +199,11 @@ class NavScreen(
      *  key, before the first answer, and once this screen stops. */
     private var traffic: TrafficOnRoute? = null
 
+    /** The test drive feeding [onFix] in place of GPS, while it runs. Google's
+     *  Android Auto review asks for one: a reviewer at a desk has to be able to
+     *  watch turn-by-turn work. Real fixes are ignored while it is active. */
+    private var simulation: Job? = null
+
     init {
         lifecycle.addObserver(object : DefaultLifecycleObserver {
             override fun onStart(owner: LifecycleOwner) {
@@ -255,6 +261,8 @@ class NavScreen(
                 }
                 runCatching { navigationManager.clearNavigationManagerCallback() }
                 voice.stop()
+                simulation?.cancel()
+                simulation = null
                 // Navigation is leaving the front of the stack — end the trip
                 // it started so it does not outlive its guidance (#271). The
                 // service keeps it running if the rider is still driving on.
@@ -277,6 +285,7 @@ class NavScreen(
         lifecycleScope.launch {
             TripTrackingService.lastFix.collect { fix ->
                 fix ?: return@collect
+                if (simulation?.isActive == true) return@collect
                 // One bad fix must not take the app with it. Everything below
                 // runs against live network and host state — a reroute, an
                 // Overpass call, a template the host rejects — and an exception
@@ -709,8 +718,73 @@ class NavScreen(
                 Action.Builder().setTitle(carContext.getString(R.string.car_nav_exit))
                     .setOnClickListener { screenManager.pop() }.build(),
             )
+            .addAction(
+                Action.Builder()
+                    .setIcon(
+                        CarIcon.Builder(
+                            IconCompat.createWithResource(
+                                carContext,
+                                if (simulation?.isActive == true) R.drawable.ic_car_simulate_stop
+                                else R.drawable.ic_car_simulate,
+                            ),
+                        ).build(),
+                    )
+                    .setOnClickListener { toggleSimulation() }
+                    .build(),
+            )
             .apply { CarBreakRegroup.breakAction(carContext)?.let { addAction(it) } }
             .build()
+    }
+
+    /**
+     * Starts or stops the test drive: a walk along the current [route] at its
+     * own average pace, one fix a second, through the same [onFix] GPS goes
+     * through — so the turn card, the voice, the cluster and arrival all
+     * behave as on a real drive. A reroute swaps [route]; the walk notices and
+     * carries on from the new line's start, which is where a reroute begins.
+     * At the end of the line it stands still, so [NavPolicy] sees a stop near
+     * the destination and arrives.
+     */
+    private fun toggleSimulation() {
+        if (simulation?.isActive == true) {
+            simulation?.cancel()
+            simulation = null
+            invalidate()
+            return
+        }
+        showToast(R.string.car_nav_simulation_started)
+        simulation = lifecycleScope.launch {
+            var line = route
+            var sim = RouteSimulator(line.polyline)
+            var pace = RouteSimulator.paceMps(line.distanceMeters, line.timeMs)
+            var driven = 0.0
+            while (true) {
+                if (route !== line) {
+                    line = route
+                    sim = RouteSimulator(line.polyline)
+                    pace = RouteSimulator.paceMps(line.distanceMeters, line.timeMs)
+                    driven = 0.0
+                }
+                val pose = sim.at(driven) ?: break
+                try {
+                    onFix(pose.at, pose.bearingDeg, if (pose.ended) 0.0 else pace, 5.0, SystemClock.elapsedRealtime())
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.w(TAG, "simulated nav update failed", e)
+                }
+                driven += pace * SIMULATION_TICK_MS / 1000.0
+                delay(SIMULATION_TICK_MS)
+            }
+        }
+        invalidate()
+    }
+
+    private fun showToast(text: Int) {
+        runCatching {
+            carContext.getCarService(AppManager::class.java)
+                .showToast(carContext.getString(text), CarToast.LENGTH_SHORT)
+        }
     }
 
     private val continueCue: String get() = carContext.getString(R.string.car_nav_continue)
@@ -783,6 +857,8 @@ class NavScreen(
     }
 
     companion object {
+        private const val SIMULATION_TICK_MS = 1000L
+
         /** Builds a [NavScreen] for [candidate], or null if it has no turn
          *  data to navigate with — caller falls back to the external handoff. */
         fun forCandidate(

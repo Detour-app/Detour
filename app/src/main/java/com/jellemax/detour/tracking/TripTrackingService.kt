@@ -37,6 +37,7 @@ import com.jellemax.detour.data.TraceStore
 import com.jellemax.detour.data.TravelMode
 import com.jellemax.detour.data.TripStart
 import com.jellemax.detour.data.TripStore
+import com.jellemax.detour.diag.HeapSample
 import com.jellemax.detour.drive.GravityFrame
 import com.jellemax.detour.drive.HardEventDetector
 import com.jellemax.detour.drive.TripFixMath
@@ -1268,6 +1269,7 @@ class TripTrackingService : Service() {
             )
         )
         motionSensors.resetPeakLean()
+        HeapSample.onTracePoint()
         if (tracePoints.size >= 200) flushTrace(keepLast = true)
         _liveTrace.value = tracePoints.map { it.at }
         maybeDiscoverMunicipality(p)
