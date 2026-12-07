@@ -620,31 +620,7 @@ fun MapScreen(
     // Convoy gap alerts speak past announceAloud's convoy gate (MapConvoyGap.kt).
     MapConvoyGapVoice(speak = { navVoice.speak(it) })
 
-    // Each fix only moves the targets; nothing touches the map here. This is
-    // what lets the camera loop below run uninterrupted — the old code drove
-    // animateTo() from an effect keyed on liveFix, so every fix cancelled the
-    // previous 350ms flight partway through and the map lurched.
-    LaunchedEffect(liveFix, defaultZoom) {
-        val fix = liveFix ?: return@LaunchedEffect
-        retained.camTarget = LatLon(fix.lat, fix.lon)
-        // Only while there is no road to take the heading from: once the marker
-        // loop below is drawing on the route, that loop owns this target and
-        // writes the bearing of the segment it snapped to, which is the
-        // direction of travel without the fix's noise on a straight or its lag
-        // through a junction. `retained.snappedAt` is that loop's own answer
-        // rather than a second reading of the same question here — two effects
-        // deciding it apart is how the camera ends up with no writer at all.
-        // Off route, or not navigating, the fix is all there is — and below
-        // 2 m/s a reported bearing is noise, so the last one is held.
-        if (retained.snappedAt == null && fix.bearingDeg != null && fix.speedMps > 2.0) {
-            retained.camTargetBearing = fix.bearingDeg
-        }
-        retained.camTargetZoom = NavEngine.cameraZoom(
-            defaultZoom.toDouble(),
-            fix.speedMps,
-            s.navProgress?.distanceToTurnMeters ?: Double.MAX_VALUE,
-        )
-    }
+    MapCameraTargets(s = s, retained = retained, liveFix = liveFix, defaultZoom = defaultZoom)
 
     // The speedometer ease, and the camera + position-dot loops, in MapCamera.kt.
     MapSpeedEase(retained = retained)
