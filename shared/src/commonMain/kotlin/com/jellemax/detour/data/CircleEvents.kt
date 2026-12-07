@@ -162,6 +162,38 @@ object CircleEvents {
     fun lastSeenEventTsMs(circleId: String): Long = Settings.lastSeenEventTsMs(circleId)
 
     fun setLastSeenEventTsMs(circleId: String, tsMs: Long) = Settings.setLastSeenEventTsMs(circleId, tsMs)
+
+    /** The persisted [CircleNotifyPolicy.DeliveryCursor] for [circleId] - the
+     *  last-seen marker plus the keys already notified inside its overlap. */
+    fun deliveryCursor(circleId: String): CircleNotifyPolicy.DeliveryCursor =
+        CircleNotifyPolicy.DeliveryCursor(lastSeenEventTsMs(circleId), notifiedKeys(circleId))
+
+    /**
+     * Records [handled] as delivered for [circleId] via [CircleNotifyPolicy.advance].
+     * Both delivery paths - the live relay frame and the catch-up sweep - call
+     * this, from separate coroutines; [deliveryGate] keeps the
+     * read-modify-write from losing one path's keys to the other's.
+     */
+    suspend fun markDelivered(circleId: String, handled: List<PlaceEvent>, nowMs: Long) {
+        deliveryGate.withLock {
+            val next = CircleNotifyPolicy.advance(deliveryCursor(circleId), handled, nowMs)
+            prefs(Settings.PREFS_NAME).put(notifiedKeysKey(circleId), encodePlaceFenceIds(next.notifiedKeys))
+            Settings.setLastSeenEventTsMs(circleId, next.markerMs)
+        }
+    }
+
+    /** Serialises [markDelivered]. */
+    private val deliveryGate = Mutex()
+
+    /** The [CircleNotifyPolicy.deliveryKey]s already notified inside the overlap
+     *  window - in the same `settings` bag as [Settings.lastSeenEventTsMs], but
+     *  read here rather than through a [Settings] accessor because that object
+     *  sits at detekt's LargeClass limit. Comma-joined via [encodePlaceFenceIds]:
+     *  rider ids are comma-free server ids, the rest numbers and `arrive`/`depart`. */
+    private fun notifiedKeys(circleId: String): Set<String> =
+        decodePlaceFenceIds(prefs(Settings.PREFS_NAME).string(notifiedKeysKey(circleId), ""))
+
+    private fun notifiedKeysKey(circleId: String) = "place_event_notified_$circleId"
 }
 
 /** Extracted from [CircleEvents.events] so JSON parsing is testable without
