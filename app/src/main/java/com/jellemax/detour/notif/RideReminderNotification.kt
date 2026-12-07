@@ -60,7 +60,7 @@ object RideReminderNotification {
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setContentTitle(context.getString(R.string.notif_ride_reminder_title))
             .setContentText(context.getString(R.string.notif_ride_reminder_text, ride.title, time))
-            .setSmallIcon(android.R.drawable.ic_menu_mylocation)
+            .setSmallIcon(R.drawable.ic_stat_detour)
             .setContentIntent(
                 PendingIntent.getActivity(
                     context, id, openIntent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,

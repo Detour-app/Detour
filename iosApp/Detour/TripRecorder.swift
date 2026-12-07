@@ -396,7 +396,7 @@ final class TripRecorder: NSObject, ObservableObject {
 
     /// Hard brakes, accelerations and car corners, and mid-trip stops, each
     /// counted and pinned where it happened. Mirrors Android's
-    /// `TripTrackingService.detectHardEvents`, gates included.
+    /// `TripFixPipeline.detectHardEvents`, gates included.
     private func detectHardEvents(_ location: CLLocation, mode: TravelMode, at p: LatLon, fixMs: Int64) {
         // CoreLocation's -1 is "no speed measured". A made-up 0 must not read
         // as a hard brake or open a stop, so those detectors skip the fix.
