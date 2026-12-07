@@ -1378,7 +1378,7 @@ limit they are compared against. **Three** consumers read them:
 `shared/…/presentation/TripHudState.kt`'s `speedHudStateFrom`, which the phone island's call site
 in `MapScreen.kt` now leaves at its default; `car/CarMapRenderer.kt`, which paints its own dial
 onto a `Canvas` rather than sharing the composable and so needs the answer itself rather than the
-state; and `tracking/TripTrackingService.kt`'s `updateSpeedLimit`, which folds the same answer
+state; and `tracking/TripFixPipeline.kt`'s `updateSpeedLimit`, which folds the same answer
 into the recorded `secondsOverLimit`.
 
 **Pointer corrected.** This named `ui/MapHud.kt`'s `SpeedHud` as the phone's consumer. It was, for
@@ -2162,8 +2162,8 @@ hard events and stops happened. Android has recorded them since #444; iOS saved 
 (`onSpeedFix`, `onHeadingFix`, `onLeanSample`) and `StopDetector.onFix`, all in `shared/`. What
 each surface owns is the **gates around those calls**, and those are the copy:
 
-- Android — `app/…/tracking/TripTrackingService.kt` `detectHardEvents` and `recordLean`, folding
-  into `app/…/tracking/TripSession.kt`.
+- Android — `app/…/tracking/TripFixPipeline.kt` `detectHardEvents` and
+  `app/…/tracking/TripTrackingService.kt` `recordLean`, folding into `app/…/tracking/TripSession.kt`.
 - iOS — `iosApp/Detour/TripRecorder.swift:387` `detectHardEvents`, `:557` `recordLean`, and the
   latch drop at `:529`.
 

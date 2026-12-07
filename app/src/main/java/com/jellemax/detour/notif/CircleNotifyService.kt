@@ -152,7 +152,8 @@ class CircleNotifyService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         Settings.init()
         createChannel()
-        PlaceNotifications.ensureChannel(this) // the arrival/departure pings' own channel, separate from this ongoing one
+        // the arrival/departure pings' own channel, separate from this ongoing one
+        PlaceNotifications.ensureChannel(this)
         ServiceCompat.startForeground(
             this,
             NOTIFICATION_ID,
@@ -224,8 +225,19 @@ class CircleNotifyService : Service() {
             // its own broadcast; this just
             // means a bug on that side can never surface as self-spam here.
             if (relay.event.riderId == Account.riderId.value) return@collect
-            PlaceNotifications.notify(this, relay.groupId, relay.event, displayNameFor(relay.groupId, relay.event.riderId))
-            CircleEvents.setLastSeenEventTsMs(relay.groupId, relay.event.tsMs)
+            // Already shown by a catch-up that saw the stored row first.
+            if (CircleNotifyPolicy.unseen(listOf(relay.event), CircleEvents.deliveryCursor(relay.groupId)).isEmpty()) {
+                return@collect
+            }
+            PlaceNotifications.notify(
+                this,
+                relay.groupId,
+                relay.event,
+                displayNameFor(relay.groupId, relay.event.riderId),
+            )
+            // Forward-only and capped at now: a late or fast-clocked frame must not
+            // drag the catch-up marker anywhere it would hide other events (#1143).
+            CircleEvents.markDelivered(relay.groupId, listOf(relay.event), System.currentTimeMillis())
         }
     }
 
@@ -292,7 +304,7 @@ class CircleNotifyService : Service() {
             // only listens for transitions other members' devices already
             // decided from theirs.
             .setContentText(getString(R.string.notif_circle_service_text))
-            .setSmallIcon(android.R.drawable.ic_menu_mylocation)
+            .setSmallIcon(R.drawable.ic_stat_detour)
             .setContentIntent(contentIntent)
             .setOngoing(true)
             .build()

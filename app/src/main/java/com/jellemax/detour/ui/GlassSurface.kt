@@ -10,29 +10,27 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.dp
 
 /**
- * The frosted-glass look for cards that float over the live map: a translucent
- * surface so the map reads through them, plus a hairline highlight border that
- * catches the edge the way real glass does. True backdrop blur needs API 31+
- * window blur, which is unreliable over the GL map surface, so translucency +
- * border + elevation carry the effect instead. Alpha is kept high — without a
- * blur to even it out, a low alpha lets the map's bright and dark patches bleed
- * through unevenly and the card looks like two different translucencies. High
- * alpha keeps a single uniform frost that still hints at the map underneath.
+ * The glass look for what floats over the live map. Cards, sheets and banners
+ * carry text or controls, so they are opaque: with no backdrop blur (unreliable
+ * over the GL map surface) a translucent card lets map labels read through as
+ * ghost words beside real ones. Only small controls (locate, compass, fog)
+ * stay translucent, since nothing on them is read. The hairline border and
+ * elevation keep the floating look.
  */
-private const val GLASS_ALPHA = 0.92f
+private const val CONTROL_ALPHA = 0.92f
 
-/** Card colours for a glass overlay: translucent surface, normal on-surface text. */
+/** Card colours for an overlay that carries text: opaque surface, normal on-surface text. */
 @Composable
 fun glassCardColors(): CardColors = CardDefaults.cardColors(
-    containerColor = MaterialTheme.colorScheme.surface.copy(alpha = GLASS_ALPHA),
+    containerColor = MaterialTheme.colorScheme.surface,
     contentColor = MaterialTheme.colorScheme.onSurface,
 )
 
-/** Translucent container for a glass FAB, so the buttons don't punch solid holes
- *  in the map. */
+/** Translucent container for a small map control, so the buttons don't punch
+ *  solid holes in the map. Not for anything that carries text to read. */
 @Composable
 fun glassContainerColor() =
-    MaterialTheme.colorScheme.surface.copy(alpha = GLASS_ALPHA)
+    MaterialTheme.colorScheme.surface.copy(alpha = CONTROL_ALPHA)
 
 /** The hairline edge highlight that sells the glass. Apply with the same shape
  *  the card is clipped to. */
