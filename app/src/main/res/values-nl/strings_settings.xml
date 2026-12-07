@@ -246,6 +246,7 @@
     <!-- Licences -->
     <string name="settings_licence_osm">Flitspalen, trajectcontroles en wegdata — © OpenStreetMap-bijdragers, Open Database License (ODbL).</string>
     <string name="settings_licence_lufop">Extra flitspalen — data van lufop.net, Open Database License (ODbL).</string>
+    <string name="settings_licence_night_style">Nachtkaartstijl, kleuren aangepast. © MapTiler.com &amp; OpenMapTiles-bijdragers, © CartoDB Inc. Code: BSD 3-Clause; ontwerp: CC BY 4.0. Afgeleid van CartoDB Basemaps van Stamen en Paul Norman (CC BY 3.0). © OpenMapTiles.</string>
     <string name="settings_no_app_to_open">Geen app om %1$s te openen</string>
     <string name="settings_view_licence">Licentie bekijken</string>
 

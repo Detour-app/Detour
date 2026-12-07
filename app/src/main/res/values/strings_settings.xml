@@ -249,6 +249,7 @@
     <!-- Licences -->
     <string name="settings_licence_osm">Speed cameras, enforcement sections and road data — © OpenStreetMap contributors, Open Database License (ODbL).</string>
     <string name="settings_licence_lufop">Additional speed cameras — data from lufop.net, Open Database License (ODbL).</string>
+    <string name="settings_licence_night_style">Night map style, colours modified. © MapTiler.com &amp; OpenMapTiles contributors, © CartoDB Inc. Code: BSD 3-Clause; design: CC BY 4.0. Derived from CartoDB Basemaps by Stamen and Paul Norman (CC BY 3.0). © OpenMapTiles.</string>
     <string name="settings_no_app_to_open">No app to open %1$s</string>
     <string name="settings_view_licence">View licence</string>
 
