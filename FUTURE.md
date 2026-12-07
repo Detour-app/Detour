@@ -32,7 +32,6 @@ still advertises finished work is worse than no list.
   the largest single gap in the project — [docs/IOS_PORT.md](docs/IOS_PORT.md).
 - **A watchOS companion.** There is no Android watch app to port from any
   more (#57), so this would be built from scratch.
-- **Avoid repeating roads** across consecutive moto loops.
 
 ## Shipped, and how it turned out
 
