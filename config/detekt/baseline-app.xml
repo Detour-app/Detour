@@ -24,7 +24,7 @@
     <ID>CyclomaticComplexMethod:RouteEditorScreen.kt$@OptIn(ExperimentalMaterial3Api::class) @Composable fun RouteEditorScreen(editing: SavedRoute?, onBack: () -&gt; Unit, onSaved: () -&gt; Unit)</ID>
     <ID>CyclomaticComplexMethod:RoutesScreen.kt$@OptIn(ExperimentalMaterial3Api::class) @Composable fun RoutesScreen( onBack: () -&gt; Unit, onCreateNew: () -&gt; Unit, onEdit: (SavedRoute) -&gt; Unit, onNavigate: () -&gt; Unit, onOpenPlannedRides: () -&gt; Unit, )</ID>
     <ID>CyclomaticComplexMethod:SearchIsland.kt$@Composable fun SearchIsland( open: Boolean, onOpenChange: (Boolean) -&gt; Unit, username: String, onAvatarClick: () -&gt; Unit, onPick: (GeocodeResult) -&gt; Unit, modifier: Modifier = Modifier, )</ID>
-    <ID>CyclomaticComplexMethod:SettingsScreen.kt$@Composable private fun ParkedDormancyNotice(autoDetect: Boolean, context: Context)</ID>
+    <ID>CyclomaticComplexMethod:SettingsTracking.kt$@Composable private fun ParkedDormancyNotice(autoDetect: Boolean, context: Context)</ID>
     <ID>CyclomaticComplexMethod:SettingsScreen.kt$@OptIn(ExperimentalMaterial3Api::class) @Composable private fun VehicleSection()</ID>
     <ID>CyclomaticComplexMethod:SpinCards.kt$@Composable internal fun SpinSheet( mode: TravelMode, onSelectMode: (TravelMode) -&gt; Unit, radiusKm: Float, onRadiusChange: (Float) -&gt; Unit, minRadiusKm: Float, onMinRadiusChange: (Float) -&gt; Unit, poiKind: PoiKind, onPoiKindChange: (PoiKind) -&gt; Unit, directionDeg: Float?, onDirectionChange: (Float?) -&gt; Unit, spinning: Boolean, error: String?, route: RouteResult?, destinationName: String?, destination: LatLon?, origin: LatLon?, inAppAvailable: Boolean, onSpin: () -&gt; Unit, onCollapse: () -&gt; Unit, onNavigateInApp: () -&gt; Unit, onNavigate: () -&gt; Unit, loop: LoopResultActions, modifier: Modifier = Modifier, )</ID>
     <ID>CyclomaticComplexMethod:TripDetailScreen.kt$@OptIn(ExperimentalMaterial3Api::class) @Composable fun TripDetailScreen(trip: Trip, onBack: () -&gt; Unit)</ID>
@@ -71,20 +71,6 @@
     <ID>LoopWithTooManyJumpStatements:PlaceGeofenceReceiver.kt$PlaceGeofenceReceiver$for</ID>
     <ID>MatchingDeclarationName:TripOpen.kt$PendingTripOpen</ID>
     <ID>MaxLineLength:BleNavServer.kt$*</ID>
-    <ID>MaxLineLength:CircleNotifyService.kt$CircleNotifyService$PlaceNotifications.ensureChannel(this)</ID>
-    <ID>MaxLineLength:CircleNotifyService.kt$CircleNotifyService$PlaceNotifications.notify(this, relay.groupId, relay.event, displayNameFor(relay.groupId, relay.event.riderId))</ID>
-    <ID>MaxLineLength:CirclesScreen.kt$Text("Notify me about arrivals", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)</ID>
-    <ID>MaxLineLength:DormancyTest.kt$DormancyTest$dormancyDecision(autoDetect = false, tripActive = false, convoyActive = false, uiVisible = false, stationary = stationary)</ID>
-    <ID>MaxLineLength:DormancyTest.kt$DormancyTest$dormancyDecision(autoDetect = false, tripActive = false, convoyActive = false, uiVisible = true, stationary = true)</ID>
-    <ID>MaxLineLength:DormancyTest.kt$DormancyTest$dormancyDecision(autoDetect = true, tripActive = false, convoyActive = false, uiVisible = false, stationary = false)</ID>
-    <ID>MaxLineLength:DormancyTest.kt$DormancyTest$dormancyDecision(autoDetect = true, tripActive = false, convoyActive = false, uiVisible = false, stationary = true)</ID>
-    <ID>MaxLineLength:DormancyTest.kt$DormancyTest$dormancyDecision(autoDetect = true, tripActive = false, convoyActive = true, uiVisible = false, stationary = true)</ID>
-    <ID>MaxLineLength:DormancyTest.kt$DormancyTest$dormancyDecision(autoDetect, tripActive = true, convoyActive = false, uiVisible = false, stationary = true)</ID>
-    <ID>MaxLineLength:FriendsScreen.kt$)</ID>
-    <ID>MaxLineLength:FriendsScreen.kt$Icon(Icons.Outlined.Close, contentDescription = "Decline ${convoy.name}", Modifier.size(16.dp))</ID>
-    <ID>MaxLineLength:PlaceGeofenceGate.kt$listOf(placeFenceId(it.circleId, it.placeId, PlaceFenceKind.ENTER), placeFenceId(it.circleId, it.placeId, PlaceFenceKind.EXIT))</ID>
-    <ID>MaxLineLength:PlaceGeofenceReceiver.kt$PlaceGeofenceReceiver$if (expectedKind != kind) continue</ID>
-    <ID>MaxLineLength:PlaceGeofenceReceiver.kt$PlaceGeofenceReceiver$val expectedKind = if (fenceKind == PlaceFenceKind.ENTER) GeofenceKind.ARRIVE else GeofenceKind.DEPART</ID>
     <ID>MaxLineLength:TripCardRenderer.kt$CardFooter(routeColor, textColor, mapSnapshot?.let { plainAttribution(it.raw) }, Modifier.padding(bottom = 36.dp))</ID>
     <ID>MaxLineLength:TripCardRenderer.kt$CardLayout.MINIMAL -&gt; MinimalCardContent(cardData, mapSnapshot, routeColor, backgroundTop, textColor, mutedColor)</ID>
     <ID>MaxLineLength:TripCardRenderer.kt$CardLayout.POSTER -&gt; PosterCardContent(cardData, mapSnapshot, routeColor, backgroundTop, textColor, mutedColor, dark, trimmed)</ID>
@@ -92,7 +78,6 @@
     <ID>MaxLineLength:TripCardRenderer.kt$Text("DETOUR", fontSize = 20.sp, fontWeight = FontWeight.Bold, letterSpacing = 3.sp, color = textColor.copy(alpha = 0.45f))</ID>
     <ID>MaxLineLength:TripCardRenderer.kt$private</ID>
     <ID>MaxLineLength:TripCardRenderer.kt$val cardData = points?.let { pts -&gt; remember(pts, fullRoute) { TripCardGeometry.build(trip, pts, full = fullRoute) } }</ID>
-    <ID>MaxLineLength:TripDetailScreen.kt$rideElapsedMs = (frac.toDouble() * rideDurationMs).coerceIn(0.0, rideDurationMs.toDouble())</ID>
     <ID>ModifierMissing:AppBar.kt$SubScreenTopBar</ID>
     <ID>ModifierMissing:BadgesScreen.kt$BadgesScreen</ID>
     <ID>ModifierMissing:CirclesScreen.kt$CircleDetailScreen</ID>
