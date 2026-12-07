@@ -149,9 +149,8 @@ fun SettingsSpokeScreen(
     }
 }
 
-/** internal, not private: SettingsDiagnostics.kt is a second file in this
- *  package holding a section, because this one is already past the 1000-line
- *  limit. Duplicating the card there would let the two drift.
+/** internal, not private: the section files beside this one call it.
+ *  Duplicating the card in each would let them drift.
  *
  *  The header sits above the card, not inside it, so a settings group reads the
  *  same as the You screen's RIDES group — one design, one definition. The title
