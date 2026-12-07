@@ -40,7 +40,7 @@ data class NavState(
      *  glyph's exit spur to this angle; null falls back to a straight-on exit. */
     val maneuverRoundaboutTurnDeg: Double?,
     /** Null past the last turn or when there's only one left — same guard
-     *  `Navigation.kt`'s `ThenChip` uses today to render nothing. */
+     *  `Navigation.kt`'s `ThenFooter` uses today to render nothing. */
     val thenPill: NavThenPill?,
     /** "12.4 km · 25 min left", or "—" before the first fix. */
     val remainingText: String,
@@ -75,7 +75,7 @@ data class NavState(
  * outside it in `MapScreen.kt` — to [NavState]. Ported from (named, not cited
  * by line, so this stays true across edits):
  *  - `app/.../ui/Navigation.kt`'s `NavigationBanner` (headline/maneuver text),
- *    `ThenChip` (the pill's text) and `RideSheet.kt`'s `NavSheet`
+ *    `ThenFooter` (the pill's text) and `RideSheet.kt`'s `NavSheet`
  *    (remaining/ETA text and the progress fraction);
  *  - `MapScreen.kt`'s inline speed-limit source switch
  *    (`if (navigating) navProgress?.speedLimitKmh else retained.ambientSpeedLimitKmh`);
