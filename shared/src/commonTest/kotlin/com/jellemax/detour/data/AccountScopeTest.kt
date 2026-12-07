@@ -289,6 +289,7 @@ class SessionSwitchTest {
         )
         MunicipalityStore.cache = emptyList()
         MunicipalityStore.misses = setOf(1L)
+        VisitedMunicipalities.memo = mapOf(1L to "Previous rider's town")
         RiderTotals.memo = RiderTotals.EMPTY.copy(
             totalDistanceMeters = 412_000.0,
             topSpeedMps = 48.2,
@@ -330,6 +331,7 @@ class SessionSwitchTest {
         )
         assertNull(MunicipalityStore.cache, "MunicipalityStore kept the previous rider's learned boundaries")
         assertEquals(emptySet(), MunicipalityStore.misses, "MunicipalityStore kept the previous rider's misses")
+        assertNull(VisitedMunicipalities.memo, "VisitedMunicipalities kept the previous rider's visited towns")
         assertNull(SpeedCameraStore.cache, "SpeedCameraStore kept the previous rider's cached camera tiles")
         // The record is per-account on disk (accountFile), so only the in-memory
         // copy can outlive a session change — and it is the one Hub and Badges
