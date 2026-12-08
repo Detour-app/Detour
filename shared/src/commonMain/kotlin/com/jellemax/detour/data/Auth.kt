@@ -479,8 +479,10 @@ object Auth {
      *  review found in the circle-presence slice. */
     internal fun resetAccountScopedStores() {
         SavedPlaces.reset()
+        SavedPlaceLabels.reset()
         RouteStore.reset()
         MunicipalityStore.reset()
+        VisitedMunicipalities.reset()
         TraceStore.reset()
         RiderTotals.reset()
         SpeedCameraStore.reset()

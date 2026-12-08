@@ -1,0 +1,19 @@
+# only_straight_on: from the south, the only way through c is north.
+map:
+    a---f
+    |   |
+b---c---d
+    |
+    e
+
+way bc highway=secondary name=Main
+way cd highway=secondary name=Main
+way ca highway=secondary name=North
+way ce highway=secondary name=South
+way af highway=residential name=Back
+way fd highway=residential name=Back
+restriction only_straight_on from=ec via=c to=ca
+
+route car  e -> d : not via "e c d"
+route moto e -> d : not via "e c d"
+route moto e -> d : via "e c a f d"

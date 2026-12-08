@@ -1,0 +1,85 @@
+# Navigation test bench tools
+
+Tooling for [`docs/NAVIGATION_TEST_BENCH.md`](../../docs/NAVIGATION_TEST_BENCH.md).
+What each tier checks, and why, is there; this is how to run the parts that live
+here.
+
+| File | Tier | What it does |
+| --- | --- | --- |
+| `rules.py` | T2 | Turns the scenarios in [`testdata/nav/rules/`](../../testdata/nav/rules/) into one `.osm` and checks a GraphHopper's answers against them |
+| `run.sh`, `compose.yml` | T2 | Starts a throwaway GraphHopper on that `.osm` with the repo's dev config, runs the check, stops it |
+| `noisify.py` | T5 | Adds GPS error to a replay route, so a device replay sees the scatter a receiver produces |
+| `test_*.py` | | Offline tests for the above; no router needed |
+
+The headless drive simulation (T4) is Kotlin, in
+`app/src/test/java/com/jellemax/detour/map/drivesim/`, and runs with the app's
+unit tests.
+
+## Rules of the road (T2)
+
+```sh
+tools/nav-bench/run.sh          # exit 0 when every expectation holds
+tools/nav-bench/run.sh --keep   # leave GraphHopper up on 127.0.0.1:7520
+python3 -m unittest discover -s tools/nav-bench   # offline tests
+```
+
+Needs Docker and Python 3. The graph has a few hundred nodes and builds in
+seconds, in memory, every run. The image is whatever
+`docker/dev/services/graphhopper.yml` pins, and the config is
+`docker/dev/config/graphhopper/config.yml` with only `datareader.file` changed,
+so a failure here is a failure of the config self-hosters run.
+
+Each line of output is one expectation:
+
+```
+PASS  oneway:13  car  not via "c b a"  -- route c e d a
+FAIL  motorcycle-no:12  moto  exactly "a c d b"  -- route a x b
+```
+
+### Writing a scenario
+
+One file per rule, `testdata/nav/rules/<rule>.scenario`. The format is in
+`rules.py`'s docstring. In short: an ASCII map in which letters are nodes,
+`way`/`node`/`restriction` lines that tag it, and `route` lines that state what
+a route must do:
+
+```
+map:
+    a---f
+    |   |
+b---c---d
+
+way bc highway=secondary name=Main
+way cd highway=secondary name=Main
+way ca highway=secondary name=North
+way af highway=residential
+way fd highway=residential
+restriction no_left_turn from=bc via=c to=ca
+
+route moto b -> a : not via "b c a"
+```
+
+- Write the expectation as the **law** has it, not as GraphHopper does it
+  today. A scenario that fails is a finding: fix the config, or record the
+  rule as a known limit. Either way the scenario stays.
+- Split ways at a restriction's via node: OSM requires it, and `rules.py`
+  refuses a restriction whose from or to way runs through its via.
+- Give the legal alternative a sensible length. A detour ten times longer than
+  the banned road tests the penalty, not the ban.
+- Requests are the app's no-preferences request (`routeViaRequest`). Avoid
+  options (tolls, ferries, unpaved) and curvy presets need the app's custom
+  model, which only a Kotlin runner can build faithfully; that runner is not
+  written yet.
+
+## Noisy replay routes (T5)
+
+```sh
+tools/nav-bench/noisify.py tools/mocklocation/routes/public-stop-start.txt /tmp/noisy.txt --model urban --seed 6
+```
+
+`--model` is `good`, `open-sky` or `urban`, the same numbers as
+`GpsErrorModel` in the simulator, and `--seed` reproduces a run. Replay the
+result with the `detour-gps-replay` skill. On a device, `MockService` derives
+course from position, so course is as noisy as position. That makes heading
+rules harsher than in the field, and leaves prompt timing and the snap as they
+would be.

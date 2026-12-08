@@ -71,4 +71,12 @@ grep -q 'command: start --import-realm' "$OVERLAY" || fail "idp overlay does not
 grep -q 'DETOUR_HOSTNAME: \${DETOUR_HOSTNAME' "$OVERLAY" \
     || fail "idp overlay does not pass DETOUR_HOSTNAME to Keycloak for the placeholders"
 
+THEMES="$HERE/../config/keycloak/themes"
+for f in "$REALM_FILE" "$GROUP_FILE"; do
+    THEME="$(jq -r '.loginTheme' "$f")"
+    [ -f "$THEMES/$THEME/login/theme.properties" ] || fail "$f selects a login theme that is not shipped"
+    grep -q "config/keycloak/themes/$THEME:/opt/keycloak/themes/$THEME:ro" "$OVERLAY" \
+        || fail "idp overlay does not mount the $THEME theme"
+done
+
 echo "OK   prod realm"

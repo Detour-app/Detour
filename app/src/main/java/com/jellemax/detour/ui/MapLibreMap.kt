@@ -37,12 +37,18 @@ import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
 
-/** OpenFreeMap hosted vector styles, keyless and free. Neutral greys — "positron"
- *  by day, "dark" by night — so the map sits quietly under the Graphite chrome
- *  instead of the colourful "liberty" fighting the amber accent. */
+/** OpenFreeMap vector styles, keyless and free, quiet under the Graphite chrome.
+ *  By day the hosted "positron". By night a bundled copy of their "dark" style
+ *  recoloured into the warm graphite family of [GraphiteDark] (#1157); its tiles,
+ *  sprites and glyphs still come from OpenFreeMap. */
 fun openFreeMapStyleUrl(darkTheme: Boolean): String =
-    if (darkTheme) "https://tiles.openfreemap.org/styles/dark"
-    else "https://tiles.openfreemap.org/styles/positron"
+    if (darkTheme) "asset://map-style-night.json" else openFreeMapHostedStyleUrl(darkTheme)
+
+/** The hosted style behind [openFreeMapStyleUrl]. Offline regions need it: MapLibre
+ *  downloads a region's style over the network, and the night copy keeps the hosted
+ *  one's tiles, sprites and glyphs. */
+fun openFreeMapHostedStyleUrl(darkTheme: Boolean): String =
+    "https://tiles.openfreemap.org/styles/" + if (darkTheme) "dark" else "positron"
 
 /** Source/layer ids. One GeoJSON source per overlay kind; [MapOverlays.render]
  *  swaps only the data so the layers themselves are set up once. */
@@ -186,10 +192,12 @@ class MapOverlays(
         // Bottom-to-top: fills, then the route (dark casing under both halves
         // of the coloured line, then the halves, then the tail that carries the
         // seam), then markers, with the tappable candidates on top.
+        // Amber by night: a blue wash turns the graphite ground teal (#1157).
+        val reachColor = if (darkTheme) RouteColors.THEME_DARK else "#2196F3"
         style.addLayer(FillLayer("mr-reach-fill", SRC_REACH).withProperties(
-            PropertyFactory.fillColor("#2196F3"), PropertyFactory.fillOpacity(0.09f)))
+            PropertyFactory.fillColor(reachColor), PropertyFactory.fillOpacity(if (darkTheme) 0.04f else 0.09f)))
         style.addLayer(LineLayer("mr-reach-line", SRC_REACH).withProperties(
-            PropertyFactory.lineColor("#2196F3"), PropertyFactory.lineWidth(2f),
+            PropertyFactory.lineColor(reachColor), PropertyFactory.lineWidth(2f),
             PropertyFactory.lineOpacity(0.7f)))
         style.addLayer(FillLayer("mr-wedge-fill", SRC_WEDGE).withProperties(
             PropertyFactory.fillColor("#FF9800"), PropertyFactory.fillOpacity(0.11f)))

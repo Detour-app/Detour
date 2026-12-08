@@ -1,0 +1,14 @@
+# access=destination: no through traffic, but a rider going there may use it.
+map:
+a---x---b
+|       |
+c-------d
+
+way ax highway=residential access=destination name=Tagged
+way xb highway=residential access=destination name=Tagged
+way ac highway=residential name=West
+way cd highway=residential name=South
+way db highway=residential name=East
+
+route moto a -> b : exactly "a c d b"
+route moto a -> x : exactly "a x"
