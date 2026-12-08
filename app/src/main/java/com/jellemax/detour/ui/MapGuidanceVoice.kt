@@ -21,13 +21,12 @@ internal class MapGuidanceVoice(val navVoice: NavVoice, val announcer: NavAnnoun
         // warning's collector runs while the app is backgrounded, and the
         // composed copies do not update there.
         if (!Settings.voiceGuidance.value) return
-        // A live convoy owns the output. ConvoyLiveService takes
-        // AUDIOFOCUS_GAIN_TRANSIENT for the whole convoy and registers no
-        // focus-change listener (convoy/ConvoyLiveService.kt:172-183), and puts
-        // the device into MODE_IN_COMMUNICATION routed to the speaker (:129,
-        // :149-161) — so a guidance prompt would not duck anything, it would
-        // talk over the riders you are talking to, through a route nobody has
-        // measured. activeConvoyId is the closest observable to "the service is
+        // A live convoy owns the output. During a push-to-talk burst the
+        // device is in MODE_IN_COMMUNICATION routed to the speaker, holding
+        // AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK (audio/CommsAudioRoute.kt, taken
+        // per burst by audio/CommsAudioGate.kt) — so a guidance prompt would
+        // not duck anything, it would talk over the riders you are talking
+        // to, through a route nobody has measured. activeConvoyId is the closest observable to "the service is
         // running"; FriendsScreen.kt:681 records that the two are not exactly
         // the same thing.
         if (ConvoyLiveClient.activeConvoyId.value != null) return

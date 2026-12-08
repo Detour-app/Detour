@@ -11,6 +11,7 @@ import com.jellemax.detour.net.ConvoyLiveClient
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.concurrent.thread
 
@@ -31,8 +32,11 @@ private const val TAG = "PushToTalk"
  * and the mic prompt on top of it.
  *
  * `VOICE_COMMUNICATION`/`USAGE_VOICE_COMMUNICATION` plus
- * `MODE_IN_COMMUNICATION` (set by [com.jellemax.detour.convoy.ConvoyLiveService])
- * get hardware echo cancellation so playback doesn't loop back into the mic.
+ * `MODE_IN_COMMUNICATION` get hardware echo cancellation so playback doesn't
+ * loop back into the mic. That mode, the speaker route and audio focus are a
+ * [CommsAudioRoute] held through a [CommsAudioGate] only while someone is
+ * talking or a burst is playing out, so the rider's music ducks per burst
+ * instead of pausing for the whole convoy.
  */
 object PushToTalk {
 
@@ -55,6 +59,10 @@ object PushToTalk {
     private var capture: Capture? = null
 
     private var playbackJob: Job? = null
+
+    /** Communication audio for the convoy session, from [startPlayback] to
+     *  [stopPlayback]; `null` outside one (the debug loopback). */
+    @Volatile private var commsAudio: CommsAudioGate? = null
     private val players = HashMap<RiderId, VoicePlayer>()
 
     /** Records that the button went down and returns the press's token.
@@ -86,10 +94,14 @@ object PushToTalk {
     @RequiresPermission(Manifest.permission.RECORD_AUDIO)
     internal fun startCapture(token: Long, onStart: () -> Unit, sink: (ByteArray) -> Unit): Boolean {
         if (!gate.isWanted(token)) return false
-        val encoder = OpusEncoder.create() ?: return false
-        val record = openRecord(encoder.sampleRate)
-        if (record == null) {
-            encoder.release()
+        // Before the mic opens: VOICE_COMMUNICATION's echo canceller needs
+        // MODE_IN_COMMUNICATION already in place.
+        commsAudio?.setLocalTalking(true)
+        val encoder = OpusEncoder.create()
+        val record = encoder?.let { openRecord(it.sampleRate) }
+        if (encoder == null || record == null) {
+            encoder?.release()
+            syncLocalTalking()
             return false
         }
         val frameBytes = opusFrameBytes(encoder.sampleRate)
@@ -111,6 +123,7 @@ object PushToTalk {
             record.release()
             encoder.release()
         }
+        syncLocalTalking()
         return live != null
     }
 
@@ -173,13 +186,33 @@ object PushToTalk {
         // formality rather than a real wait against the cap.
         runCatching { c.record.stop() }
         c.thread?.join(RECORD_JOIN_MS)
+        syncLocalTalking()
         return true
     }
 
+    /** Tells [commsAudio] whether a capture is live: a stop or failed start
+     *  for one press must not drop the mode under another press's mic. Under
+     *  [gate]'s lock, so two presses' updates can't land out of order. */
+    private fun syncLocalTalking() {
+        val comms = commsAudio ?: return
+        gate.locked { comms.setLocalTalking(capture != null) }
+    }
+
     /** Starts playing back everyone else's PTT audio in [scope]; call once
-     *  per convoy session (from the foreground service), not per press. */
-    fun startPlayback(scope: CoroutineScope) {
+     *  per convoy session (from the foreground service), not per press.
+     *  [route] is taken only while voice is happening, per [CommsAudioGate]. */
+    internal fun startPlayback(scope: CoroutineScope, route: CommsAudioRoute) {
         if (playbackJob != null) return
+        commsAudio = CommsAudioGate(
+            acquire = route::acquire,
+            release = route::release,
+            schedule = { delayMs, block ->
+                scope.launch {
+                    delay(delayMs)
+                    block()
+                }
+            },
+        )
         playbackJob = scope.launch(Dispatchers.Default) {
             val session = this
             launch {
@@ -190,6 +223,7 @@ object PushToTalk {
                 ConvoyLiveClient.talking.collect { now ->
                     val left = before - now
                     before = now
+                    commsAudio?.setPeersTalking(now.isNotEmpty())
                     synchronized(players) { left.mapNotNull { players[it] } }.forEach { it.finish() }
                 }
             }
@@ -218,13 +252,22 @@ object PushToTalk {
         // cancellation reaches it, never concurrently with a write.
         snapshot.forEach { it.interrupt() }
         job?.cancel()
+        commsAudio?.close()
+        commsAudio = null
     }
 
     private fun playerFor(scope: CoroutineScope, riderId: RiderId, replaceFinished: Boolean = false): VoicePlayer =
         synchronized(players) {
             if (replaceFinished) players.remove(riderId)
             players.getOrPut(riderId) {
-                VoicePlayer(scope) { done -> synchronized(players) { players.remove(riderId, done) } }
+                // Counted before the player opens its AudioTrack, so the
+                // route is in place for a burst whose frames beat ptt_start.
+                val comms = commsAudio
+                comms?.playerStarted()
+                VoicePlayer(scope) { done ->
+                    synchronized(players) { players.remove(riderId, done) }
+                    comms?.playerDone()
+                }
             }
         }
 }
