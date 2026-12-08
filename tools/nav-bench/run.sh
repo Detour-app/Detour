@@ -21,8 +21,11 @@ die() { echo "nav-bench: $*" >&2; exit 2; }
 
 python3 "$HERE/rules.py" build "$REPO/testdata/nav/rules" "$OUT"
 
-# The dev config with only the extract swapped, as tools/dev-rig/up.sh does.
-sed 's|^\(  datareader\.file:\).*|\1 /osm/rules.osm|' \
+# The dev config with the extract swapped, as tools/dev-rig/up.sh does, and
+# subnetwork removal off: every scenario is an island of a few edges, which
+# GraphHopper would otherwise delete as an unreachable fragment.
+sed -e 's|^\(  datareader\.file:\).*|\1 /osm/rules.osm|' \
+    -e '/^  datareader\.file:/a\  prepare.min_network_size: 0' \
     "$REPO/docker/dev/config/graphhopper/config.yml" > "$OUT/graphhopper-config.yml"
 grep -q '^  datareader.file: /osm/rules.osm$' "$OUT/graphhopper-config.yml" \
     || die "could not rewrite datareader.file in the dev GraphHopper config — has its layout changed?"

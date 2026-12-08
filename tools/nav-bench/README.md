@@ -26,7 +26,8 @@ python3 -m unittest discover -s tools/nav-bench   # offline tests
 Needs Docker and Python 3. The graph has a few hundred nodes and builds in
 seconds, in memory, every run. The image is whatever
 `docker/dev/services/graphhopper.yml` pins, and the config is
-`docker/dev/config/graphhopper/config.yml` with only `datareader.file` changed,
+`docker/dev/config/graphhopper/config.yml` with only `datareader.file` changed and
+subnetwork removal turned off (each scenario is a tiny island),
 so a failure here is a failure of the config self-hosters run.
 
 Each line of output is one expectation:
@@ -62,6 +63,9 @@ route moto b -> a : not via "b c a"
 - Write the expectation as the **law** has it, not as GraphHopper does it
   today. A scenario that fails is a finding: fix the config, or record the
   rule as a known limit. Either way the scenario stays.
+- A known limit is written `route … : known "#123" <expectation>`, naming its
+  issue. It prints `KNOWN` and doesn't fail the run; once it passes, the run
+  fails until the marker is removed.
 - Split ways at a restriction's via node: OSM requires it, and `rules.py`
   refuses a restriction whose from or to way runs through its via.
 - Give the legal alternative a sensible length. A detour ten times longer than
@@ -83,3 +87,20 @@ result with the `detour-gps-replay` skill. On a device, `MockService` derives
 course from position, so course is as noisy as position. That makes heading
 rules harsher than in the field, and leaves prompt timing and the snap as they
 would be.
+
+## Instruction audit (T3)
+
+```sh
+tools/dev-rig/up.sh                      # GraphHopper on Luxembourg, port 7510
+tools/nav-bench/audit/audit.py           # 300 seeded routes -> tools/nav-bench/out/audit.md
+python3 tools/nav-bench/audit/test_audit.py
+```
+
+`--router`, `--bbox`, `--seed`, `--routes` change the target and the sample.
+Route `<seed>:<n>` in the report is reproducible, and each example lists its
+request. Random points outside the extract are counted as unroutable.
+
+A hit is a lead, not a verdict: read the junction before filing it. The
+junction, roundabout-exit and street-name checks use GraphHopper's own path
+details, so they do not test the graph against OSM. Not built yet: the
+reference router, road-name checks against OSM, and a nightly schedule.
