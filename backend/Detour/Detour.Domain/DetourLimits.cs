@@ -153,10 +153,14 @@ public static class DetourLimits
 
     // --- live relay ---------------------------------------------------------------------
     /// <summary>
-    /// A 40 ms 16 kHz mono PCM16 chunk is roughly 1.7 KB base64'd; this bounds worst-case abuse
-    /// from a broken or hostile client, generously.
+    /// Largest binary voice frame the relay forwards, header included. Six 20 ms Opus packets at
+    /// a speech bitrate are a few hundred bytes, so this is headroom against a broken client, not
+    /// a ceiling an honest one approaches. Larger frames are dropped silently.
     /// </summary>
-    public const int MaxVoiceChunkBase64Length = 20_000;
+    public const int MaxVoiceFrameBytes = 4 * 1024;
+
+    /// <summary>Opus packets one voice frame may carry (at least one).</summary>
+    public const int MaxVoicePacketsPerFrame = 6;
 
     /// <summary>The candidate sheet only ever shows three.</summary>
     public const int MaxDestinationCandidates = 3;
