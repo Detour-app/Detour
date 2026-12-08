@@ -105,5 +105,21 @@ A hit is a lead, not a verdict: read the junction before filing it.
 GraphHopper measures) and over 15 m. `speed-coverage` mostly means the roads
 carry no `maxspeed` tag, not that an instruction is wrong. The
 junction, roundabout-exit and street-name checks use GraphHopper's own path
-details, so they do not test the graph against OSM. Not built yet: the
-reference router, road-name checks against OSM, and a nightly schedule.
+details, so they do not test the graph against OSM.
+
+`--reference <url>` also routes each non-spin pair on a Valhalla (`motorcycle`
+costing for `moto`, `auto` for `car`). The two assume different speeds, so
+times are compared with the run's median ratio per profile: `ref-time` is a
+route more than 1.5x off that ratio, `ref-path` one over 1 km apart where the
+reference is the faster of the two after the same correction. Build
+it from the same `.pbf` as the GraphHopper, or the map differences show up as
+router differences:
+
+```sh
+mkdir -p valhalla && cp <extract>.osm.pbf valhalla/
+docker run --rm -p 127.0.0.1:8002:8002 -v "$PWD/valhalla:/custom_files" ghcr.io/valhalla/valhalla-scripted:latest
+tools/nav-bench/audit/audit.py --reference http://localhost:8002
+```
+
+Not built yet: road-name checks against OSM, a check of whether the reference
+refuses a manoeuvre, and a nightly schedule.

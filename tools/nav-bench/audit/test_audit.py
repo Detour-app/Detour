@@ -98,5 +98,33 @@ class CheckTest(unittest.TestCase):
         self.assertEqual(4, audit.ring_exits(p, 1))
 
 
+class ReferenceTest(unittest.TestCase):
+    def test_decode_polyline6(self):
+        # (lat, lon) 38.5,-120.2 then 40.7,-120.95, the polyline format's own example at 1e6.
+        line = audit.decode_polyline6("_izlhA~rlgdF_{geC~ywl@")
+        self.assertEqual([[-120.2, 38.5], [-120.95, 40.7]], line)
+
+    def test_frechet_of_parallel_lines(self):
+        a, b = [[6.0, 50.0], [6.0, 50.01]], [[6.01, 50.0], [6.01, 50.01]]
+        self.assertAlmostEqual(715, audit.frechet(a, b), delta=5)
+        self.assertEqual(0, audit.frechet(a, a))
+
+    def test_disagreements(self):
+        p = path(time=600_000)
+        same = p["points"]["coordinates"]
+        far = [[6.03, 49.999], [6.03, 50.0]]
+        self.assertEqual([], audit.disagreements(p, 590, same))
+        self.assertEqual(["ref-time"], [n for n, *_ in audit.disagreements(p, 1000, far)])
+        self.assertEqual(["ref-time", "ref-path"], [n for n, *_ in audit.disagreements(p, 300, far)])
+
+    def test_usual_time_ratio_is_not_a_disagreement(self):
+        p = path(time=600_000)
+        line = p["points"]["coordinates"]
+        pending = [("car", p, 1000, line, f"1:{n}", {}) for n in range(3)]
+        self.assertEqual([], audit.compare(pending))
+        odd = audit.compare(pending + [("car", p, 600, line, "1:3", {})])
+        self.assertEqual([("ref-time", "1:3")], [(f[0], f[3]) for f in odd])
+
+
 if __name__ == "__main__":
     unittest.main()
