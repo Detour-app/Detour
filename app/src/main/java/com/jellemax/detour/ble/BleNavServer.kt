@@ -69,8 +69,9 @@ private const val TAG = "BleNavServer"
  * handlebar-mounted screen): turn-by-turn navigation and, separately,
  * now-playing media info. One service, two characteristics — nav carries the
  * maneuver, the distance to it, the current speed and the speed limit; music
- * mirrors what MediaListenerService reads off the active media session. The central is expected to negotiate a larger MTU before
- * subscribing — neither payload fits in the default 23-byte ATT MTU.
+ * mirrors what MediaListenerService reads off the active media session. The
+ * central is expected to negotiate a larger MTU before subscribing — neither
+ * payload fits in the default 23-byte ATT MTU.
  */
 /** One packet off the board's own sensors — see TELEMETRY_CHARACTERISTIC_UUID. */
 data class BoardTelemetry(
