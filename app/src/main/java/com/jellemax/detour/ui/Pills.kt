@@ -186,8 +186,7 @@ private fun ChoiceItem(
         Text(
             label,
             modifier = Modifier.padding(horizontal = metrics.paddingDp.dp, vertical = 8.dp),
-            style = style,
-            fontSize = style.fontSize * metrics.fontScale,
+            style = DetourType.scaled(style, metrics.fontScale),
             fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
             color = if (selected) MaterialTheme.colorScheme.onPrimary
                 else MaterialTheme.colorScheme.onSurfaceVariant,

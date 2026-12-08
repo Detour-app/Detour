@@ -381,7 +381,7 @@ Differences:
 | Size cap | None | 15 members |
 | Pause switch | Not applicable | Per member, per circle |
 | Position persistence | Never stored; live only | Latest fix per member, overwritten in place — no history, no trail |
-| Voice (push-to-talk) | Allowed by the rules; **not carried today**, see [§11.3](#113-voice) | **Rejected** |
+| Voice (push-to-talk) | Allowed: Opus over binary frames, to opted-in members, see [§11.3](#113-voice) | **Rejected** |
 | Destination voting | Allowed | **Rejected** |
 
 ### 9.1 Circle pause
@@ -472,10 +472,12 @@ Client to server:
 | `spin_offer` | **convoy only** | 1–3 candidates, each with a valid position and optional distance, duration and name. One invalid candidate voids the whole frame rather than silently relaying a shorter list. |
 | `spin_vote` | **convoy only** | Index 0–2. Anything else is dropped rather than relayed as a vote for a candidate that was never offered. |
 | `break_request` | **convoy only** | Any member. Position must be valid; relayed to every other member. Not stored. |
+| `ptt_start` / `ptt_end` | **convoy only** | Only from a connection that opted into voice on `join`; see [§11.3](#113-voice). Dropped, never answered with `error`. |
 | `regroup_pin` | **convoy only**, **host only** | Sent by anyone but the convoy's owner it is dropped, not answered with `error` (which closes the client's socket). A set needs a valid position and a label of at most 80 characters; `clear: true` removes the pin. |
 
 Server to client: `joined`, `error`, `positions`, `left`, `place_event`, and the
-relayed `spin_offer`, `spin_vote`, `break_request` and `regroup_pin`.
+relayed `spin_offer`, `spin_vote`, `break_request`, `regroup_pin`, `ptt_start`
+and `ptt_end`, plus binary voice frames ([§11.3](#113-voice)).
 
 **`regroup_pin` is the one piece of convoy state the relay holds.** It keeps the
 latest pin per convoy in memory, sends it to a rider right after their
@@ -487,8 +489,8 @@ server restart loses it.
 it, which is why there is no inbound counterpart.
 
 Wherever one of these frames names a rider — a peer inside `positions`, or the
-subject of `left`, `spin_offer`, `spin_vote`, `break_request`, `regroup_pin`
-and `place_event` — the field is an
+subject of `left`, `spin_offer`, `spin_vote`, `break_request`, `regroup_pin`,
+`ptt_start`, `ptt_end` and `place_event` — the field is an
 account id, never a handle. The JSON keys carrying it did not change when this
 moved (`u` on a peer, `user` everywhere else); only the type behind them did.
 
@@ -504,15 +506,42 @@ what stops a convoy splitting across two destinations.
 
 ### 11.3 Voice
 
-Push-to-talk is part of the rules above — convoy only, rejected for circles,
-one chunk bounded in size — but **the relay does not carry it today**. Voice
-frames are accepted off the wire and dropped, the same as any unknown type, so a
-client that still sends them stays connected and everything else keeps working.
+Push-to-talk is **convoy only**, carried as Opus packets in binary WebSocket
+frames, relayed and never stored or logged. The server never decodes Opus.
 
-What returns will be Opus over binary frames: raw PCM base64'd into JSON cost
-roughly 40 KB/s per talker per listener, which is what made it worth deferring
-rather than porting. Clients read this state from a shared feature flag so the
-two apps cannot disagree about it.
+- **Opt-in.** `join` takes an optional `"voice":"opus1"`. A connection that
+  never sent it on any join gets no voice traffic at all — no binary frames, no
+  `ptt_start`/`ptt_end` — and its own `ptt_start` is dropped. (The shipped iOS
+  client throws on a binary frame and has a talk button that sends `ptt_start`
+  with no audio.)
+- **`ptt_start` `{type, groupId}`** opens a talk session: one database check
+  (accepted membership, and the group's kind allows voice), and the convoy's
+  accepted members are read once, here. Relayed as
+  `{type:"ptt_start", user, groupId}` to the other opted-in members joined to
+  that convoy. For a circle it is **dropped silently**, not answered with
+  `error`, which would make the client hang up.
+- **The session ends** on `ptt_end` `{type, groupId}`, on the socket closing,
+  on a reconnect replacing the socket, or on the rider losing that membership
+  (leave, removal, or the revocation sweep, §11.4). Each sends
+  `{type:"ptt_end", user, groupId}` to the opted-in members.
+- **Binary frame up:** `0x01` (voice v1) · 16-byte groupId · 1–6 Opus packets,
+  each `u16` big-endian length (≥ 1) + bytes. Ids are RFC 4122 byte order
+  (`00112233-4455-6677-8899-aabbccddeeff` → `00 11 22 … ff`), not .NET's
+  mixed-endian `Guid.ToByteArray()`.
+- **Binary frame down:** `0x01` · 16-byte groupId · 16-byte sender id · the same
+  packet block, untouched. Sent only to session members that are connected,
+  joined to the convoy, opted in, and not the sender.
+- A binary frame with the wrong version, a groupId other than the open
+  session's, lengths that do not add up exactly, more than 4 KiB, or no open
+  session is **dropped silently**; the socket stays open. No database work per
+  frame.
+- Voice has its own inbound budget (burst 30, 15 frames/s), separate from the
+  JSON frames', so a talker cannot starve their own positions. Over-budget
+  frames are dropped without a log line.
+
+Raw PCM base64'd into JSON, the old format, cost roughly 40 KB/s per talker per
+listener; Opus is what made it worth bringing back. Clients read whether they
+offer it from a shared feature flag so the two apps cannot disagree about it.
 
 ### 11.4 Revocation
 
@@ -527,7 +556,7 @@ Prompt, and surviving process boundaries:
 
 Degradation: if the live channel cannot start, everything else — group creation,
 invitations, membership management, low-cadence circle positions, the presence
-feed — keeps working. Only live position goes away.
+feed — keeps working. Only live position and voice go away.
 
 ## 12. Read-only dashboard API
 
@@ -649,7 +678,8 @@ Also deliberately absent, and a **new** decision rather than a port if it is eve
 added: mobile push notifications. No device tokens, no vendor push service
 anywhere in the system.
 
-Deferred rather than dropped: **voice** ([§11.3](#113-voice)), **background
+Deferred rather than dropped: **voice on the clients** (the relay carries it,
+[§11.3](#113-voice)), **background
 jobs** (every retention cap is enforced at write time, where the row that would
 exceed it is created, so there is nothing for a sweep to do), and an **audit
 trail** — the obvious next security addition.
@@ -1078,7 +1108,7 @@ body past 512 KB is a **413**.
 | Problem report note | ≤ 2 000 characters |
 | Problem report stack trace / event log | 64 KB / 256 KB |
 | Problem reports kept | 30 days, 5 000 newest (configurable) |
-| Voice chunk | ≈20 000 base64 characters |
+| Voice frame | ≤ 4 KiB binary, 1–6 Opus packets |
 | Destination candidates per offer | 1–3 |
 | Destination name | ≤ 80 characters |
 | Dashboard: rides per request | ≤ 500 |
