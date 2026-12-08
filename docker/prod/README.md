@@ -401,6 +401,11 @@ so more often buys nothing worth a build.
 
 ### Rebuilding after a config change
 
+`config/graphhopper/destination.json` (#1209) changed both profiles. A graph
+built before it does not match the new config, so after pulling run
+`./scripts/rebuild-graph.sh` straight away: until the new graph is in,
+recreating the `graphhopper` container leaves it unable to load the old one.
+
 `graph.encoded_values` in `config/graphhopper/config.yml` has grown twice:
 `toll` (#586), so the app's avoid-tolls, -unpaved and -ferries rules have
 something to read, and `curvature` (#650), for the curvy A→B presets below. A
