@@ -1,0 +1,21 @@
+# no_left_turn from the west: riders coming from b may not turn up to a.
+map:
+    a---f
+    |   |
+b---c---d
+    |
+    e
+
+way bc highway=secondary name=Main
+way cd highway=secondary name=Main
+way ca highway=secondary name=North
+way ce highway=secondary name=South
+way af highway=residential name=Back
+way fd highway=residential name=Back
+restriction no_left_turn from=bc via=c to=ca
+
+route car  b -> a : not via "b c a"
+route moto b -> a : not via "b c a"
+route moto b -> a : via "c d f a"
+# The restriction is only for traffic from b: from e, straight on is fine.
+route moto e -> a : via "e c a"

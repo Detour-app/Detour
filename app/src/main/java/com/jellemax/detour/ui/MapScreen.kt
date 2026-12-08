@@ -32,7 +32,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -54,7 +53,6 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.google.android.gms.location.Priority
 import com.jellemax.detour.R
-import com.jellemax.detour.audio.NavVoice
 import com.jellemax.detour.data.Features
 import com.jellemax.detour.net.ConvoyLiveClient
 import com.jellemax.detour.data.Account
@@ -63,8 +61,6 @@ import com.jellemax.detour.data.ConvoysStore
 import com.jellemax.detour.data.FollowedRoute
 import com.jellemax.detour.data.LatLon
 import com.jellemax.detour.data.NamedMemberFix
-import com.jellemax.detour.data.NavAnnouncer
-import com.jellemax.detour.data.handleFor
 import com.jellemax.detour.data.PoiKind
 import com.jellemax.detour.data.RoadRoulette
 import com.jellemax.detour.data.RouteCandidate
@@ -87,8 +83,6 @@ import com.jellemax.detour.presentation.homeBottomCard
 import com.jellemax.detour.presentation.navStateFrom
 import com.jellemax.detour.presentation.obd2FedThisTrip
 import com.jellemax.detour.presentation.pushToTalkShown
-import com.jellemax.detour.presentation.RiderCardState
-import com.jellemax.detour.presentation.riderCardStateFrom
 import com.jellemax.detour.presentation.withTrafficDelay
 import com.jellemax.detour.map.CAM_BEARING_EPS_DEG
 import com.jellemax.detour.map.CAM_BEARING_TAU
@@ -121,21 +115,35 @@ import com.jellemax.detour.ui.map.DimMapWhenIdle
 import com.jellemax.detour.ui.map.MapIdleDimmer
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.maps.MapView
 
-/** How long a rider-focus request (#294) waits for a position before giving
- *  up. Circle fixes poll on the order of [CIRCLE_FIX_POLL_MS]; a convoy peer
- *  update arrives sooner, over the live relay. Long enough to survive one
- *  circle poll cycle landing just after the tap, short enough that a rider
- *  who genuinely has no position on the map (stopped sharing between the tap
- *  and arriving here) gets an answer rather than a card that never opens. */
-private const val RIDER_FRAME_TIMEOUT_MS = 20_000L
-
+/**
+ * The map tab. Concerns with an owner — [MapScreenState] `s`, [RetainedMap], a
+ * platform object — live in same-package `Map*` files, called where their
+ * block stood so effect launch order is unchanged (#1103).
+ *
+ * What stays here has no owner (boundaries.md §8.4): the action closures
+ * `spin`, `selectMode`, `startNavigation`/`stopNavigation`, `choose`/
+ * `commitSpinCandidate`/`cancelCandidates`, `fetchLocation`/
+ * `onLocationGranted` and `fitTo`; the convoy vote-round effect;
+ * `SpinResultHolder.publish` and `restoredCandidates`; `bottomCard` and its
+ * effect; `takeOpenSheet`/`tripWasRunning`; the `radiusKm` clamp and
+ * `s.myLocation` from `liveFix`; `navState`/`camFollowing`/
+ * `camNorthUpAvailable`/`speedHud`/`idleDimmer`; and the `Scaffold` body with
+ * `MapBottomSlot`. They write `s` and the five `rememberSaveable` spin inputs
+ * (`radiusKm`, `minRadiusKm`, `poiKind`, `directionDeg`, `settingsCollapsed`,
+ * kept out of [MapScreenState] for their process-death lifetime), and close
+ * over `haptics`, `scope`, `permissions`, `serverConfig`, `fitTo` and the
+ * voice: over seven parameters. The `setCameras` effect has an owner
+ * (`retained`) but stays for launch order, ahead of `MapHazardPrefetch` and
+ * `MapTraffic`. Owning the rest is a state design (a saveable spin-input
+ * holder, a nav-session holder), not a move — so the file stays over §8.3's
+ * 1,000 lines until one exists.
+ */
 @Composable
 fun MapScreen(
     onOpenHub: () -> Unit,
@@ -461,52 +469,7 @@ fun MapScreen(
 
     MapTapListeners(s, retained, visibleCandidates, spinOffer) { choose(it) }
 
-    // ---- spoken guidance ---------------------------------------------------
-    //
-    // The phone was the only navigating surface with no voice: the head unit and
-    // iOS have spoken turns since they shipped, while Settings.voiceGuidance had
-    // three consumers and two voices. Register decision 1, full parity.
-    //
-    // Declared up here rather than beside the nav loop because four call sites
-    // below need it — stopNavigation, startNavigation, the camera collector and
-    // the nav loop — and Kotlin resolves local declarations in order.
-    val navVoice = remember { NavVoice(context) }
-    DisposableEffect(Unit) {
-        onDispose {
-            // Not stop(): the engine connection and any held focus request
-            // outlive the composition otherwise. The car does the same in its
-            // onDestroy (car/NavScreen.kt:199-202).
-            navVoice.shutdown()
-        }
-    }
-    val announcer = remember { NavAnnouncer() }
-
-    // Muting has to cut the sentence already in flight, which is what the car's
-    // speaker button does (car/NavScreen.kt:479-480). A raw collect and not
-    // collectAsStateWithLifecycle: a mute has to land while the app is in the
-    // background, which is exactly where the lifecycle-aware copy stops
-    // updating.
-    LaunchedEffect(Unit) {
-        Settings.voiceGuidance.collect { on -> if (!on) navVoice.stop() }
-    }
-
-    fun announceAloud(text: String) {
-        // Read off the StateFlows rather than the composed state: the camera
-        // warning's collector runs while the app is backgrounded, and the
-        // composed copies do not update there.
-        if (!Settings.voiceGuidance.value) return
-        // A live convoy owns the output. ConvoyLiveService takes
-        // AUDIOFOCUS_GAIN_TRANSIENT for the whole convoy and registers no
-        // focus-change listener (convoy/ConvoyLiveService.kt:172-183), and puts
-        // the device into MODE_IN_COMMUNICATION routed to the speaker (:129,
-        // :149-161) — so a guidance prompt would not duck anything, it would
-        // talk over the riders you are talking to, through a route nobody has
-        // measured. activeConvoyId is the closest observable to "the service is
-        // running"; FriendsScreen.kt:681 records that the two are not exactly
-        // the same thing.
-        if (ConvoyLiveClient.activeConvoyId.value != null) return
-        navVoice.speak(text)
-    }
+    val voice = rememberMapGuidanceVoice()
 
     fun stopNavigation() {
         // Tears down guidance only. Whether the drive behind it ends is the
@@ -526,7 +489,7 @@ fun MapScreen(
         s.guidedTo = s.destination // #1027: no route preview for the pin just ridden to
         // Arrival, or the Exit button. Either way stop mid-sentence rather than
         // finishing a prompt for a turn that no longer matters.
-        navVoice.stop()
+        voice.navVoice.stop()
         retained.camTargetBearing = null
         // The marker goes back to the fix now rather than on the next frame the
         // loop runs: with the map parked, or the app away, that frame may be a
@@ -562,7 +525,7 @@ fun MapScreen(
         // distance — the same rule the car has, and the reason it exists is
         // that silence after pressing Start is indistinguishable from a broken
         // voice.
-        announcer.routeChanged()
+        voice.announcer.routeChanged()
         // Which of the three cases this is lives in map/NavStart, with tests.
         when (val start = navStart(s.destination, s.route)) {
             NavStart.UseExistingRoute -> beginGuidance(null)
@@ -611,9 +574,9 @@ fun MapScreen(
     )
 
     // The camera chime and the trajectcontrole section, in MapHazardAlerts.kt.
-    MapHazardAlerts(s = s, retained = retained, announceAloud = { announceAloud(it) })
+    MapHazardAlerts(s = s, retained = retained, announceAloud = { voice.announceAloud(it) })
     // Convoy gap alerts speak past announceAloud's convoy gate (MapConvoyGap.kt).
-    MapConvoyGapVoice(speak = { navVoice.speak(it) })
+    MapConvoyGapVoice(speak = { voice.navVoice.speak(it) })
 
     MapCameraTargets(s = s, retained = retained, liveFix = liveFix, defaultZoom = defaultZoom)
 
@@ -627,8 +590,8 @@ fun MapScreen(
     MapNavigationSession(
         s = s,
         scope = scope,
-        announcer = announcer,
-        announceAloud = { announceAloud(it) },
+        announcer = voice.announcer,
+        announceAloud = { voice.announceAloud(it) },
         // Arrival ends the drive: end the trip navigation started at once, not on a movement check.
         onArrive = {
             stopNavigation()
@@ -758,91 +721,9 @@ fun MapScreen(
         if (next.clearSpinOffer) ConvoyLiveClient.clearSpinOffer()
     }
 
-    // The card a tapped rider marker opens (#156). Only the id lives in state;
-    // the contents are re-derived here from the live convoy-peer and circle-fix
-    // collections every recomposition, so a fresh position frame updates an
-    // open card in place — and a convoy peer past its expiry arrives with
-    // RiderCardState.stale set. A tapped id in neither collection any more (the
-    // peer left, the circle stopped sharing) closes the card.
-    val riderCard: RiderCardState? = s.tappedRider?.let { id ->
-        val nowMs = System.currentTimeMillis()
-        val sep = Settings.decimalSeparatorChar()
-        val peer = convoyPeers[id]
-        when {
-            peer != null -> riderCardStateFrom(
-                handle = activeConvoyMembers.handleFor(id),
-                riderLocation = LatLon(peer.lat, peer.lon),
-                headingDeg = peer.headingDeg,
-                speedKmh = peer.speedKmh,
-                fixTsMs = peer.tsMs,
-                expiresAtMs = peer.expiresAtMs,
-                ownLocation = s.myLocation,
-                nowMs = nowMs,
-                sep = sep,
-                vehicleName = peer.vehicleName,
-            )
-            else -> s.circleFixes.firstOrNull { it.fix.riderId == id }?.let { m ->
-                riderCardStateFrom(
-                    handle = m.username,
-                    riderLocation = LatLon(m.fix.lat, m.fix.lon),
-                    headingDeg = null,
-                    speedKmh = null,
-                    fixTsMs = m.fix.tsMs,
-                    expiresAtMs = null,
-                    ownLocation = s.myLocation,
-                    nowMs = nowMs,
-                    sep = sep,
-                )
-            }
-        }
-    }
-    LaunchedEffect(s.tappedRider, riderCard == null) {
-        if (s.tappedRider != null && riderCard == null) s.tappedRider = null
-    }
-    BackHandler(enabled = s.tappedRider != null) { s.tappedRider = null }
+    val riderCard = riderCardFor(s, convoyPeers, activeConvoyMembers)
 
-    // A rider asked for by name (#294): frame their position and open the
-    // same card #156 opens for a marker tap, the moment it appears in either
-    // live collection. Keyed on both so a fix arriving from either source
-    // resolves the request — a circle member polled in, or (in principle,
-    // once a convoy peer can be asked for by name too) a live peer relayed
-    // in. No coroutine-local accumulator here (§3 of the state-hazards
-    // skill): every run re-derives the position fresh, so re-keying on a new
-    // poll costs nothing to lose.
-    LaunchedEffect(s.pendingRiderFrame, s.circleFixes, convoyPeers, mapLibreMap) {
-        val pending = s.pendingRiderFrame ?: return@LaunchedEffect
-        val position = convoyPeers[pending.riderId]?.let { LatLon(it.lat, it.lon) }
-            ?: s.circleFixes.firstOrNull { it.fix.riderId == pending.riderId }
-                ?.let { LatLon(it.fix.lat, it.fix.lon) }
-            ?: return@LaunchedEffect
-        s.tappedRider = pending.riderId
-        s.pendingRiderFrame = null
-        RiderFocusHolder.clear(pending)
-        // Parks the camera exactly as a picked destination does (#294's own
-        // AC): it does not fight follow mode, and panning away afterwards
-        // does not snap back.
-        s.camAuthority = CameraAuthority.reduce(
-            s.camAuthority,
-            CameraAuthority.Action.DestinationFramed(System.currentTimeMillis()),
-        )
-        mapLibreMap?.animateCamera(
-            CameraUpdateFactory.newLatLngZoom(LatLng(position.lat, position.lon), 15.0), 800,
-        )
-    }
-    // The give-up half of the same request: keyed on the whole request, not
-    // just the id, so a second tap on the same still-pending rider restarts
-    // the clock rather than being silently absorbed into the first one's —
-    // and per §1 of the state-hazards skill, this is also what cancels the
-    // timer the instant the request above resolves (the key goes to null).
-    LaunchedEffect(s.pendingRiderFrame) {
-        val pending = s.pendingRiderFrame ?: return@LaunchedEffect
-        delay(RIDER_FRAME_TIMEOUT_MS)
-        if (s.pendingRiderFrame == pending) {
-            s.pendingRiderFrame = null
-            RiderFocusHolder.clear(pending)
-            s.error = context.getString(R.string.map_rider_not_found, pending.displayName)
-        }
-    }
+    MapRiderFrameRequest(s, convoyPeers, mapLibreMap)
 
     val idleDimmer = remember { MapIdleDimmer() } // #902: the idle dim's clock, off snapshot state
     Scaffold(

@@ -1,6 +1,5 @@
 package com.jellemax.detour.drive
 
-import com.jellemax.detour.data.AudioChunkWatcher
 import com.jellemax.detour.data.BoolWatcher
 import com.jellemax.detour.data.BreakRequestsWatcher
 import com.jellemax.detour.data.FriendPositionsWatcher
@@ -40,6 +39,5 @@ class ConvoyRelayWatchers(private val relay: ConvoyRelay) {
     fun breakRequests() = BreakRequestsWatcher(relay.breakRequests)
     fun regroupPin() = RegroupPinWatcher(relay.regroupPin)
     fun lastError() = OptionalStringWatcher(relay.lastError)
-    fun audioChunks() = AudioChunkWatcher(relay.audioChunks)
     fun placeEvents() = PlaceEventWatcher(relay.placeEvents)
 }

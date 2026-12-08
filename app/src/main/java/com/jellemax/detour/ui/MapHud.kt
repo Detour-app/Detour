@@ -83,12 +83,15 @@ internal fun PushToTalkButton(talking: Boolean, modifier: Modifier = Modifier) {
                         // stopTalking's join(500) can both take real time,
                         // and this fires from a gesture handler on a screen
                         // meant to be glanced at while riding.
-                        scope.launch(Dispatchers.IO) { PushToTalk.startTalking() }
+                        // The press is recorded here, in gesture order, so the
+                        // two jobs below may run in either order (a quick tap).
+                        val token = PushToTalk.press()
+                        scope.launch(Dispatchers.IO) { PushToTalk.startTalking(token) }
                         try {
                             awaitRelease()
                         } finally {
                             pressed = false
-                            scope.launch(Dispatchers.IO) { PushToTalk.stopTalking() }
+                            scope.launch(Dispatchers.IO) { PushToTalk.stopTalking(token) }
                         }
                     },
                 )

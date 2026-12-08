@@ -295,7 +295,9 @@ fun TripCardShareDialog(trip: Trip, points: List<LatLon>?, onDismiss: () -> Unit
     val dark = darkOverride ?: isAppDarkTheme(themePref)
     val routeColorHex = RouteColors.hex(routeColor, dark)
 
-    val cardData = points?.let { pts -> remember(pts, fullRoute) { TripCardGeometry.build(trip, pts, full = fullRoute) } }
+    val cardData = points?.let { pts ->
+        remember(pts, fullRoute) { TripCardGeometry.build(trip, pts, full = fullRoute) }
+    }
     val rendered = cardData?.let {
         rememberTripCardBitmap(it, routeColorHex, dark = dark, trimmed = !fullRoute, layout = layout).value
     }
@@ -433,9 +435,34 @@ private fun TripCardContent(
                 .background(Brush.verticalGradient(listOf(backgroundTop, backgroundBottom))),
         ) {
             when (layout) {
-                CardLayout.STANDARD -> StandardCardContent(cardData, mapSnapshot, routeColor, backgroundTop, textColor, mutedColor, dark, trimmed)
-                CardLayout.MINIMAL -> MinimalCardContent(cardData, mapSnapshot, routeColor, backgroundTop, textColor, mutedColor)
-                CardLayout.POSTER -> PosterCardContent(cardData, mapSnapshot, routeColor, backgroundTop, textColor, mutedColor, dark, trimmed)
+                CardLayout.STANDARD -> StandardCardContent(
+                    cardData,
+                    mapSnapshot,
+                    routeColor,
+                    backgroundTop,
+                    textColor,
+                    mutedColor,
+                    dark,
+                    trimmed,
+                )
+                CardLayout.MINIMAL -> MinimalCardContent(
+                    cardData,
+                    mapSnapshot,
+                    routeColor,
+                    backgroundTop,
+                    textColor,
+                    mutedColor,
+                )
+                CardLayout.POSTER -> PosterCardContent(
+                    cardData,
+                    mapSnapshot,
+                    routeColor,
+                    backgroundTop,
+                    textColor,
+                    mutedColor,
+                    dark,
+                    trimmed,
+                )
             }
         }
     }
@@ -479,17 +506,17 @@ private fun StandardCardContent(
         // Hero row: distance / duration / top speed, big and bold — the
         // three numbers someone actually screenshots a ride for.
         Row(Modifier.fillMaxWidth()) {
-            heroStat(
+            HeroStat(
                 stringResource(R.string.card_distance),
                 formatDistanceKm(trip.distanceMeters),
                 mutedColor, Modifier.weight(1f),
             )
-            heroStat(
+            HeroStat(
                 stringResource(R.string.card_duration),
                 formatDuration(trip.durationMs),
                 mutedColor, Modifier.weight(1f),
             )
-            heroStat(
+            HeroStat(
                 stringResource(R.string.card_top_speed),
                 formatSpeedKmh(trip.topSpeedMps),
                 mutedColor, Modifier.weight(1f),
@@ -537,17 +564,17 @@ private fun MinimalCardContent(
                 .padding(horizontal = 32.dp, vertical = 28.dp),
             verticalArrangement = Arrangement.spacedBy(24.dp),
         ) {
-            heroStat(
+            HeroStat(
                 stringResource(R.string.card_distance),
                 formatDistanceKm(trip.distanceMeters),
                 mutedColor, valueStyle = CardType.hero,
             )
-            heroStat(
+            HeroStat(
                 stringResource(R.string.card_duration),
                 formatDuration(trip.durationMs),
                 mutedColor, valueStyle = CardType.hero,
             )
-            heroStat(
+            HeroStat(
                 stringResource(R.string.card_top_speed),
                 formatSpeedKmh(trip.topSpeedMps),
                 mutedColor, valueStyle = CardType.hero,
@@ -555,7 +582,12 @@ private fun MinimalCardContent(
             SecondaryStatsRow(cardData, textColor, mutedColor, Modifier.padding(top = 8.dp))
         }
         Spacer(Modifier.weight(1f))
-        CardFooter(routeColor, textColor, mapSnapshot?.let { plainAttribution(it.raw) }, Modifier.padding(bottom = 36.dp))
+        CardFooter(
+            routeColor,
+            textColor,
+            mapSnapshot?.let { plainAttribution(it.raw) },
+            Modifier.padding(bottom = 36.dp),
+        )
     }
 }
 
@@ -763,7 +795,7 @@ private fun SecondaryStatsRow(cardData: CardData, textColor: Color, mutedColor: 
     Column(modifier) {
         Box(Modifier.fillMaxWidth().padding(bottom = 24.dp).height(1.dp).background(textColor.copy(alpha = 0.12f)))
         Row(horizontalArrangement = Arrangement.spacedBy(40.dp)) {
-            secondaryStats.forEach { (label, value) -> secondaryStat(stringResource(label), value, mutedColor) }
+            secondaryStats.forEach { (label, value) -> SecondaryStat(stringResource(label), value, mutedColor) }
         }
     }
 }
@@ -791,7 +823,13 @@ private fun CardFooter(
 }
 
 @Composable
-private fun heroStat(label: String, value: String, mutedColor: Color, modifier: Modifier = Modifier, valueStyle: TextStyle = CardType.heroDefault) {
+private fun HeroStat(
+    label: String,
+    value: String,
+    mutedColor: Color,
+    modifier: Modifier = Modifier,
+    valueStyle: TextStyle = CardType.heroDefault,
+) {
     Column(modifier) {
         Text(label, style = cardText(CardType.label), fontWeight = FontWeight.SemiBold, color = mutedColor)
         Spacer(Modifier.height(6.dp))
@@ -800,7 +838,7 @@ private fun heroStat(label: String, value: String, mutedColor: Color, modifier: 
 }
 
 @Composable
-private fun secondaryStat(label: String, value: String, mutedColor: Color) {
+private fun SecondaryStat(label: String, value: String, mutedColor: Color) {
     Column {
         Text(label, style = cardText(CardType.smallLabel), fontWeight = FontWeight.SemiBold, color = mutedColor)
         Spacer(Modifier.height(4.dp))

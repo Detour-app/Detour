@@ -53,6 +53,15 @@
             </intent-filter>
         </receiver>
 
+        <!-- Push-to-talk's Opus encode -> voice frame -> decode loop on one
+             device (#1184). Exported for adb, debug builds only; DUMP is held
+             by the shell, not by other apps, so only adb can open the mic. -->
+        <receiver
+            android:name="com.jellemax.detour.audio.DebugVoiceLoopbackReceiver"
+            android:exported="true"
+            android:permission="android.permission.DUMP"
+            tools:ignore="ExportedReceiver" />
+
         <service
             android:name="com.jellemax.detour.update.UpdateDownloadService"
             android:foregroundServiceType="dataSync"
