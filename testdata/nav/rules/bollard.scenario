@@ -1,0 +1,21 @@
+# A bollard stops cars and motorcycles; a gate is passable (it may be closed,
+# but routers treat it as open).
+map:
+a---x---b
+|       |
+c---y---d
+|       |
+e-------f
+
+way axb highway=residential name=Bollard
+way cyd highway=residential name=Gate
+way ac highway=residential name=West
+way ce highway=residential name=West
+way db highway=residential name=East
+way fd highway=residential name=East
+way ef highway=residential name=South
+node x barrier=bollard
+node y barrier=gate
+
+route moto a -> b : not via "a x b"
+route moto a -> b : via "c y d"

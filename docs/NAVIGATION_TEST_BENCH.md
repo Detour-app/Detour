@@ -4,8 +4,12 @@ How to check that turn-by-turn navigation is *right*: the route obeys the rules
 of the road, the instructions describe the road the rider actually meets, and
 the prompts, reroutes and arrival happen at the right moment. This is a design
 and a research write-up. It records what exists today, what is missing, and the
-order to build the missing parts in. Nothing below the "Today" section exists
-yet unless it says so.
+order to build the missing parts in.
+
+**Status.** T4 (drive simulation) and the T2 tooling are built; see
+"Built so far" below. T1, T3 and T5 are still to do, and T2 has not yet been
+run against a GraphHopper. Tracking issue: #1198 (T2 run #1201, T5 #1202,
+T1 #1203, T3 #1204).
 
 ## What "navigation is correct" means
 
@@ -46,7 +50,7 @@ What already exists and should be reused rather than rebuilt:
   `detour-gps-replay` skill (location port, lossless to 50x, or the platform
   mock provider), with recorded baselines in `tools/mocklocation/baseline/`.
 
-What does **not** exist:
+What did **not** exist before this bench:
 
 - Any test that runs a real router against known road rules. Nothing checks that
   `config.yml` + `moto.json` refuse an illegal manoeuvre.
@@ -55,6 +59,49 @@ What does **not** exist:
   time, never as a session over a whole route with realistic GPS.
 - A record of what navigation *said* during a replay, so two builds can be
   compared by more than watching.
+
+## Built so far
+
+| Tier | Where | Runs |
+|---|---|---|
+| T4 drive simulation | `app/src/test/java/com/jellemax/detour/map/drivesim/` | with the app's unit tests; 11 scenarios in about 2 s |
+| T2 scenarios | `testdata/nav/rules/*.scenario` (20 rules, 52 expectations) | `tools/nav-bench/run.sh`, needs Docker |
+| T2 tooling | `tools/nav-bench/rules.py`, `run.sh`, `compose.yml` | offline tests: `python3 -m unittest discover -s tools/nav-bench` |
+| T5 noisy replay | `tools/nav-bench/noisify.py` | feeds the existing replay rig |
+
+### What the simulator measured
+
+Each figure is over 200 seeded drives. A "late prompt" is one about a turn
+the rider has already passed, or one said again after that turn's at-the-turn
+prompt.
+
+| GPS model (`GpsErrorModel`) | Town route: drives with a late prompt | Town route: false reroutes | Out-and-back: "Arrive" announced on the way out | Out-and-back: "Off route" shown |
+|---|---|---|---|---|
+| `PERFECT` | 0 | 0 | 0 | 0 |
+| `GOOD` (σ 2 m, bias 2 m) | 1 | 0 | 10 | 0 |
+| `OPEN_SKY` (σ 3 m, bias 3 m) | 15 | 0 | 26 | 0 |
+| `URBAN` (σ 6 m, bias 8 m, 3 % multipath) | 81 | 8 | 87 | 20 |
+
+- **Late prompts** come from the global snap flipping between the roads either
+  side of a corner. `NavAnnouncer` restarts its once-per-phase latch on every
+  change of instruction, so the flip back re-speaks "Turn right onto …" after
+  the turn. `DriveSimulationTest.withATypicalPhoneNoTurnIsAnnouncedAfterItIsPassed`
+  is the regression test, `@Ignore`d until the fix (#1199).
+- **Out-and-back** A→B lines without planned stops are placed by the global
+  snap, which on the way out is as near the return leg. The test is
+  `anOutAndBackRouteNeverAnnouncesTheReturnLegOnTheWayOut`, `@Ignore`d the same
+  way (#1200).
+- **Reroute distances**: a wrong turn at 50 km/h is rerouted 18 m past the
+  junction (median; 29 m at worst). A missed motorway exit at 120 km/h is
+  caught about 300 m past the gore (about 9 s; 399 m at worst in town noise). A
+  10° slip road stays inside both the 60° heading check and the 60 m distance
+  bound until then. That is a design trade-off, recorded here as a baseline,
+  not a defect.
+- An earlier run with a rider who turned corners as sharp vertices showed
+  false reroutes at every corner. They came from the model, not the app: once
+  the rider rounds corners (`SimPath.rounded`), they are gone. The lesson for
+  the next scenario: the model is part of the test, and a finding is checked
+  against it before it becomes an issue.
 
 ## The bench in five tiers
 
@@ -185,10 +232,13 @@ Each confirmed failure is then a decision: fix it (a custom encoded value or
 `moto.json` rule), or record it as a known limit. Either way the scenario stays
 as a regression test.
 
-Where: scenarios in `testdata/nav/rules/*.scenario`, the generator and a
-compose file in `tools/nav-bench/`, the runner as an env-gated test in
-`shared/src/androidHostTest` (skipped unless `NAV_BENCH_ROUTER` is set) so it
-uses the real `routeViaRequest`/`parseRoute`. In CI: a job in `compose.yml`
+Where: scenarios in `testdata/nav/rules/*.scenario`; generator, checker,
+compose file and `run.sh` in `tools/nav-bench/` (built; see its README). The
+checker is Python and sends the app's no-preferences request, the same GET
+`routeViaRequest` builds. Scenarios that need avoid options or curvy presets
+need the app's custom model, which only a Kotlin runner going through the real
+`routeViaRequest` can build faithfully: an env-gated test in
+`shared/src/androidHostTest`, not written yet. In CI: a job in `compose.yml`
 that runs on changes to `docker/*/config/graphhopper/**`, `RoutingClient.kt`,
 `RoutePreferences.kt` or `testdata/nav/rules/**`. The graph build is small
 enough not to need caching.
@@ -302,11 +352,13 @@ replayed as the trajectory, and the clean polyline then acts as ground truth.
 | ETA error at 25/50/75 % of the route vs simulated truth | report; gate once stable |
 | Snap error (snapped vs true position) p95 | report |
 
-Where: `app/src/test` (it needs `NavPolicy`, which is `internal` to `app` until
-iOS gets a reroute policy — see its KDoc). The trajectory generator and error
-model are pure Kotlin with no Android dependency, so they can move to
-`shared/src/commonTest` together with `NavPolicy` when that happens. Runs on
-every PR; a 20-scenario suite over the golden routes runs in seconds.
+Where: `app/src/test/java/com/jellemax/detour/map/drivesim/` (built). It is in
+`app` because it needs `NavPolicy`, which is `internal` to `app` until iOS
+gets a reroute policy (see its KDoc). `SyntheticRoute`, `SimPath` and
+`GpsErrorModel` are pure Kotlin with no Android dependency, so they can move to
+`shared/src/commonTest` with `NavPolicy` when that happens. Routes are
+synthetic for now (`SyntheticRoute`); once T1's golden routes exist, the same
+simulator runs over them. Runs on every PR with the app's unit tests.
 
 This is also the right tier to **tune** the constants: sweep σ and p, plot
 false-reroute rate against reroute delay, and pick `OFF_ROUTE_CONFIRM_FIXES`
@@ -350,29 +402,27 @@ a description). The bench grows from the field instead of from guesses.
 
 ## Build order
 
-1. **T1** — a recorder script against dev-rig, the transcript writer, 8–10
-   golden cases. It is small, and its transcript format and harness are reused
-   by T4 and T5.
-2. **T2** — the scenario format, the OSM generator and the compose job, with the
-   access and turn-restriction groups first, because they are where the config
-   is most likely wrong today.
-3. **T4** — the trajectory generator and error model, then the scenarios above.
-4. **T3** — route generation and invariants, then the reference router.
-5. **T5** — the on-device transcript, then glyph parity.
+1. **T4** — built: simulator, error model, 13 scenarios (2 pending on bugs).
+2. **T2** — tooling and 20 scenarios built; first run against GraphHopper,
+   triage of what fails, and the CI job are next.
+3. **T1** — a recorder script against dev-rig, a transcript test, 8–10 golden
+   cases. `SimRun.transcript()` is the format to share.
+4. **T5** — the on-device transcript, then glyph parity.
+5. **T3** — route generation and invariants, then the reference router.
 
-Proposed layout:
+Layout (✓ = exists):
 
 ```
 testdata/nav/
-  golden/   <case>.response.json, <case>.expected.txt      (T1, T4)
-  rules/    <name>.scenario                                (T2)
+  rules/    <name>.scenario                                 ✓ (T2)
+  golden/   <case>.response.json, <case>.expected.txt         (T1, T4)
 tools/nav-bench/
-  osm-from-scenarios.py   scenario files → one .osm         (T2)
-  compose.yml             GraphHopper on that .osm, repo config
-  record-golden.sh        dev-rig router → golden response  (T1)
-  audit/                  route generator, invariants, report (T3)
-shared/src/androidHostTest/…/nav/   GoldenTranscriptTest, RulesOfTheRoadTest
-app/src/test/…/nav/                 DriveSimulationTest, GpsErrorModel
+  rules.py, run.sh, compose.yml   scenarios → .osm → check  ✓ (T2)
+  noisify.py                      GPS error on a replay route ✓ (T5)
+  record-golden.sh                dev-rig router → golden response (T1)
+  audit/                          route generator, invariants, report (T3)
+app/src/test/…/map/drivesim/      simulator and its tests   ✓ (T4)
+shared/src/androidHostTest/…      GoldenTranscriptTest, Kotlin T2 runner (T1, T2)
 ```
 
 ## Open questions
@@ -382,7 +432,7 @@ app/src/test/…/nav/                 DriveSimulationTest, GpsErrorModel
   motorcycle profile". T2 will show what that costs in access and restriction
   terms. Someone has to decide whether that cost is acceptable.
 - **Instruction language.** English only today (no `locale` sent). Intended or
-  not?
+  not? #1205.
 - **Which extract for T3?** Luxembourg is fast and is what dev-rig uses;
   Belgium is where the riders are and has the LEZ and denser restrictions.
   Possibly Luxembourg nightly and Belgium weekly.
