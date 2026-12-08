@@ -51,6 +51,18 @@ class CheckTest(unittest.TestCase):
         p["details"]["max_speed"] = [[0, 3, 50]]
         self.assertEqual([], names(p))
 
+    def test_jog_that_bends_left_later_is_still_a_right(self):
+        # Right at the vertex, then north-west: left over 15 m, so only the far reading disagrees.
+        line = [[6.0, 49.999], [6.0, 50.0], [6.00007, 50.0], [5.99974, 50.0003]]
+        p = path(points={"coordinates": line}, distance=audit.length(line, 0, 3), instructions=[
+            {"sign": 0, "interval": [0, 1], "distance": audit.length(line, 0, 1), "text": "Continue"},
+            {"sign": 2, "interval": [1, 3], "distance": audit.length(line, 1, 3), "text": "Turn right"},
+            {"sign": 4, "interval": [3, 3], "distance": 0, "text": "Arrive"},
+        ])
+        p["details"]["max_speed"] = [[0, 3, 50]]
+        self.assertLess(audit.turn_angle(line, 1), -20)
+        self.assertEqual([], names(p))
+
     def test_turn_on_a_straight_line(self):
         p = path()
         p["points"]["coordinates"][2] = [6.0, 50.001]
