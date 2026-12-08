@@ -31,19 +31,22 @@ import kotlinx.coroutines.withContext
 
 /**
  * Where the rider at [pos] is along [route], and the windowed snap the heading
- * check reads (#1009). A line through planned stops or one that ends where it
- * starts can ride a road twice, so on one the rider is placed forward only, and
- * a stop passed drops off every later reroute (#736, #921); how far off the line
- * they are stays the global answer. The ride goes to [SpinResultHolder] every
- * fix, so a rotation carries on from it rather than from metre zero.
+ * check reads (#1009). The rider is placed forward only on every line, since
+ * one can ride a road twice (#736, #921, #1200), and a stop passed drops off
+ * every later reroute; how far off the line they are stays the global answer,
+ * as on the car's `progressOn` (car/NavScreen.kt). The ride goes to
+ * [SpinResultHolder] every fix, so a rotation carries on from it rather than
+ * from metre zero. Internal for the drive simulator, which runs this per fix.
  */
-private fun progressOn(s: MapScreenState, route: RouteResult, pos: LatLon): Pair<NavEngine.Progress, NavEngine.Along>? {
+internal fun progressOn(
+    s: MapScreenState,
+    route: RouteResult,
+    pos: LatLon,
+): Pair<NavEngine.Progress, NavEngine.Along>? {
     val global = NavEngine.progress(route, pos) ?: return null
-    val along = s.followPlanned(route.polyline, pos)
+    val along = s.followRoute(route.polyline, pos)
     SpinResultHolder.keepRide(s.viaRide)
-    val heading = s.headingAlong(route.polyline, pos, along)
-    if (along == null) return global to heading
-    return (NavEngine.progressAlong(route, along, global.offRouteMeters) ?: global) to heading
+    return (NavEngine.progressAlong(route, along, global.offRouteMeters) ?: global) to along
 }
 
 /**
@@ -107,7 +110,6 @@ internal fun MapNavigationSession(
         if (!s.navigating) {
             // A new session starts with no off-route run behind it.
             s.offRoute = null
-            s.endHeadingRide()
             s.offRouteShown = false
             s.stoppedSinceMs = null
             s.rerouteAttempts = s.rerouteAttempts.endEpisode()
