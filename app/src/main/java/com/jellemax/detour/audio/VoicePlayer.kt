@@ -27,7 +27,6 @@ private const val TRACK_BUFFER_FRAMES = 4
 /** Longest wait for a closed talker's last audio to leave the track. */
 private const val PLAYOUT_CAP_MS = 1_000L
 private const val PLAYOUT_POLL_MS = 20L
-private const val BYTES_PER_SAMPLE = 2
 private const val TAG = "VoicePlayer"
 
 /**

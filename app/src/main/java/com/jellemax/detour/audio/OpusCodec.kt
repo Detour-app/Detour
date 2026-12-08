@@ -30,7 +30,7 @@ internal const val OPUS_FRAME_MS = 20
 
 private const val MS_PER_SECOND = 1_000
 
-private const val BYTES_PER_SAMPLE = 2 // PCM16 mono
+internal const val BYTES_PER_SAMPLE = 2 // PCM16 mono
 
 /** PCM bytes in one 20 ms frame at [sampleRate]. */
 internal fun opusFrameBytes(sampleRate: Int): Int = sampleRate * OPUS_FRAME_MS / MS_PER_SECOND * BYTES_PER_SAMPLE
