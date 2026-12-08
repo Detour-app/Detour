@@ -64,7 +64,7 @@ What did **not** exist before this bench:
 
 | Tier | Where | Runs |
 |---|---|---|
-| T4 drive simulation | `app/src/test/java/com/jellemax/detour/map/drivesim/` | with the app's unit tests; 11 scenarios in about 2 s |
+| T4 drive simulation | `app/src/test/java/com/jellemax/detour/map/drivesim/` | with the app's unit tests; 13 scenarios in about 2 s |
 | T2 scenarios | `testdata/nav/rules/*.scenario` (20 rules, 52 expectations) | `tools/nav-bench/run.sh`, needs Docker |
 | T2 tooling | `tools/nav-bench/rules.py`, `run.sh`, `compose.yml` | offline tests: `python3 -m unittest discover -s tools/nav-bench` |
 | T5 noisy replay | `tools/nav-bench/noisify.py` | feeds the existing replay rig |
@@ -87,10 +87,15 @@ prompt.
   change of instruction, so the flip back re-speaks "Turn right onto …" after
   the turn. `DriveSimulationTest.withATypicalPhoneNoTurnIsAnnouncedAfterItIsPassed`
   is the regression test, `@Ignore`d until the fix (#1199).
-- **Out-and-back** A→B lines without planned stops are placed by the global
-  snap, which on the way out is as near the return leg. The test is
-  `anOutAndBackRouteNeverAnnouncesTheReturnLegOnTheWayOut`, `@Ignore`d the same
-  way (#1200).
+- **Out-and-back** A→B lines without planned stops were placed by the global
+  snap, which on the way out is as near the return leg. Fixed in #1200: the
+  phone places the rider forward only on every line, as the car already did.
+  After the fix, "Arrive" on the way out is 0 / 0 / 0 / 6 of 200 (perfect,
+  good, open sky, urban) and "Off route" is unchanged at 0 / 0 / 0 / 20: the
+  heading check already read the forward ride (#1009), so those come from the
+  forward snap itself, which in urban multipath can take a jump backwards as
+  a U-turn onto the return leg (#1084's rule). The test is
+  `anOutAndBackRouteNeverAnnouncesTheReturnLegOnTheWayOut`, on open sky.
 - **Reroute distances**: a wrong turn at 50 km/h is rerouted 18 m past the
   junction (median; 29 m at worst). A missed motorway exit at 120 km/h is
   caught about 300 m past the gore (about 9 s; 399 m at worst in town noise). A
