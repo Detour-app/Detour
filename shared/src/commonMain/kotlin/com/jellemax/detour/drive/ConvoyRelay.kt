@@ -112,10 +112,10 @@ fun interface BearerSource {
  * the same name) and returns once neither is, without needing [stop] to be
  * called - see [run]'s own doc.
  *
- * Neither existing client has a wire frame to leave a single group - the
- * outbound protocol is exactly seven frame types (`join`, `location`,
- * `ptt_start`, `ptt_end`, `ptt_audio`, `spin_offer`, `spin_vote`) and closing
- * the whole socket is the only way any of them parts a membership at all.
+ * Neither existing client has a wire frame to leave a single group - none
+ * of the outbound frames (`join`, `location`, `ptt_start`, `ptt_end`, the
+ * binary voice frame, `spin_offer`, `spin_vote`, ...) parts a membership, and
+ * closing the whole socket is the only way any of them does.
  * That makes an *addition* (a convoy where there was none, a new circle id)
  * cheap - it joins fresh on the *live* socket, no reconnect - but a
  * *removal* (leaving a convoy, switching convoys - a removal plus an
@@ -231,8 +231,11 @@ fun interface BearerSource {
  * own doc. The `Auth.sessionEpoch` wire-up itself is implemented but not
  * unit-tested here - see the comment on [run]'s own `sessionWatcher` for
  * why - but what both paths call is, directly.
+ *
+ * [voiceCapable] puts `"voice":"opus1"` on every `join` (BACKEND_SPEC §11.3);
+ * without it the relay sends no voice and drops this device's. Android only.
  */
-class ConvoyRelay {
+class ConvoyRelay(private val voiceCapable: Boolean = false) {
 
     private val _connected = MutableStateFlow(false)
     val connected: StateFlow<Boolean> = _connected.asStateFlow()
@@ -265,11 +268,10 @@ class ConvoyRelay {
     /** The host's current meeting point for this convoy, or null. */
     val regroupPin: StateFlow<RegroupPin?> = breakRegroup.regroupPin
 
-    private val _audioChunks = MutableSharedFlow<IncomingAudioChunk>(
-        extraBufferCapacity = 32,
-        onBufferOverflow = BufferOverflow.DROP_OLDEST,
-    )
-    val audioChunks: SharedFlow<IncomingAudioChunk> = _audioChunks
+    private val voice = ConvoyVoice { currentSocket?.sendBinary(it) }
+
+    /** Voice frames from other riders in the current convoy only - see [ConvoyVoice.accept]. */
+    val voicePackets: SharedFlow<IncomingVoice> = voice.packets
 
     private val _placeEvents = MutableSharedFlow<RelayPlaceEvent>(
         extraBufferCapacity = 16,
@@ -542,31 +544,7 @@ class ConvoyRelay {
                     return@coroutineScope
                 }
                 _connected.value = false
-                // A vote tallied against a socket that is no longer relaying
-                // anyone's frames is wrong by the time it reconnects - drop
-                // it rather than let a stale offer sit on screen looking
-                // live through a dead connection. Matches both existing
-                // clients' `runConnection`/`connectionLoop`. This fires on
-                // *every* reconnect for *any* reason the previous attempt
-                // ended, including one this device caused itself by dropping
-                // an unrelated notify-circle while the convoy never changed
-                // (see setNotifyingCircles's own doc) - a rider mid-vote can
-                // watch the destination sheet vanish because a notify-circle
-                // refresh landed mid-drive for a reason that has nothing to
-                // do with the convoy. Deliberate, not overlooked: once the
-                // socket has been down at all, any vote frame could have
-                // been missed during the gap regardless of why it dropped,
-                // so the tally is no more trustworthy after a self-inflicted
-                // reconnect than after a network blip, and this loop would
-                // have to start tracking *why* the previous attempt ended to
-                // tell the two apart - coupling it to setConvoy/
-                // setNotifyingCircles for a case that already fits the
-                // broader "removal reopens" trade-off accepted everywhere
-                // else in this file. Clearing here is judged correct, not
-                // merely convenient; see the task report for the full case.
-                _spinOffer.value = null
-                _spinVotes.value = emptyMap()
-                breakRegroup.forgetPinUntilRejoined()
+                forgetWhatTheGapInvalidated()
                 failures = if (everJoined) 0 else failures + 1
                 sleepUnlessStopped(backoffDelayMs(MIN_BACKOFF_MS, MAX_BACKOFF_MS, failures))
             }
@@ -692,7 +670,7 @@ class ConvoyRelay {
             // join batch already went out but before the server's own
             // "joined" reply arrives must still be sent now, not lost - see
             // attemptLive's own doc for the window this closes.
-            groupId != null && attemptLive -> send(RelayProtocol.buildJoin(groupId))
+            groupId != null && attemptLive -> send(RelayProtocol.buildJoin(groupId, voiceCapable))
         }
     }
 
@@ -754,7 +732,7 @@ class ConvoyRelay {
             // device joined to it server-side, see this function's own doc.
             removed.isNotEmpty() -> currentSocket?.close()
             // attemptLive, not _connected - see setConvoy's matching comment.
-            attemptLive -> (ids - previous).forEach { send(RelayProtocol.buildJoin(it)) }
+            attemptLive -> (ids - previous).forEach { send(RelayProtocol.buildJoin(it, voiceCapable)) }
         }
     }
 
@@ -817,7 +795,7 @@ class ConvoyRelay {
             attemptLive = true
             var everJoined = false
             while (!_stopped.value) {
-                val text = try {
+                val frame = try {
                     socket.receive()
                 } catch (e: CancellationException) {
                     throw e
@@ -827,15 +805,14 @@ class ConvoyRelay {
                     // forever otherwise, indistinguishable from a convoy
                     // nobody else has joined yet. A drop *after* joining is
                     // an ordinary reconnect, not a fresh error to report.
-                    // Deliberate deviation from Android, which sets lastError
-                    // on a receive failure regardless of everJoined
-                    // (net/ConvoyLiveClient.kt's onFailure); iOS matches this
-                    // file's !everJoined gate, not Android's. Not a
-                    // transcription slip - see the task report.
+                    // Deliberately unlike the old Android client, which set
+                    // lastError on any receive failure; iOS gated it too.
                     if (!everJoined) _lastError.value = unreachableMessage(e)
                     return everJoined
                 }
-                if (text == null || _stopped.value) return everJoined
+                if (frame == null || _stopped.value) return everJoined
+                if (frame is RelayFrame.Binary) { voice.accept(frame.bytes, _convoyId.value); continue }
+                val text = (frame as RelayFrame.Text).text
 
                 val errorFrame = errorFrameOrNull(text)
                 if (errorFrame != null) {
@@ -876,8 +853,8 @@ class ConvoyRelay {
      * convoy, then every circle".
      */
     private fun joinEverythingWanted(socket: RelaySocket) {
-        _convoyId.value?.let { socket.send(RelayProtocol.buildJoin(it)) }
-        _notifyingCircleIds.value.forEach { socket.send(RelayProtocol.buildJoin(it)) }
+        _convoyId.value?.let { socket.send(RelayProtocol.buildJoin(it, voiceCapable)) }
+        _notifyingCircleIds.value.forEach { socket.send(RelayProtocol.buildJoin(it, voiceCapable)) }
     }
 
     /** Applies one already-decoded frame to this relay's state - what
@@ -903,7 +880,6 @@ class ConvoyRelay {
             }
             is RelayEvent.PttStart -> _talking.update { it + event.riderId }
             is RelayEvent.PttEnd -> _talking.update { it - event.riderId }
-            is RelayEvent.PttAudio -> _audioChunks.tryEmit(event.chunk)
             is RelayEvent.PlaceEventReceived -> _placeEvents.tryEmit(event.relayEvent)
             is RelayEvent.SpinOffer -> {
                 // A new offer starts a fresh vote even mid-round - the
@@ -918,11 +894,26 @@ class ConvoyRelay {
         }
     }
 
+    /** What every reconnect drops, whatever ended the previous attempt -
+     *  even one this device caused by dropping a notify-circle: any frame
+     *  could have been missed in the gap. The spin vote (both old clients'
+     *  rule: no stale offer looking live through a dead connection), the pin
+     *  until the relay replays it, and every talker, whose `ptt_end` may
+     *  never arrive. */
+    private fun forgetWhatTheGapInvalidated() {
+        _spinOffer.value = null
+        _spinVotes.value = emptyMap()
+        _talking.value = emptySet()
+        voice.clear()
+        breakRegroup.forgetPinUntilRejoined()
+    }
+
     /** The convoy-scoped display state every leave, switch, session change
      *  and fresh [run] starts over from. */
     private fun clearConvoyDisplayState() {
         _peers.value = emptyMap()
         _talking.value = emptySet()
+        voice.clear()
         _spinOffer.value = null
         _spinVotes.value = emptyMap()
         breakRegroup.clear()
@@ -1000,16 +991,22 @@ class ConvoyRelay {
     // existing clients' own `send`/`sendUnscoped` - a caller does not await a
     // send, it watches the relevant StateFlow for whatever comes back.
 
+    /** Opens a talk session, dropping anything a previous press left queued. */
     fun sendPttStart() {
+        voice.clear()
         _convoyId.value?.let { send(RelayProtocol.buildPttStart(it)) }
     }
 
+    /** Flushes the 1-4 queued packets first: the relay drops voice after `ptt_end`. */
     fun sendPttEnd() {
-        _convoyId.value?.let { send(RelayProtocol.buildPttEnd(it)) }
+        val groupId = _convoyId.value ?: return voice.clear()
+        voice.flush(groupId)
+        send(RelayProtocol.buildPttEnd(groupId))
     }
 
-    fun sendAudioChunk(pcm: ByteArray) {
-        _convoyId.value?.let { send(RelayProtocol.buildPttAudio(it, pcm)) }
+    /** Queues one 20 ms Opus packet, see [ConvoyVoice.queue]; nothing outside a convoy. */
+    fun sendVoicePacket(packet: ByteArray) {
+        _convoyId.value?.let { voice.queue(it, packet) }
     }
 
     /** Shares a spin with the convoy - or, with a single candidate, closes a

@@ -8,7 +8,9 @@ import com.jellemax.detour.data.optInt
 import com.jellemax.detour.data.optLong
 import com.jellemax.detour.data.optString
 import kotlin.test.Test
+import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -37,9 +39,6 @@ class RelayProtocolTest {
     private fun pttStartFrame(user: String = "ada") = """{"type":"ptt_start","user":"$user"}"""
 
     private fun pttEndFrame(user: String = "ada") = """{"type":"ptt_end","user":"$user"}"""
-
-    private fun pttAudioFrame(user: String = "ada", chunk: String = "Zm8=") =
-        """{"type":"ptt_audio","user":"$user","chunk":"$chunk"}"""
 
     private fun spinVoteFrame(user: String = "ada", index: Int = 1) =
         """{"type":"spin_vote","user":"$user","index":$index}"""
@@ -126,19 +125,6 @@ class RelayProtocolTest {
     fun pttEndDecodesTheUsernameThatStoppedTalking() {
         val event = RelayProtocol.decode(pttEndFrame(user = "linus"), nowMs = 0)
         assertEquals(RelayEvent.PttEnd(RiderId("linus")), event)
-    }
-
-    @Test
-    fun pttAudioDecodesTheSenderAndBase64DecodesTheChunk() {
-        // "Zm8=" is the RFC 4648 §10 test vector for "fo" - padded, since a
-        // 2-byte input always needs one pad character. Using a published
-        // vector rather than hand-encoding the bytes proves the decoder reads
-        // the standard padded alphabet, not just whatever this file's own
-        // encoder happens to produce.
-        val event = RelayProtocol.decode(pttAudioFrame(user = "ada", chunk = "Zm8="), nowMs = 0)
-        val chunk = (event as RelayEvent.PttAudio).chunk
-        assertEquals("ada", chunk.riderId.value)
-        assertEquals("fo", chunk.pcm.decodeToString())
     }
 
     @Test
@@ -306,17 +292,7 @@ class RelayProtocolTest {
         assertNull(RelayProtocol.decode(leftFrame(user = "   "), nowMs = 0))
         assertNull(RelayProtocol.decode(pttStartFrame(user = "   "), nowMs = 0))
         assertNull(RelayProtocol.decode(pttEndFrame(user = "   "), nowMs = 0))
-        assertNull(RelayProtocol.decode(pttAudioFrame(user = "   "), nowMs = 0))
         assertNull(RelayProtocol.decode(spinVoteFrame(user = "   "), nowMs = 0))
-    }
-
-    @Test
-    fun aPttAudioFrameWithAnEmptyChunkIsRefused() {
-        // Swift had no chunk guard, and Data(base64Encoded: "") returns valid
-        // empty Data rather than nil — so an empty chunk reached the audio
-        // player as zero bytes instead of being dropped.
-        assertNull(RelayProtocol.decode(pttAudioFrame(chunk = ""), nowMs = 0))
-        assertNull(RelayProtocol.decode(pttAudioFrame(chunk = "   "), nowMs = 0))
     }
 
     // --- degenerate array shapes, which the two clients also split on -----
@@ -469,14 +445,19 @@ class RelayProtocolTest {
     }
 
     @Test
-    fun buildPttAudioBase64EncodesWithStandardPadding() {
-        // "fo" -> "Zm8=" is the same RFC 4648 vector as the decode test above,
-        // proving the encoder and decoder agree on the padded alphabet - not
-        // just with each other, but with the one published vector both were
-        // checked against independently.
-        val obj = jsonObjectOf(RelayProtocol.buildPttAudio("convoy-1", "fo".encodeToByteArray()))
-        assertEquals(setOf("type", "chunk", "groupId"), obj.keys)
-        assertEquals("Zm8=", obj.optString("chunk"))
+    fun aRetiredPttAudioFrameDecodesToNothing() {
+        // The old base64 PCM frame: a relay that still sent one must not crash
+        // anything, and voice now only ever arrives as a binary frame.
+        assertNull(RelayProtocol.decode("""{"type":"ptt_audio","user":"ada","chunk":"Zm8="}""", nowMs = 0))
+    }
+
+    @Test
+    fun buildJoinAddsTheVoiceOptInOnlyWhenAsked() {
+        val plain = jsonObjectOf(RelayProtocol.buildJoin("convoy-1"))
+        assertEquals(setOf("type", "groupId"), plain.keys)
+        val voice = jsonObjectOf(RelayProtocol.buildJoin("convoy-1", voice = true))
+        assertEquals(setOf("type", "groupId", "voice"), voice.keys)
+        assertEquals("opus1", voice.optString("voice"))
     }
 
     @Test
@@ -594,5 +575,112 @@ class RelayProtocolTest {
         assertEquals("regroup_pin", obj.optString("type"))
         assertEquals("true", obj["clear"].toString())
         assertTrue("lat" !in obj && "lon" !in obj)
+    }
+
+    // --- binary voice frames (BACKEND_SPEC §11.3) ------------------------------
+
+    /** What the relay does to an upstream frame before forwarding it: the
+     *  same bytes with the talker's 16-byte id inserted after the groupId -
+     *  the backend's `VoiceFrame.Relay`. */
+    private fun relayed(up: ByteArray, sender: ByteArray): ByteArray =
+        up.copyOfRange(0, 17) + sender + up.copyOfRange(17, up.size)
+
+    private fun hex(s: String): ByteArray = ByteArray(s.length / 2) { s.substring(it * 2, it * 2 + 2).toInt(16).toByte() }
+
+    private fun downFrame(packetBlock: ByteArray, version: Byte = 1): ByteArray =
+        byteArrayOf(version) + hex(GROUP_HEX) + hex(SENDER_HEX) + packetBlock
+
+    @Test
+    fun voiceIdsAreBigEndianOnTheWire() {
+        // The same vector LiveEndpointTests.Voice_ids_are_big_endian_on_the_wire
+        // pins on the backend: .NET's `Guid(bytes, bigEndian: true)` reads
+        // these bytes as GROUP_ID. Guid.ToByteArray()'s mixed-endian layout
+        // would swap the first three groups.
+        val up = RelayProtocol.buildVoiceFrame(GROUP_ID, listOf(byteArrayOf(0xF8.toByte())))!!
+        assertContentEquals(byteArrayOf(1) + hex(GROUP_HEX) + byteArrayOf(0, 1, 0xF8.toByte()), up)
+
+        val voice = RelayProtocol.parseVoiceFrame(relayed(up, hex(SENDER_HEX)))!!
+        assertEquals(GROUP_ID, voice.groupId)
+        assertEquals(SENDER_ID, voice.riderId.value)
+    }
+
+    @Test
+    fun oneAndSixPacketFramesRoundTripThroughTheRelay() {
+        val one = listOf(ByteArray(1000) { it.toByte() })
+        // A one-byte packet is the smallest Opus packet there is (its TOC):
+        // RFC 6716 §3.1. A zero-length one is refused at both ends, see below.
+        val six = listOf(byteArrayOf(0xF8.toByte()), ByteArray(1000) { (it * 7).toByte() }) +
+            List(4) { n -> ByteArray(60 + n) { n.toByte() } }
+        for (packets in listOf(one, six)) {
+            val up = RelayProtocol.buildVoiceFrame(GROUP_ID, packets)!!
+            assertEquals(RelayProtocol.voiceFrameBytes(packets), up.size)
+            val voice = RelayProtocol.parseVoiceFrame(relayed(up, hex(SENDER_HEX)))!!
+            assertEquals(GROUP_ID, voice.groupId)
+            assertEquals(RiderId(SENDER_ID), voice.riderId)
+            assertEquals(packets.size, voice.packets.size)
+            packets.zip(voice.packets).forEach { (sent, got) -> assertContentEquals(sent, got) }
+        }
+    }
+
+    @Test
+    fun aZeroLengthPacketIsRefusedAtBothEnds() {
+        // The relay drops a whole frame for one (LiveFrames.VoiceFrame.TryParse),
+        // so the client neither builds one nor accepts one.
+        assertNull(RelayProtocol.buildVoiceFrame(GROUP_ID, listOf(byteArrayOf(1), ByteArray(0))))
+        assertNull(RelayProtocol.parseVoiceFrame(downFrame(byteArrayOf(0, 1, 9, 0, 0))))
+    }
+
+    @Test
+    fun buildRefusesWhatTheRelayWouldDrop() {
+        assertNull(RelayProtocol.buildVoiceFrame("not-a-uuid", listOf(byteArrayOf(1))))
+        assertNull(RelayProtocol.buildVoiceFrame(GROUP_ID, emptyList()))
+        assertNull(RelayProtocol.buildVoiceFrame(GROUP_ID, List(7) { byteArrayOf(1) }))
+        assertNull(RelayProtocol.buildVoiceFrame(GROUP_ID, List(4) { ByteArray(1100) }))
+    }
+
+    @Test
+    fun parseRefusesAWrongVersion() {
+        assertNull(RelayProtocol.parseVoiceFrame(downFrame(byteArrayOf(0, 1, 9), version = 2)))
+        assertNotNull(RelayProtocol.parseVoiceFrame(downFrame(byteArrayOf(0, 1, 9))))
+    }
+
+    @Test
+    fun parseRefusesATruncatedHeader() {
+        val full = downFrame(byteArrayOf(0, 1, 9))
+        assertNull(RelayProtocol.parseVoiceFrame(ByteArray(0)))
+        assertNull(RelayProtocol.parseVoiceFrame(full.copyOf(20)))
+        // Header complete but no packets at all.
+        assertNull(RelayProtocol.parseVoiceFrame(full.copyOf(33)))
+        // A length prefix cut in half.
+        assertNull(RelayProtocol.parseVoiceFrame(downFrame(byteArrayOf(0, 1, 9, 0))))
+    }
+
+    @Test
+    fun parseRefusesLengthsThatOverrunOrUnderrunTheFrame() {
+        // Claims 5 bytes, carries 3.
+        assertNull(RelayProtocol.parseVoiceFrame(downFrame(byteArrayOf(0, 5, 1, 2, 3))))
+        // Claims 1 byte, carries 3: two bytes left over that are not a packet.
+        assertNull(RelayProtocol.parseVoiceFrame(downFrame(byteArrayOf(0, 1, 1, 2, 3))))
+        // Seven packets.
+        val seven = (0 until 7).flatMap { listOf<Byte>(0, 1, 9) }.toByteArray()
+        assertNull(RelayProtocol.parseVoiceFrame(downFrame(seven)))
+    }
+
+    @Test
+    fun parseRefusesAFrameOverFourKibPlusTheSenderId() {
+        // The relay caps the upstream frame at 4 KiB and adds the 16-byte
+        // sender id, so 4112 is the largest frame it can ever deliver.
+        fun withOnePacket(size: Int) = downFrame(byteArrayOf((size ushr 8).toByte(), size.toByte()) + ByteArray(size) { 1 })
+        val largest = withOnePacket(4096 + 16 - 33 - 2)
+        assertEquals(4096 + 16, largest.size)
+        assertNotNull(RelayProtocol.parseVoiceFrame(largest))
+        assertNull(RelayProtocol.parseVoiceFrame(withOnePacket(4096 + 16 - 33 - 2 + 1)))
+    }
+
+    private companion object {
+        const val GROUP_ID = "00112233-4455-6677-8899-aabbccddeeff"
+        const val GROUP_HEX = "00112233445566778899aabbccddeeff"
+        const val SENDER_ID = "ffeeddcc-bbaa-9988-7766-554433221100"
+        const val SENDER_HEX = "ffeeddccbbaa99887766554433221100"
     }
 }

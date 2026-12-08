@@ -4,11 +4,12 @@
 35 effects, six independent collectors on one `StateFlow`, and eight closures over mutable
 state that no test could reach. None of it was tested.
 
-It is now **1263 lines**, and the reduction is the least interesting part.
+It is now **1038 lines** (1263 after stage 6, regrown to 1482 before #1103's split), and the
+reduction is the least interesting part.
 
 | | Before | After |
 |---|---|---|
-| `MapScreen.kt` | 3204 lines | 1263 |
+| `MapScreen.kt` | 3204 lines | 1038 |
 | `ui/` files | 1 monolith | 55 |
 | Decisions with tests | 0 | 7 units, 166 tests |
 | Road-hazard features reachable by iOS | none | all three |
@@ -52,6 +53,23 @@ posted-limit sign and the camera chime available to iOS at all.
    (`ModeSwitch`, `NavStart`, `SpinRun`, `PermissionPolicy`) are pure functions with tests.
    `MapScreen.kt` 2041 → 1263 lines. The register's `$M` fences that the split moved are
    re-pointed in §D of the register.
+7. **The #1103 split** (#1110-#1115). By then feature work had grown the file back to 1482
+   lines. With `MapScreenState` as the owner, six slices moved what already had one into
+   same-package files called where each block stood, each under §8.4's seven-parameter gate:
+   `MapFog`, `MapConvoyName`, `MapUiVisibility`, `MapOverlayRender`, `MapTapListeners`,
+   `MapCameraGestures` (plus the camera targets into `MapCamera`), `MapRiderFocus` and
+   `MapGuidanceVoice`. `MapScreen.kt` 1482 → 1038 lines, still over §8.3's 1,000.
+   **What stays, and why** (also in `MapScreen`'s KDoc): the action closures (`spin`,
+   `selectMode`, `startNavigation`/`stopNavigation`, `choose`/`commitSpinCandidate`/
+   `cancelCandidates`, `fetchLocation`/`onLocationGranted`, `fitTo`), the convoy vote-round
+   effect, `SpinResultHolder.publish` + `restoredCandidates`, `bottomCard`,
+   `takeOpenSheet`/`tripWasRunning`, the `radiusKm` clamp and `s.myLocation` from `liveFix`,
+   `navState`/`camFollowing`/`camNorthUpAvailable`/`speedHud`/`idleDimmer`, and the `Scaffold`
+   body with `MapBottomSlot`. They write `s` and the five `rememberSaveable` spin inputs (kept
+   out of `MapScreenState` for their process-death lifetime) and close over `haptics`, `scope`,
+   `permissions`, `serverConfig`, `fitTo` and the voice: over seven, and no owner exists. The
+   `setCameras` effect has one (`retained`) but stays for launch order. The next step is a state
+   design — a saveable spin-input holder, a nav-session holder — not another move.
 
 The full investigation — six architecture proposals, three independent evaluations, the staged
 specs and every implementation plan — is in git history at **`b7f4c6f`**, the last commit

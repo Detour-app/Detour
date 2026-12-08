@@ -12,6 +12,7 @@ traps: `detour-compose-state-hazards`.
 | Per-frame camera and position-dot loops; tuning constants | `MapCamera.kt`, `MapCameraTuning.kt` |
 | MapLibre view, style, overlays | `MapLibreMap.kt` |
 | Turn-by-turn session; route before Start | `MapNavigation.kt`, `MapRoutePreview.kt` |
+| Spoken guidance (`NavVoice`, `announceAloud`) | `MapGuidanceVoice.kt` |
 | Top rail, bottom slot, speed HUD and push-to-talk | `MapChrome.kt`, `MapBottom.kt`, `MapHud.kt` |
 | Camera chime and average-speed section; Overpass prefetch | `MapHazardAlerts.kt`, `MapHazardPrefetch.kt` |
 | Convoy gap, break/regroup, circle members | `MapConvoyGap.kt`, `MapBreakRegroup.kt`, `MapCircleMembers.kt` |
