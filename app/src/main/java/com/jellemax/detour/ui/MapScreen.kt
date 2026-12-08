@@ -121,6 +121,29 @@ import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.maps.MapView
 
+/**
+ * The map tab. Concerns with an owner — [MapScreenState] `s`, [RetainedMap], a
+ * platform object — live in same-package `Map*` files, called where their
+ * block stood so effect launch order is unchanged (#1103).
+ *
+ * What stays here has no owner (boundaries.md §8.4): the action closures
+ * `spin`, `selectMode`, `startNavigation`/`stopNavigation`, `choose`/
+ * `commitSpinCandidate`/`cancelCandidates`, `fetchLocation`/
+ * `onLocationGranted` and `fitTo`; the convoy vote-round effect;
+ * `SpinResultHolder.publish` and `restoredCandidates`; `bottomCard` and its
+ * effect; `takeOpenSheet`/`tripWasRunning`; the `radiusKm` clamp and
+ * `s.myLocation` from `liveFix`; `navState`/`camFollowing`/
+ * `camNorthUpAvailable`/`speedHud`/`idleDimmer`; and the `Scaffold` body with
+ * `MapBottomSlot`. They write `s` and the five `rememberSaveable` spin inputs
+ * (`radiusKm`, `minRadiusKm`, `poiKind`, `directionDeg`, `settingsCollapsed`,
+ * kept out of [MapScreenState] for their process-death lifetime), and close
+ * over `haptics`, `scope`, `permissions`, `serverConfig`, `fitTo` and the
+ * voice: over seven parameters. The `setCameras` effect has an owner
+ * (`retained`) but stays for launch order, ahead of `MapHazardPrefetch` and
+ * `MapTraffic`. Owning the rest is a state design (a saveable spin-input
+ * holder, a nav-session holder), not a move — so the file stays over §8.3's
+ * 1,000 lines until one exists.
+ */
 @Composable
 fun MapScreen(
     onOpenHub: () -> Unit,
