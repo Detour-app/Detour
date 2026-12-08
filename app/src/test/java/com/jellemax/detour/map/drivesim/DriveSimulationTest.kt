@@ -179,14 +179,15 @@ class DriveSimulationTest {
     }
 
     /**
-     * An A→B line with no planned stops that does not end where it starts is
-     * placed by the global snap, which on the way out is as near the return
-     * leg as the outbound one. Measured over 200 drives: 26 on
-     * [GpsErrorModel.OPEN_SKY] (87 on [GpsErrorModel.URBAN]) announce the
-     * return leg's next instruction — "In 200 meters, Arrive at destination" —
-     * while riding out, 600 m before the U-turn.
+     * #1200: an A→B line with no planned stops that does not end where it
+     * starts was placed by the global snap, which on the way out is as near
+     * the return leg as the outbound one. Measured over 200 drives before the
+     * fix: 26 on [GpsErrorModel.OPEN_SKY] (87 on [GpsErrorModel.URBAN])
+     * announced the return leg's next instruction — "In 200 meters, Arrive at
+     * destination" — while riding out, 600 m before the U-turn. After it, 0
+     * on open sky and 6 in town, where a multipath jump backwards can still
+     * be taken as a U-turn onto the return leg (#1084's rule).
      */
-    @Ignore("#1200: the global snap announces the return leg on the way out")
     @Test
     fun anOutAndBackRouteNeverAnnouncesTheReturnLegOnTheWayOut() {
         for (seed in 1L..200L) {
@@ -194,6 +195,25 @@ class DriveSimulationTest {
             // On the way back at most 850 m remain; more than that is the way out.
             val beforeUTurn = run.spoken.filter { it.instruction?.sign == 4 && (it.trueMetersToTurn ?: 0.0) > 850.0 }
             assertTrue("return leg announced outbound\n${run.describe(seed)}", beforeUTurn.isEmpty())
+        }
+    }
+
+    /**
+     * The forward-only snap does not follow a rider back along a plain line
+     * (#1200): progress holds at the furthest point. The heading check is what
+     * catches a rider who turns round where the route goes on (#1009).
+     */
+    @Test
+    fun aRiderWhoTurnsBackOnAPlainLineIsRerouted() {
+        val route = SyntheticRoute(enu).startOn("Main Street").heading(0.0).straight(1200.0)
+        val ridden = SyntheticRoute(enu).heading(0.0).straight(500.0).turn(180.0, "x").straight(500.0).path().rounded()
+        for (seed in SEEDS) {
+            val run = session(route, SimRider(ridden, TOWN_MPS), GpsErrorModel.OPEN_SKY, seed)
+            val first = run.reroutes.firstOrNull()
+            assertTrue("never rerouted\n${run.describe(seed)}", first != null)
+            assertTrue("rerouted ${(first!!.trueAlongMeters - 500).toInt()} m after turning\n${run.describe(seed)}",
+                first.trueAlongMeters - 500.0 <= 100.0)
+            assertEquals("arrived riding away\n${run.describe(seed)}", 0, run.arrivals.size)
         }
     }
 
