@@ -128,6 +128,7 @@ class ArchitectureTest {
             // +19: #921 "Loop via here" through spin(), the pin's PinActions/LoopResultActions call sites
             // +1: #922 loopViaPinKept import (guard body in map/TurnaroundRun.kt)
             // +2: #1027 route preview call (body in MapRoutePreview.kt), guidedTo on stop and in the holder publish
+            // -444: #1103 split (#1110-#1115) into same-package Map* files; MapScreen's KDoc says why the rest stays
             "app/src/main/java/com/jellemax/detour/ui/MapScreen.kt" to 1038,
             // +35: #648 break/regroup flows and sends (the state itself is in ConvoyBreakRegroup.kt)
             "shared/src/commonMain/kotlin/com/jellemax/detour/drive/ConvoyRelay.kt" to 1246,
