@@ -7,8 +7,10 @@ import com.jellemax.detour.data.NavEngine
 import com.jellemax.detour.data.NavInstruction
 import com.jellemax.detour.data.RoadRoulette
 import com.jellemax.detour.data.RouteResult
-import com.jellemax.detour.data.ViaStops
 import com.jellemax.detour.map.NavPolicy
+import com.jellemax.detour.ui.MapScreenState
+import com.jellemax.detour.ui.SpinResult
+import com.jellemax.detour.ui.progressOn
 import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.min
@@ -104,16 +106,16 @@ internal data class SimTrip(val route: RouteResult, val destination: LatLon, val
  * planned stops, with the I/O taken out — speech is recorded, the reroute
  * request is [reroute] and answers at once.
  *
- * What it mirrors, step for step: the global snap places the rider
- * ([NavEngine.progress]); a forward-only windowed snap
- * ([ViaStops.follow], as `MapScreenState.headingAlong`) feeds the heading
- * check; then [NavPolicy.trackOffRoute], [NavPolicy.trackStopped],
+ * What it runs: the app's own `progressOn` (`ui/MapNavigation.kt`) on a
+ * [MapScreenState], which places the rider forward only ([NavEngine.progressAlong]
+ * on `MapScreenState.followRoute`) and gives the windowed snap the heading
+ * check reads; then [NavPolicy.trackOffRoute], [NavPolicy.trackStopped],
  * [NavAnnouncer.onProgress] and [NavPolicy.decide], in that order, on the
  * drive clock. If that loop changes, this has to follow — the bench tests the
  * shared rules, not a copy of them, but the order they are called in is
  * copied here.
  *
- * Not mirrored: planned via stops and closed loops (`followPlanned`), the
+ * Not mirrored: planned via stops, the
  * marker's per-frame snap, and the reroute's network latency.
  */
 internal class DriveSimulator(
@@ -147,7 +149,7 @@ internal class DriveSimulator(
         // The app, as MapNavigationSession holds it.
         private var current = trip.route
         private var onPlannedRoute = true
-        private var lineRide: ViaStops.Ride? = null
+        private val screen = MapScreenState(SpinResult(trip.destination, route = trip.route, navigating = true), null)
         private var offRoute: NavPolicy.OffRouteStreak? = null
         private var stoppedSince: Long? = null
         private var attempts = NavPolicy.RerouteAttempts()
@@ -203,10 +205,8 @@ internal class DriveSimulator(
             val now = CLOCK_START_MS + t * 1_000L
             fixes++
 
-            val progress = NavEngine.progress(current, pos) ?: return false
-            val ride = ViaStops.follow(lineRide, current.polyline, emptyList(), pos, NavPolicy.OFF_ROUTE_METERS)
-            lineRide = ride
-            val headingOff = NavPolicy.headingOffRoute(course, v, current.polyline, pos, ride.along)
+            val (progress, along) = progressOn(screen, current, pos) ?: return false
+            val headingOff = NavPolicy.headingOffRoute(course, v, current.polyline, pos, along)
             offRoute = NavPolicy.trackOffRoute(
                 offRoute, progress.offRouteMeters, gps.reportedAccuracy, headingOff, now, now,
             )
@@ -250,6 +250,7 @@ internal class DriveSimulator(
             val fresh = reroute(pos, NavPolicy.headingHint(course, v))
             if (fresh != null) {
                 current = fresh
+                screen.route = fresh
                 onPlannedRoute = false
                 routes += fresh
                 attempts = attempts.succeeded()
