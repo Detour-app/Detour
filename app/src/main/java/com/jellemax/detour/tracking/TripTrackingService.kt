@@ -28,7 +28,6 @@ import com.jellemax.detour.data.DrivingStats
 import com.jellemax.detour.data.EventKind
 import com.jellemax.detour.data.EventLog
 import com.jellemax.detour.data.LatLon
-import com.jellemax.detour.data.MunicipalityStore
 import com.jellemax.detour.data.RiderTotals
 import com.jellemax.detour.data.RoadRoulette
 import com.jellemax.detour.data.Settings
@@ -37,7 +36,6 @@ import com.jellemax.detour.data.TraceStore
 import com.jellemax.detour.data.TravelMode
 import com.jellemax.detour.data.TripStart
 import com.jellemax.detour.data.TripStore
-import com.jellemax.detour.diag.HeapSample
 import com.jellemax.detour.drive.GravityFrame
 import com.jellemax.detour.drive.HardEventDetector
 import com.jellemax.detour.drive.TripFixMath
@@ -73,6 +71,26 @@ import kotlin.math.abs
  * that activity recognition misclassifies. Either way the run must last
  * [MIN_FAST_RUN_MS] and cover [MIN_FAST_RUN_METERS] from tight fixes only, so
  * indoor GPS drift while you walk around the house can't fake a trip.
+ *
+ * Still over boundaries.md §8.3's 1,000 lines after #1102's split, on purpose.
+ * What has an owner left ([TripStats], [Fix], [FixSpeed], [TripFixPipeline],
+ * [FogTraceRecorder]); what stays here and why:
+ *
+ *  - The dormancy/park path (`maybeGoDormant`, `cannotParkReason`,
+ *    `applyGeofence`, `requestDormancyEvaluation`, `stopDormant`): it reads and
+ *    writes `stopping`, `destroyed`, `lastStartId`, `geofenceRequested`,
+ *    `dormancyEvaluationPending`, `mainHandler`, `locationSource`,
+ *    `lastLocation`, `geofenceWakeGraceUntilMs` and calls `stopSelfResult` —
+ *    over §8.4's seven, and it is service lifecycle.
+ *  - `gForceListener`, `recordLean`, `startMotionSensors`/`stopMotionSensors`:
+ *    they write the published `_stats`, which `onTripLocation` also writes —
+ *    two writers of one flow, no owner yet.
+ *  - The companion façade (`start`/`stop`/`refresh`/`setUiVisible`, the
+ *    `StateFlow`s) and the tuning constants, which live in one place.
+ *  - `onStartCommand`, `beginTrip`, `endTrip`, `onLocation`/`onIdleLocation`/
+ *    `onTripLocation`, `speedOf`, `accumulateDistance`, `appendTracePoint`
+ *    (origin auto-stop), `checkVehicleExit`, `circleSyncLoop`, `checkBadges`
+ *    and the notification glue: the per-fix orchestration and service plumbing.
  */
 class TripTrackingService : Service() {
 
@@ -224,7 +242,7 @@ class TripTrackingService : Service() {
         internal const val WIDE_OPEN_THROTTLE_PCT = 90.0
         /** Floor between boundary lookups, so a drive along a coastline (where
          *  every point misses) can't turn into a stream of Overpass queries. */
-        private const val MUNICIPALITY_LOOKUP_COOLDOWN_MS = 60_000L
+        internal const val MUNICIPALITY_LOOKUP_COOLDOWN_MS = 60_000L
 
         private val _stats = MutableStateFlow<TripStats?>(null)
         val stats: StateFlow<TripStats?> = _stats
@@ -412,7 +430,6 @@ class TripTrackingService : Service() {
     private var destLat: Double? = null
     private var destLon: Double? = null
     private var spinRouteId: Long? = null
-    private val tracePoints = ArrayList<TraceStore.TracePoint>()
     private var origin: LatLon? = null
     private var awayFromOrigin = false
 
@@ -492,8 +509,6 @@ class TripTrackingService : Service() {
      *  why [onDestroy] still has to reach it separately. */
     private val mainHandler = Handler(Looper.getMainLooper())
 
-    private var lastMunicipalityLookupMs = 0L
-
     /** One delivery from whichever [LocationSource] is running — a batch,
      *  because an IDLE request is batched and the two calls after the loop are
      *  per-burst rather than per-fix. Eager, not guarded-init, for the same
@@ -540,7 +555,7 @@ class TripTrackingService : Service() {
 
             override fun onStill() {
                 resetStartDetector()
-                flushTrace()
+                trace.flushTrace()
             }
 
             override fun onWalking() = resetStartDetector()
@@ -830,7 +845,7 @@ class TripTrackingService : Service() {
         val wasAuto = autoStarted
         stopMotionSensors()
         session.cancelFetchJobs()
-        flushTrace()
+        trace.flushTrace()
         val saveJob = session.end(stats, wasAuto, destLat, destLon, spinRouteId)
         _stats.value = null
         vehicleLinks.reconcileObd2Connections()
@@ -1035,7 +1050,7 @@ class TripTrackingService : Service() {
         EventLog.record(EventKind.SERVICE_STOP, "dormant")
         stopping = true
         if (::locationSource.isInitialized) locationSource.stop()
-        flushTrace()
+        trace.flushTrace()
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
         getSystemService(NotificationManager::class.java).cancel(TripNotifications.NOTIFICATION_ID)
         return true
@@ -1088,7 +1103,7 @@ class TripTrackingService : Service() {
     /** Idle/probe/sleep: extend the explored trace, watch for a drive starting. */
     private fun onIdleLocation(location: LocationFix, speed: Double) {
         if (location.accuracyMeters <= TripFixMath.MAX_TRACE_ACCURACY_M) {
-            addTracePoint(
+            trace.addTracePoint(
                 LatLon(location.lat, location.lon),
                 clock.fixTimeMs(location.timeMs),
                 speed,
@@ -1161,7 +1176,7 @@ class TripTrackingService : Service() {
         // and append the point to the persisted trace. No usable accuracy, no draw.
         if (!(location.accuracyMeters <= TripFixMath.MAX_TRACE_ACCURACY_M)) return false
         val p = LatLon(location.lat, location.lon)
-        addTracePoint(p, clock.fixTimeMs(location.timeMs), speed)
+        trace.addTracePoint(p, clock.fixTimeMs(location.timeMs), speed)
 
         // Auto-stop when back at the starting point after a real trip.
         if (origin == null) origin = p
@@ -1244,51 +1259,6 @@ class TripTrackingService : Service() {
     }
 
     /**
-     * Trace for the fog-of-war map, decimated to ~25 m spacing, now carrying
-     * what the ride was doing at each point as well as where it was.
-     *
-     * Lean is the peak since the previous point, not the reading at this
-     * instant: points are 25 m apart, which is a whole corner at town speed, and
-     * the deepest lean through it is the interesting number. Sign is kept, so
-     * the peak is the largest magnitude with its direction intact.
-     */
-    private fun addTracePoint(p: LatLon, timeMs: Long, speedMps: Double) {
-        val lastTrace = tracePoints.lastOrNull()?.at
-        if (lastTrace != null) {
-            val gap = RoadRoulette.distanceMeters(lastTrace, p)
-            if (gap < 25.0) return
-            // Big jump (location off for a while): close this segment first.
-            if (gap > 500.0) flushTrace()
-        }
-        tracePoints.add(
-            TraceStore.TracePoint(
-                at = p,
-                timeMs = timeMs,
-                speedKmh = speedMps * 3.6,
-                leanDeg = motionSensors.peakLeanSinceLastTracePoint(),
-            )
-        )
-        motionSensors.resetPeakLean()
-        HeapSample.onTracePoint()
-        if (tracePoints.size >= 200) flushTrace(keepLast = true)
-        _liveTrace.value = tracePoints.map { it.at }
-        maybeDiscoverMunicipality(p)
-    }
-
-    /**
-     * Learn the boundary of whatever municipality we just drove into. Points
-     * inside a boundary we already hold cost a polygon test and nothing else, so
-     * a whole ride through familiar territory makes zero network requests.
-     */
-    private fun maybeDiscoverMunicipality(p: LatLon) {
-        val now = System.currentTimeMillis()
-        if (now - lastMunicipalityLookupMs < MUNICIPALITY_LOOKUP_COOLDOWN_MS) return
-        if (!MunicipalityStore.needsLookup(p)) return
-        lastMunicipalityLookupMs = now
-        serviceScope.launch { MunicipalityStore.discoverQuietly(p) }
-    }
-
-    /**
      * Circles' second sink on [_lastFix] - the "one collector, two sinks"
      * rule from docs/CIRCLES_AND_CONVOYS.md section 10. This never opens its
      * own location request; it just samples whatever the mode-driven fused
@@ -1338,15 +1308,6 @@ class TripTrackingService : Service() {
         }
     }
 
-    private fun flushTrace(keepLast: Boolean = false) {
-        if (tracePoints.isEmpty()) return
-        TraceStore.append(tracePoints)
-        val last = tracePoints.lastOrNull()
-        tracePoints.clear()
-        if (keepLast && last != null) tracePoints.add(last)
-        _liveTrace.value = tracePoints.map { it.at }
-    }
-
     /** Outlives no single trip: municipality discovery and badge rescoring
      *  both start as a trip *ends* and must not be cancelled by that. Torn
      *  down with the service in onDestroy. */
@@ -1367,6 +1328,13 @@ class TripTrackingService : Service() {
     )
 
     private val pipeline = TripFixPipeline(session, clock, serviceScope)
+
+    private val trace = FogTraceRecorder(
+        serviceScope = serviceScope,
+        liveTrace = _liveTrace,
+        peakLean = { motionSensors.peakLeanSinceLastTracePoint() },
+        resetPeakLean = { motionSensors.resetPeakLean() },
+    )
 
     override fun onDestroy() {
         destroyed = true
@@ -1402,7 +1370,7 @@ class TripTrackingService : Service() {
         }
         serviceScope.cancel()  // kills circleSyncLoop — only now does the worker take the tick back
         running = false
-        flushTrace()
+        trace.flushTrace()
         super.onDestroy()
     }
 

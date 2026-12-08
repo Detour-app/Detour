@@ -401,7 +401,7 @@ This is the non-obvious one, and getting it wrong quietly invalidates a whole co
 
 Detour's stored trace is **decimated to 25 m spacing**. `addTracePoint` returns early for any
 fix within 25 m of the last stored point, and starts a new segment past a 500 m jump
-(`app/src/main/java/com/jellemax/detour/tracking/TripTrackingService.kt:1132-1139`):
+(`app/src/main/java/com/jellemax/detour/tracking/FogTraceRecorder.kt:44-51`):
 
 ```kotlin
 val gap = RoadRoulette.distanceMeters(lastTrace, p)
@@ -497,7 +497,7 @@ Concrete quantities worth counting, in rough order of usefulness:
   changed. Count points, not lines: `traces.jsonl` is one JSON array *per segment*, each
   holding many `[lat, lon, timeMs, speedKmh, leanDeg]` points
   (`shared/src/commonMain/kotlin/com/jellemax/detour/data/TraceStore.kt:12-23`), and a new
-  segment starts every 200 points or after a >500 m jump (`TripTrackingService.kt:1138,1149`).
+  segment starts every 200 points or after a >500 m jump (`FogTraceRecorder.kt:50,62`).
   `.claude/skills/detour-trip-data/scripts/profile-trace.py <traces.jsonl>` counts them per segment and also
   reports the stops it can see, which is the quantity to compare across the two runs.
 - **How many trips the replay produced, and the mode each was tagged with** — one route that

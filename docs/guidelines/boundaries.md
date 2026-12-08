@@ -151,6 +151,9 @@ state, one lifetime. Its one piece of real logic already left
 (`Dormancy.dormancyBlocker()`, with its own test). Every test in §8.2 says split;
 the gate in §8.4 passes because each section takes two or three parameters.
 → Same-package sibling files, one per section. Tier 0, no design decision.
+Done (#1104): the sections live in `SettingsAppearanceMap.kt`, `SettingsTracking.kt`,
+`SettingsVehicles.kt`, `SettingsNavigation.kt`, `SettingsFog.kt` and
+`SettingsDisplaysMedia.kt`; `SettingsScreen.kt` is the shell, 175 lines.
 
 **`tracking/TripTrackingService.kt` — 1,712 lines. Ownership is clear.**
 Two concerns in one file: Android service plumbing (bucket 1, must stay) and

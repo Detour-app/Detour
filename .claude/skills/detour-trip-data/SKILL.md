@@ -32,12 +32,12 @@ path in §2 is stale instead.
 
 ## 1. The decimation contract
 
-`TripTrackingService.addTracePoint` — `app/src/main/java/com/jellemax/detour/tracking/TripTrackingService.kt:1132`:
+`FogTraceRecorder.addTracePoint` — `app/src/main/java/com/jellemax/detour/tracking/FogTraceRecorder.kt:44`:
 
 ```kotlin
 val gap = RoadRoulette.distanceMeters(lastTrace, p)
-if (gap < 25.0) return                       // :1136 — the whole contract
-if (gap > 500.0) flushTrace()                // :1138 — big jump closes the segment
+if (gap < 25.0) return                       // :48 — the whole contract
+if (gap > 500.0) flushTrace()                // :50 — big jump closes the segment
 ```
 
 **A fix closer than 25 m to the previously *stored* point is discarded outright.** Not
@@ -60,7 +60,7 @@ is decimated identically and this whole section applies to it too.
 
 2. **`speedKmh` on a kept point is the speed *after* the gap, not during it.** The value
    written is `speedMps * 3.6` from the fix that finally cleared 25 m
-   (`TripTrackingService.kt:1144`), i.e. the instantaneous speed at the far end of the
+   (`FogTraceRecorder.kt:56`), i.e. the instantaneous speed at the far end of the
    interval. It says nothing about the interval it closes. Averaging the stored `speedKmh`
    values across a trace is not the trip's average speed and will read high, because every
    sample was taken at a moment the vehicle was moving enough to trigger a write.
@@ -116,13 +116,13 @@ It prints statistics and never coordinates — see §6.
 
 `flushTrace` writes the buffer out as one JSONL line. It fires:
 
-- every **200 points** — `if (tracePoints.size >= 200) flushTrace(keepLast = true)` (`:1149`)
-- on a **>500 m jump** (`:1138`)
-- on a **STILL activity transition** (`:927`)
-- when a **trip ends** (`endTrip`, `:794`) and on **service destroy** (`:1266`)
+- every **200 points** — `if (tracePoints.size >= 200) flushTrace(keepLast = true)` (`:62`)
+- on a **>500 m jump** (`:50`)
+- on a **STILL activity transition** (`TripTrackingService.kt:558`)
+- when a **trip ends** (`endTrip`, `TripTrackingService.kt:848`) and on **service destroy** (`:1373`)
 
 So one ride routinely spans several lines, and there is no line-per-trip relationship. Note
-`keepLast = true` (`:1246`): the boundary point is repeated as the first point of the next
+`keepLast = true` (`FogTraceRecorder.kt:62`): the boundary point is repeated as the first point of the next
 line, so a naive concatenation double-counts it.
 
 ## 2. The files on disk
@@ -159,7 +159,7 @@ Nullability, and why:
 
 - **`leanDeg` is `null`** when the vehicle does not measure lean (`:29-31`). It is *signed*
   (positive = leaning right) and it is the **peak since the previous point, not the reading at
-  this instant** — `TripTrackingService.kt:1123-1131` explains that 25 m is a whole corner at
+  this instant** — `FogTraceRecorder.kt:35-43` explains that 25 m is a whole corner at
   town speed, so the deepest lean through it is the interesting number. Do not read `leanDeg`
   as a sample.
 - **The tail may be missing entirely.** Points written before the tail existed are **two
@@ -219,7 +219,7 @@ truncated every ride past ~5 km.
 
 ### Trace points exist outside trips
 
-`onIdleLocation` calls `addTracePoint` too (`TripTrackingService.kt:989`), so
+`onIdleLocation` calls `addTracePoint` too (`TripTrackingService.kt:1106`), so
 `traces.jsonl` accumulates territory while no trip is running. **A trace line is not evidence
 of a trip.** Both call sites gate on `location.accuracy <= 50f`, so loose fixes are absent
 from the trace even when they exist in the live stream.

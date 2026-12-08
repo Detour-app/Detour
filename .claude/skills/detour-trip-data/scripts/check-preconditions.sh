@@ -3,7 +3,7 @@
 # Assert that the decimation contract this skill is built on is still in force.
 #
 # Why this exists: every threshold in SKILL.md, and every default in profile-trace.py, is
-# derived from one line — `if (gap < 25.0) return` in TripTrackingService.addTracePoint. If
+# derived from one line — `if (gap < 25.0) return` in FogTraceRecorder.addTracePoint. If
 # that is retuned, "a standstill produces no points at all" stops being true, the stop
 # detector's 12 s / 8 km/h defaults stop being justified, and the analysis still produces
 # confident-looking numbers. This has already produced wrong conclusions twice in this
@@ -20,7 +20,7 @@ fi
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd)"
 cd "$ROOT"
 
-TRACK=app/src/main/java/com/jellemax/detour/tracking/TripTrackingService.kt
+TRACK=app/src/main/java/com/jellemax/detour/tracking/FogTraceRecorder.kt
 STORE=shared/src/commonMain/kotlin/com/jellemax/detour/data/TraceStore.kt
 IOS=iosApp/Detour/TripRecorder.swift
 
@@ -99,7 +99,7 @@ if [ "$fails" -ne 0 ]; then
     cat >&2 <<'EOF'
 Stop. The decimation contract has been retuned, so every threshold in this skill — and the
 12 s / 8 km/h stop-detection defaults in profile-trace.py — is stale. Re-derive them from
-TripTrackingService.addTracePoint before quoting any number computed from a trace.
+FogTraceRecorder.addTracePoint before quoting any number computed from a trace.
 EOF
     exit 1
 fi

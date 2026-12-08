@@ -54,8 +54,8 @@ private const val MIN_SCALE = 0.5f
  *
  *  Theme is four entries (SYSTEM, LIGHT, DARK, AUTO), so it is not covered by
  *  this rule, and at 296dp - a 360dp screen less the scaffold's 16dp
- *  (SettingsScreen.kt:159) and the section card's 16dp
- *  (SettingsScreen.kt:1259), both sides - its 68dp share takes "System" on the
+ *  (SettingsScreen.kt:95) and the section card's 16dp
+ *  (SettingsScreen.kt:168), both sides - its 68dp share takes "System" on the
  *  tighter padding at fontScale 1 with 2.6dp to spare, and wraps to two rows
  *  of two from about fontScale 1.23 up. Accepted rather than papered over: raising this to 4
  *  would sweep in the destination-type row, where "Food & drink" has a 70dp
