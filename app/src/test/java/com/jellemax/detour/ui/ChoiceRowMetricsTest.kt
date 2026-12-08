@@ -26,8 +26,8 @@ import kotlin.math.roundToInt
  *  - 304dp in the spin sheet: 360 − 12dp of slot inset (MapBottom.kt:158)
  *    − 16dp of card padding (SpinCards.kt:99), both sides.
  *  - 296dp in a Settings section: 360 − 16dp of scaffold padding
- *    (SettingsScreen.kt:159) − 16dp inside the section's card
- *    (SettingsScreen.kt:1259), both sides.
+ *    (SettingsScreen.kt:95) − 16dp inside the section's card
+ *    (SettingsScreen.kt:168), both sides.
  *
  * The trip card's two pickers sit in an AlertDialog, whose width is the
  * platform's rather than a padding that can be read off a parent, so no case

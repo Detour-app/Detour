@@ -170,12 +170,12 @@
     <string name="card_preview">Trip card preview</string>
     <string name="card_map_failed">The map for this card could not be drawn — check your connection, then pick a different layout or theme.</string>
     <string name="card_rendering">Rendering preview…</string>
-    <string name="card_distance">DISTANCE</string>
-    <string name="card_duration">DURATION</string>
-    <string name="card_top_speed">TOP SPEED</string>
-    <string name="card_avg_speed">AVG SPEED</string>
-    <string name="card_peak_lean">PEAK LEAN</string>
-    <string name="card_peak_g">PEAK G</string>
+    <string name="card_distance">Distance</string>
+    <string name="card_duration">Duration</string>
+    <string name="card_top_speed">Top speed</string>
+    <string name="card_avg_speed">Avg speed</string>
+    <string name="card_peak_lean">Peak lean</string>
+    <string name="card_peak_g">Peak G</string>
 
     <!-- RoutesScreen.kt -->
     <string name="routes_ride">Ride</string>
