@@ -33,9 +33,10 @@ object Features {
 
     /**
      * Push-to-talk: Opus packets over the relay's binary frames (BACKEND_SPEC
-     * §11.3), convoy only. On for Android, where the talk button also needs a
-     * device that can encode Opus (API 29+); a rider without one still hears
-     * the others. iOS has no voice path yet and does not read this.
+     * §11.3), convoy only. On for Android, where the talk button and its mic
+     * prompt also need the remote [Flag.CONVOY_PTT] (off by default) and a
+     * device that can encode Opus (API 29+); a rider without either still
+     * hears the others. iOS has no voice path yet and does not read this.
      */
     val pushToTalk = true
 

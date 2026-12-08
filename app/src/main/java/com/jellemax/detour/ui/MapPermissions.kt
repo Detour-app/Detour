@@ -94,12 +94,14 @@ internal fun rememberMapPermissions(
     // convoyConnected because the same socket also stays connected for a
     // circle's arrival notifications with no convoy joined at all (see
     // ConvoyLiveClient.setNotifyCircles), which needs no microphone.
-    // Features.pushToTalk off, or a device that can't encode Opus
-    // (PushToTalk.canTalk), means no talk button ever renders, so asking for
-    // the mic here would buy nothing (#154, #1185).
-    LaunchedEffect(convoyConnected, activeConvoyId) {
+    // Features.pushToTalk or Flag.CONVOY_PTT off, or a device that can't
+    // encode Opus (PushToTalk.canTalk), means no talk button ever renders, so
+    // asking for the mic here would buy nothing (#154, #1185). The flag is a
+    // key too: switched on mid-convoy, the ask happens then.
+    val pttOn = Features.pushToTalk && convoyPttOn() && PushToTalk.canTalk()
+    LaunchedEffect(convoyConnected, activeConvoyId, pttOn) {
         if (shouldRequestMic(
-                pushToTalkEnabled = Features.pushToTalk && PushToTalk.canTalk(),
+                pushToTalkEnabled = pttOn,
                 convoyConnected = convoyConnected,
                 hasActiveConvoy = activeConvoyId != null,
                 micGranted = ContextCompat.checkSelfPermission(

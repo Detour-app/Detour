@@ -393,8 +393,10 @@ have opted into sharing it.
 screen: everyone in one sees the others move on the map in real time, and can
 share a spin so the group votes on where to go. A convoy is per-ride — it exists
 while you're in it and is gone when the last member leaves. While a convoy is
-live on Android, hold the talk button on the map to speak to the others; the
-app asks for the microphone when you go live. Phones older than
+live on Android, you hear the others when they talk. Talking back is being
+rolled out account by account: where it is switched on, hold the talk button
+on the map to speak to the others; the app asks for the microphone when you
+go live. Phones older than
 Android 10 hear the others but get no talk button, and the iPhone app has no
 push-to-talk yet.
 

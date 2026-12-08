@@ -584,12 +584,13 @@ private fun ConvoysSection() {
         pendingLiveConvoyId?.let { ConvoyLiveService.start(context, it) }
         pendingLiveConvoyId = null
     }
+    val pttOn = Features.pushToTalk && convoyPttOn() && PushToTalk.canTalk()
     fun goLive(convoyId: String) {
-        // With push-to-talk off (Features.pushToTalk) or no Opus encoder on
-        // this device (PushToTalk.canTalk), asking for the mic to serve a
-        // button nobody can reach spends the user's one-time consent on a
-        // capability that cannot be delivered (#154, #1185).
-        if (!Features.pushToTalk || !PushToTalk.canTalk() ||
+        // With push-to-talk off (Features.pushToTalk, Flag.CONVOY_PTT) or no
+        // Opus encoder on this device (PushToTalk.canTalk), asking for the mic
+        // to serve a button nobody can reach spends the user's one-time
+        // consent on a capability that cannot be delivered (#154, #1185).
+        if (!pttOn ||
             ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
             PackageManager.PERMISSION_GRANTED
         ) {

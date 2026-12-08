@@ -850,11 +850,11 @@ fun MapScreen(
 
             // Hold-to-talk: only while a convoy's relay is connected (see
             // ConvoyLiveService) and a convoy is joined, not a circle's
-            // notify-only socket. Its own flag, and an Opus encoder (API 29+):
-            // a rider without one hears the convoy but gets no dead button.
+            // notify-only socket. Its own flags (+ Flag.CONVOY_PTT) and an Opus
+            // encoder (API 29+): without them, hear the convoy, no dead button.
             AnimatedVisibility(
                 visible = pushToTalkShown(
-                    featureEnabled = Features.pushToTalk,
+                    featureEnabled = Features.pushToTalk && convoyPttOn(),
                     canTalk = PushToTalk.canTalk(),
                     convoyConnected = convoyConnected,
                     hasActiveConvoy = activeConvoyId != null,
