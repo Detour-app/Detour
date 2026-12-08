@@ -7,8 +7,6 @@ import android.media.ToneGenerator
 import android.util.Log
 import android.os.Build
 import android.os.SystemClock
-import android.view.MotionEvent
-import android.view.ViewConfiguration
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -67,7 +65,6 @@ import com.jellemax.detour.data.LatLon
 import com.jellemax.detour.data.NamedMemberFix
 import com.jellemax.detour.data.NavAnnouncer
 import com.jellemax.detour.data.handleFor
-import com.jellemax.detour.data.NavEngine
 import com.jellemax.detour.data.PoiKind
 import com.jellemax.detour.data.RoadRoulette
 import com.jellemax.detour.data.RouteCandidate
@@ -96,7 +93,6 @@ import com.jellemax.detour.presentation.withTrafficDelay
 import com.jellemax.detour.map.CAM_BEARING_EPS_DEG
 import com.jellemax.detour.map.CAM_BEARING_TAU
 import com.jellemax.detour.map.CameraAuthority
-import com.jellemax.detour.map.FollowCamera
 import com.jellemax.detour.map.MapMotion
 import com.jellemax.detour.map.ModeSwipePolicy
 import com.jellemax.detour.map.NavStart
@@ -131,7 +127,6 @@ import kotlinx.coroutines.tasks.await
 import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.maps.MapView
-import kotlin.math.abs
 
 /** How long a rider-focus request (#294) waits for a position before giving
  *  up. Circle fixes poll on the order of [CIRCLE_FIX_POLL_MS]; a convoy peer
@@ -317,85 +312,7 @@ fun MapScreen(
     // composition's. Calling onDestroy here would destroy a map the next entry
     // expects to still be alive.
 
-    // Park the camera as soon as the map is dragged or pinched. A camera-move
-    // listener can't be used for this: the frame loop moves the camera every
-    // frame, so it would fire constantly and couldn't tell us from the user.
-    // The touch listener returns false, leaving MapView to handle the gesture.
-    DisposableEffect(mapView) {
-        val slop = ViewConfiguration.get(context).scaledTouchSlop
-        var downX = 0f
-        var downY = 0f
-        mapView.setOnTouchListener { _, event ->
-            fun park() {
-                s.camAuthority = CameraAuthority.reduce(
-                    s.camAuthority,
-                    CameraAuthority.Action.Gesture(System.currentTimeMillis()),
-                )
-            }
-            when (event.actionMasked) {
-                MotionEvent.ACTION_DOWN -> {
-                    downX = event.x
-                    downY = event.y
-                }
-                // Second finger down is a pinch starting; no slop test needed.
-                MotionEvent.ACTION_POINTER_DOWN -> park()
-                MotionEvent.ACTION_MOVE ->
-                    if (abs(event.x - downX) > slop || abs(event.y - downY) > slop) park()
-                // A tap that never left the slop circle keeps following: it was
-                // a long-press pin drop or a marker tap, not a pan. That guard
-                // is GestureEnd's - it leaves an unparked camera alone.
-                MotionEvent.ACTION_UP -> {
-                    s.camAuthority = CameraAuthority.reduce(
-                        s.camAuthority,
-                        CameraAuthority.Action.GestureEnd(System.currentTimeMillis()),
-                    )
-                }
-            }
-            false
-        }
-        onDispose { mapView.setOnTouchListener(null) }
-    }
-
-    // Nothing rotates the map out from under a heading-up camera while navigating.
-    // The map has no compass (RetainedMap turns it off), and a two-finger brush
-    // parks the camera before it turns anything, so a stray rotation used to sit
-    // there — skewed, unlabelled and with no way back — until the rider drove off
-    // fast enough for FollowCamera to resume. Pinch and pan are untouched; only the
-    // rotation goes, which is what the head unit has always done
-    // (car/CarMapRenderer.kt). Off route it stays off too: the camera is still
-    // heading-up, and a reroute is not the moment to hand rotation back.
-    LaunchedEffect(mapLibreMap, s.navigating) {
-        mapLibreMap?.uiSettings?.isRotateGesturesEnabled = !s.navigating
-    }
-
-    // Driving off takes the camera back; the rule is FollowCamera's. The keys are
-    // derived booleans on purpose - keying on the collections themselves would
-    // restart this collector on every convoy vote.
-    LaunchedEffect(s.camAuthority.camSuspended, s.spinning, s.candidates.isEmpty(), spinOffer == null) {
-        if (!FollowCamera.shouldWatch(
-                camSuspended = s.camAuthority.camSuspended,
-                spinning = s.spinning,
-                hasCandidates = s.candidates.isNotEmpty(),
-                hasSpinOffer = spinOffer != null,
-            )
-        ) {
-            return@LaunchedEffect
-        }
-        TripTrackingService.lastFix.collect { fix ->
-            fix ?: return@collect
-            if (FollowCamera.shouldResume(
-                    speedMps = fix.speedMps,
-                    nowMs = System.currentTimeMillis(),
-                    lastGestureMs = s.camAuthority.lastGestureMs,
-                )
-            ) {
-                s.camAuthority = CameraAuthority.reduce(
-                    s.camAuthority,
-                    CameraAuthority.Action.DriveOffResumed,
-                )
-            }
-        }
-    }
+    MapCameraGestures(s = s, retained = retained, spinOffer = spinOffer)
 
     fun fetchLocation() {
         if (!hasLocationPermission(context)) return
@@ -698,31 +615,7 @@ fun MapScreen(
     // Convoy gap alerts speak past announceAloud's convoy gate (MapConvoyGap.kt).
     MapConvoyGapVoice(speak = { navVoice.speak(it) })
 
-    // Each fix only moves the targets; nothing touches the map here. This is
-    // what lets the camera loop below run uninterrupted — the old code drove
-    // animateTo() from an effect keyed on liveFix, so every fix cancelled the
-    // previous 350ms flight partway through and the map lurched.
-    LaunchedEffect(liveFix, defaultZoom) {
-        val fix = liveFix ?: return@LaunchedEffect
-        retained.camTarget = LatLon(fix.lat, fix.lon)
-        // Only while there is no road to take the heading from: once the marker
-        // loop below is drawing on the route, that loop owns this target and
-        // writes the bearing of the segment it snapped to, which is the
-        // direction of travel without the fix's noise on a straight or its lag
-        // through a junction. `retained.snappedAt` is that loop's own answer
-        // rather than a second reading of the same question here — two effects
-        // deciding it apart is how the camera ends up with no writer at all.
-        // Off route, or not navigating, the fix is all there is — and below
-        // 2 m/s a reported bearing is noise, so the last one is held.
-        if (retained.snappedAt == null && fix.bearingDeg != null && fix.speedMps > 2.0) {
-            retained.camTargetBearing = fix.bearingDeg
-        }
-        retained.camTargetZoom = NavEngine.cameraZoom(
-            defaultZoom.toDouble(),
-            fix.speedMps,
-            s.navProgress?.distanceToTurnMeters ?: Double.MAX_VALUE,
-        )
-    }
+    MapCameraTargets(s = s, retained = retained, liveFix = liveFix, defaultZoom = defaultZoom)
 
     // The speedometer ease, and the camera + position-dot loops, in MapCamera.kt.
     MapSpeedEase(retained = retained)
