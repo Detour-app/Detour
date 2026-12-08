@@ -246,7 +246,7 @@ def main():
         body = build_body(rng, bbox, band, profile, model, spin)
         try:
             path = request(args.router, body)
-        except urllib.error.HTTPError:
+        except (urllib.error.URLError, TimeoutError):
             errors += 1
             continue
         done += 1
@@ -261,7 +261,7 @@ def main():
                 if other["time"] <= 1.2 * path["time"]:
                     problems.append(("moto-motorway", 0, f"{motorway_share(path):.0%} motorway; without it "
                                      f"takes {other['time'] / path['time']:.2f}x the time"))
-            except urllib.error.HTTPError:
+            except (urllib.error.URLError, TimeoutError):
                 pass
         found += [(name, detail, line[index], route, body) for name, index, detail in problems]
 
