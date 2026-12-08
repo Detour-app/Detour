@@ -133,7 +133,7 @@ public class LiveController(
     {
         var length = 0;
         var oversized = false;
-        var type = WebSocketMessageType.Text;
+        WebSocketMessageType type;
 
         while (true)
         {
