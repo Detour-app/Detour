@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material3.Card
@@ -43,7 +42,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.jellemax.detour.R
 import com.jellemax.detour.audio.PushToTalk
@@ -154,13 +152,12 @@ internal fun SpeedHud(state: SpeedHudState, modifier: Modifier = Modifier) {
         ) {
             Text(
                 state.speedText,
-                fontSize = 36.sp,
-                lineHeight = 38.sp,
+                style = DetourType.hud,
                 // A wrapped or clipped "120" would read as 12 km/h while
                 // speeding: one line, shrunk to fit at a large font scale.
                 maxLines = 1,
                 softWrap = false,
-                autoSize = TextAutoSize.StepBased(minFontSize = 18.sp, maxFontSize = 36.sp),
+                autoSize = DetourType.hudAutoSize,
                 fontWeight = FontWeight.Bold,
                 color = onIsland,
                 modifier = Modifier.padding(top = 10.dp),
@@ -198,8 +195,7 @@ internal fun SpeedHud(state: SpeedHudState, modifier: Modifier = Modifier) {
                 )
                 Text(
                     average,
-                    fontSize = 17.sp,
-                    lineHeight = 19.sp,
+                    style = DetourType.stat,
                     fontWeight = FontWeight.Bold,
                     color = overAccent ?: onIsland,
                     modifier = Modifier.padding(top = 4.dp),

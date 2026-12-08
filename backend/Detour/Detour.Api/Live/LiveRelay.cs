@@ -81,6 +81,11 @@ public sealed class LiveRelay(ILogger<LiveRelay> logger) : ILiveRelay
         if (_connections.TryRemove(connection.UserId, out var previous))
         {
             logger.LogDebug("Replacing live connection for {UserId}", connection.UserId);
+
+            // Ended here rather than left to the old socket's Unregister, which returns early for
+            // a superseded connection and may in any case run after the new socket has started
+            // talking — a late ptt_end would then silence a live talker on every peer.
+            EndTalk(previous);
             _ = CloseQuietlyAsync(previous, "replaced by a newer connection");
         }
 
@@ -105,6 +110,10 @@ public sealed class LiveRelay(ILogger<LiveRelay> logger) : ILiveRelay
             _connections.TryRemove(new KeyValuePair<Guid, LiveConnection>(connection.UserId, connection));
 
         connection.CompleteOutbound();
+
+        // Before the wasCurrent check: a socket that drops mid-talk must end its session for the
+        // listeners whether or not it was still the rider's current one.
+        EndTalk(connection);
 
         // A superseded socket's rider is still here, on the connection that replaced it. Telling
         // peers they left would drop their marker until the next fix (#966). An evicted socket was
@@ -184,12 +193,87 @@ public sealed class LiveRelay(ILogger<LiveRelay> logger) : ILiveRelay
         // returns — which is the part callers actually depend on. Only the close frame is left to
         // finish on its own, for the same reason a replaced connection is closed off-path: a
         // socket whose send buffer has filled must not stall the request that evicted it.
-        if (connection.Part(groupId))
+        // Part before ending the talk: a ptt_start racing this re-checks the join after opening its
+        // session, so whichever runs second sees the other and the session cannot outlive the
+        // membership.
+        var stillJoinedElsewhere = connection.Part(groupId);
+        EndTalk(connection, groupId);
+
+        if (stillJoinedElsewhere)
             return Task.CompletedTask;
 
         _connections.TryRemove(new KeyValuePair<Guid, LiveConnection>(userId, connection));
         _ = CloseQuietlyAsync(connection, "membership revoked");
         return Task.CompletedTask;
+    }
+
+    /// <summary>
+    /// Opens a talk session on <paramref name="talker"/> and tells the session's opted-in members.
+    /// A session the talker already held for another convoy is ended first, so listeners never see
+    /// one rider talking in two places.
+    /// </summary>
+    internal void StartTalk(LiveConnection talker, TalkSession session)
+    {
+        var previous = talker.StartTalk(session);
+        if (previous is not null && previous.GroupId != session.GroupId)
+            AnnounceTalk(talker.UserId, previous, LiveFrameTypes.PttEnd);
+
+        // The join may have been dropped, or the socket replaced by a reconnect, while the
+        // membership query ran. Evict and Register both detach first and end second, so
+        // re-checking here after opening closes that window from this side.
+        if (!talker.IsJoinedTo(session.GroupId)
+            || !_connections.TryGetValue(talker.UserId, out var current)
+            || current != talker)
+        {
+            // Cleared without a ptt_end: this start was never announced, and a stray ptt_end from
+            // a replaced socket would silence the rider's new one if it is already talking.
+            talker.EndTalk(session.GroupId);
+            return;
+        }
+
+        AnnounceTalk(talker.UserId, session, LiveFrameTypes.PttStart);
+    }
+
+    /// <summary>
+    /// Ends <paramref name="talker"/>'s session — only the one for <paramref name="groupId"/>, when
+    /// given — and tells its opted-in members. A no-op if there is none, so every teardown path can
+    /// call it.
+    /// </summary>
+    internal void EndTalk(LiveConnection talker, Guid? groupId = null)
+    {
+        if (talker.EndTalk(groupId) is { } ended)
+            AnnounceTalk(talker.UserId, ended, LiveFrameTypes.PttEnd);
+    }
+
+    /// <summary>
+    /// Forwards one validated voice frame to the session's members that are connected, joined to
+    /// its convoy, opted into voice, and not the talker. Never goes through
+    /// <see cref="PublishToGroup"/>, which would wrap the bytes in JSON.
+    /// </summary>
+    internal void PublishVoice(Guid talkerId, TalkSession session, byte[] frame)
+    {
+        var outbound = new LiveBinary(frame);
+        foreach (var listener in VoiceListeners(talkerId, session))
+            listener.Enqueue(outbound);
+    }
+
+    private void AnnounceTalk(Guid talkerId, TalkSession session, string frameType)
+    {
+        var frame = new LiveMessage(new PttFrame(frameType, talkerId, session.GroupId));
+        foreach (var listener in VoiceListeners(talkerId, session))
+            listener.Enqueue(frame);
+    }
+
+    private IEnumerable<LiveConnection> VoiceListeners(Guid talkerId, TalkSession session)
+    {
+        foreach (var userId in session.MemberIds)
+        {
+            if (userId != talkerId
+                && _connections.TryGetValue(userId, out var connection)
+                && connection.VoiceOptIn
+                && connection.IsJoinedTo(session.GroupId))
+                yield return connection;
+        }
     }
 
     /// <summary>

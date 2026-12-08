@@ -42,7 +42,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.jellemax.detour.data.LatLon
@@ -226,7 +225,7 @@ fun CoverageMapScreen(onBack: () -> Unit) {
             }
             Text(
                 "Coverage",
-                style = MaterialTheme.typography.titleMedium.copy(fontSize = 18.sp),
+                style = DetourType.title,
                 fontWeight = FontWeight.SemiBold,
             )
         }
@@ -310,14 +309,14 @@ private fun CoverageBottomSheet(state: CoverageState, modifier: Modifier = Modif
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
                     state.exploredLabel,
-                    style = MaterialTheme.typography.headlineSmall.copy(fontSize = 22.sp),
+                    style = DetourType.stat,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.alignByBaseline(),
                 )
                 Text(
                     state.summarySuffix,
-                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
+                    style = DetourType.label,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.alignByBaseline(),
                 )
@@ -334,12 +333,12 @@ private fun CoverageBottomSheet(state: CoverageState, modifier: Modifier = Modif
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Text(
                         "0% driven",
-                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp),
+                        style = DetourType.caption,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Text(
                         "100% driven",
-                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp),
+                        style = DetourType.caption,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
