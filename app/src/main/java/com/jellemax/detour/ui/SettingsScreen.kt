@@ -1,64 +1,31 @@
 package com.jellemax.detour.ui
 
-import android.Manifest
-import android.content.Context
-import android.content.Intent
-import android.content.pm.PackageManager
-import android.os.Build
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Slider
-import androidx.compose.material3.Switch
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.res.stringResource
-import androidx.core.app.NotificationManagerCompat
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.jellemax.detour.R
-import com.jellemax.detour.ble.BleNavServer
-import com.jellemax.detour.data.syncQuietly
 import com.jellemax.detour.data.Settings
-import com.jellemax.detour.data.RoutingEncodedValue
-import com.jellemax.detour.data.RoutingSupport
 import com.jellemax.detour.nav.Destination
 import com.jellemax.detour.ui.settings.LicencesScreen
 import com.jellemax.detour.ui.settings.NotificationsSection
 import com.jellemax.detour.ui.settings.ProblemReportScreen
-import com.jellemax.detour.data.SyncClient
-import com.jellemax.detour.data.TraceStore
-import kotlinx.coroutines.launch
 
 /**
  * The title each Settings destination shows in its own top bar.
@@ -182,331 +149,8 @@ fun SettingsSpokeScreen(
     }
 }
 
-@Composable
-private fun navAppLabel(app: Settings.NavApp): String = when (app) {
-    Settings.NavApp.ASK -> stringResource(R.string.settings_nav_ask)
-    Settings.NavApp.IN_APP -> stringResource(R.string.settings_nav_in_app)
-    // Product names, the same in every language.
-    Settings.NavApp.GOOGLE_MAPS -> "Google Maps"
-    Settings.NavApp.WAZE -> "Waze"
-    Settings.NavApp.OTHER -> stringResource(R.string.settings_nav_other)
-}
-
-@Composable
-internal fun NavigationSection() {
-    val avoidHighways by Settings.avoidHighways.collectAsStateWithLifecycle()
-    val avoidSmallRoads by Settings.avoidSmallRoads.collectAsStateWithLifecycle()
-    val avoidTolls by Settings.avoidTolls.collectAsStateWithLifecycle()
-    val avoidFerries by Settings.avoidFerries.collectAsStateWithLifecycle()
-    val avoidUnpaved by Settings.avoidUnpaved.collectAsStateWithLifecycle()
-    // The last answer straight away, then the server's current one: opening
-    // this spoke is when a rider looks for these options, so it asks again
-    // rather than trusting an answer from before a graph rebuild.
-    var routingSupport by remember { mutableStateOf(RoutingSupport.known()) }
-    LaunchedEffect(Unit) {
-        runCatching { RoutingSupport.refresh() }
-        routingSupport = RoutingSupport.known()
-    }
-    val preferredNavApp = goNavApp()
-    val voiceGuidance by Settings.voiceGuidance.collectAsStateWithLifecycle()
-    SettingsSection(stringResource(R.string.settings_spoke_navigation)) {
-        Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(Modifier.weight(1f)) {
-                Text(stringResource(R.string.settings_voice), style = MaterialTheme.typography.bodyLarge)
-                Text(
-                    stringResource(R.string.settings_voice_hint),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            Switch(
-                checked = voiceGuidance,
-                onCheckedChange = { Settings.setVoiceGuidance(it) },
-            )
-        }
-        Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(Modifier.weight(1f)) {
-                Text(stringResource(R.string.settings_remembered_nav), style = MaterialTheme.typography.bodyLarge)
-                Text(
-                    stringResource(R.string.settings_remembered_nav_hint, navAppLabel(preferredNavApp)),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            if (preferredNavApp != Settings.NavApp.ASK) {
-                TextButton(onClick = { Settings.setPreferredNavApp(Settings.NavApp.ASK) }) {
-                    Text(stringResource(R.string.settings_reset))
-                }
-            }
-        }
-        AvoidRow(
-            title = stringResource(R.string.settings_avoid_highways),
-            hint = stringResource(R.string.settings_avoid_highways_hint),
-            checked = avoidHighways,
-            onCheckedChange = { Settings.setAvoidHighways(it) },
-        )
-        AvoidRow(
-            title = stringResource(R.string.settings_avoid_small_roads),
-            hint = stringResource(R.string.settings_avoid_small_roads_hint),
-            checked = avoidSmallRoads,
-            onCheckedChange = { Settings.setAvoidSmallRoads(it) },
-        )
-        AvoidRow(
-            title = stringResource(R.string.settings_avoid_tolls),
-            hint = stringResource(R.string.settings_avoid_tolls_hint),
-            checked = avoidTolls,
-            onCheckedChange = { Settings.setAvoidTolls(it) },
-            supported = RoutingEncodedValue.TOLL in routingSupport.orEmpty(),
-        )
-        AvoidRow(
-            title = stringResource(R.string.settings_avoid_ferries),
-            hint = stringResource(R.string.settings_avoid_ferries_hint),
-            checked = avoidFerries,
-            onCheckedChange = { Settings.setAvoidFerries(it) },
-            supported = RoutingEncodedValue.ROAD_ENVIRONMENT in routingSupport.orEmpty(),
-        )
-        AvoidRow(
-            title = stringResource(R.string.settings_avoid_unpaved),
-            hint = stringResource(R.string.settings_avoid_unpaved_hint),
-            checked = avoidUnpaved,
-            onCheckedChange = { Settings.setAvoidUnpaved(it) },
-            supported = RoutingEncodedValue.SURFACE in routingSupport.orEmpty(),
-        )
-    }
-}
-
-/**
- * One avoid switch. An option the routing server's graph can't express
- * ([supported] false) shows off and disabled, with the reason in place of its
- * hint, rather than being sent and failing every route (#587).
- */
-@Composable
-private fun AvoidRow(
-    title: String,
-    hint: String,
-    checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit,
-    supported: Boolean = true,
-) {
-    Row(
-        Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge)
-            Text(
-                if (supported) hint else stringResource(R.string.settings_avoid_unsupported),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        Switch(
-            checked = checked && supported,
-            onCheckedChange = onCheckedChange,
-            enabled = supported,
-        )
-    }
-}
-
-@Composable
-private fun FogSection(context: Context) {
-    val fogRadius by Settings.fogRadiusMeters.collectAsStateWithLifecycle()
-    val shareFog by Settings.shareFog.collectAsStateWithLifecycle()
-    var confirmReset by remember { mutableStateOf(false) }
-
-    SettingsSection(stringResource(R.string.settings_spoke_fog)) {
-        Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Text(stringResource(R.string.settings_reveal_radius), style = MaterialTheme.typography.bodyLarge)
-            Text(
-                "${fogRadius.toInt()} m",
-                style = MaterialTheme.typography.bodyLarge,
-                fontWeight = FontWeight.Bold,
-            )
-        }
-        Slider(
-            value = fogRadius,
-            onValueChange = { Settings.setFogRadiusMeters(it) },
-            valueRange = 100f..500f,
-        )
-        Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(Modifier.weight(1f)) {
-                Text(stringResource(R.string.settings_share_fog), style = MaterialTheme.typography.bodyLarge)
-                Text(
-                    stringResource(R.string.settings_share_fog_hint),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            Switch(
-                checked = shareFog,
-                onCheckedChange = {
-                    Settings.setShareFog(it)
-                    // Tell the server now: leaving it to the next trip sync
-                    // would keep serving traces after the switch went off.
-                    SyncClient.syncQuietly()
-                },
-            )
-        }
-    }
-
-    // Danger action at the bottom of its own spoke, same as before — just no
-    // longer sharing a card with the rest of the fog settings.
-    TextButton(onClick = { confirmReset = true }) {
-        Text(stringResource(R.string.settings_reset_explored), color = MaterialTheme.colorScheme.error)
-    }
-
-    if (confirmReset) {
-        ConfirmDialog(
-            title = stringResource(R.string.settings_reset_explored_title),
-            text = stringResource(R.string.settings_reset_explored_text),
-            confirmLabel = stringResource(R.string.settings_reset),
-            onConfirm = { TraceStore.clear() },
-            onDismiss = { confirmReset = false },
-        )
-    }
-}
-
-/**
- * Broadcasts turn-by-turn state over BLE for an external display (e.g. a
- * handlebar-mounted screen). Needs BLUETOOTH_CONNECT
- * (Android 12+ split BLUETOOTH into scoped runtime permissions) and
- * BLUETOOTH_ADVERTISE to advertise the phone as a connectable peripheral.
- */
-@Composable
-private fun ExternalDisplaySection() {
-    val context = LocalContext.current
-    val enabled by Settings.externalDisplayEnabled.collectAsStateWithLifecycle()
-    var hasPerm by remember {
-        mutableStateOf(
-            Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
-                (ContextCompat.checkSelfPermission(
-                    context, Manifest.permission.BLUETOOTH_CONNECT,
-                ) == PackageManager.PERMISSION_GRANTED &&
-                    ContextCompat.checkSelfPermission(
-                        context, Manifest.permission.BLUETOOTH_ADVERTISE,
-                    ) == PackageManager.PERMISSION_GRANTED),
-        )
-    }
-    val permLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestMultiplePermissions(),
-    ) { results ->
-        hasPerm = results.values.all { it }
-        if (hasPerm) {
-            Settings.setExternalDisplayEnabled(true)
-            BleNavServer.start(context)
-        }
-    }
-
-    SettingsSection(stringResource(R.string.settings_external_display)) {
-        Text(
-            stringResource(R.string.settings_external_display_hint),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        if (!hasPerm) {
-            TextButton(onClick = {
-                permLauncher.launch(
-                    arrayOf(
-                        Manifest.permission.BLUETOOTH_CONNECT,
-                        Manifest.permission.BLUETOOTH_ADVERTISE,
-                    ),
-                )
-            }) { Text(stringResource(R.string.settings_allow_bluetooth)) }
-            return@SettingsSection
-        }
-        Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(stringResource(R.string.settings_broadcast_external), style = MaterialTheme.typography.bodyLarge)
-            Switch(
-                checked = enabled,
-                onCheckedChange = {
-                    Settings.setExternalDisplayEnabled(it)
-                    if (it) BleNavServer.start(context) else BleNavServer.stop(context)
-                },
-            )
-        }
-    }
-}
-
-/**
- * Relays now-playing (title, artist, position, playback state) to the same
- * external display, sourced from [com.jellemax.detour.media.MediaListenerService].
- *
- * Unlike Bluetooth, this can't be requested as a runtime permission dialog —
- * "notification access" is an app-ops grant the user has to flip in system
- * Settings themselves. [NotificationManagerCompat.getEnabledListenerPackages]
- * is the only way to check whether it's already on; there's no callback for
- * when it changes, so the check re-runs on every recomposition after
- * returning from Settings ([ON_RESUME]).
- */
-@Composable
-private fun NowPlayingSection() {
-    val context = LocalContext.current
-    var hasAccess by remember {
-        mutableStateOf(
-            NotificationManagerCompat.getEnabledListenerPackages(context)
-                .contains(context.packageName),
-        )
-    }
-
-    val lifecycleOwner = LocalLifecycleOwner.current
-    DisposableEffect(lifecycleOwner) {
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) {
-                hasAccess = NotificationManagerCompat.getEnabledListenerPackages(context)
-                    .contains(context.packageName)
-            }
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
-    }
-
-    SettingsSection(stringResource(R.string.settings_now_playing)) {
-        Text(
-            stringResource(R.string.settings_now_playing_hint),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        if (!hasAccess) {
-            TextButton(onClick = {
-                // Fully qualified: this file already imports the app's own
-                // Settings object, which would otherwise shadow the platform one.
-                context.startActivity(
-                    Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS),
-                )
-            }) { Text(stringResource(R.string.settings_allow_notification_access)) }
-            return@SettingsSection
-        }
-        Text(
-            stringResource(R.string.settings_now_playing_enabled),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-    }
-}
-
-/** internal, not private: SettingsDiagnostics.kt is a second file in this
- *  package holding a section, because this one is already past the 1000-line
- *  limit. Duplicating the card there would let the two drift.
+/** internal, not private: the section files beside this one call it.
+ *  Duplicating the card in each would let them drift.
  *
  *  The header sits above the card, not inside it, so a settings group reads the
  *  same as the You screen's RIDES group — one design, one definition. The title

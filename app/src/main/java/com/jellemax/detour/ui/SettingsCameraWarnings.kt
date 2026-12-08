@@ -14,8 +14,8 @@ import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.jellemax.detour.data.Settings
 
-/** The Navigation spoke. Here rather than in SettingsScreen.kt, whose §8 size
- *  pin is why [NavigationSection] is internal. */
+/** The Navigation spoke. [NavigationSection] is internal because this calls it
+ *  from another file. */
 @Composable
 internal fun NavigationSpoke() {
     NavigationSection()
