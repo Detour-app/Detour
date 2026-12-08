@@ -27,7 +27,8 @@ private const val TAG = "PushToTalk"
  * §11.3): the mic is encoded to Opus with [OpusEncoder], one packet per 20 ms,
  * and each peer's packets are decoded and played by their own [VoicePlayer].
  * Batching packets into frames, and the flush on release, is the shared
- * relay's job. Behind `Features.pushToTalk` (off).
+ * relay's job. Behind `Features.pushToTalk`; [canTalk] gates the talk button
+ * and the mic prompt on top of it.
  *
  * `VOICE_COMMUNICATION`/`USAGE_VOICE_COMMUNICATION` plus
  * `MODE_IN_COMMUNICATION` (set by [com.jellemax.detour.convoy.ConvoyLiveService])

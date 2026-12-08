@@ -109,6 +109,7 @@ import com.jellemax.detour.obd2.Obd2Connection
 import com.jellemax.detour.obd2.Obd2ConnectionState
 import com.jellemax.detour.tracking.LocationSources
 import com.jellemax.detour.tracking.TripTrackingService
+import com.jellemax.detour.audio.PushToTalk
 import com.jellemax.detour.ble.BleNavServer
 import com.jellemax.detour.tracking.hasLocationPermission
 import com.jellemax.detour.ui.map.DimMapWhenIdle
@@ -847,17 +848,14 @@ fun MapScreen(
                 )
             }
 
-            // Hold-to-talk: only shown while a convoy's live relay is actually
-            // connected (see ConvoyLiveService, started from FriendsScreen).
-            // activeConvoyId != null is also required now that the same
-            // socket can be connected for a circle's notify-only join with
-            // no convoy at all - see the mic permission effect above.
-            // Gated on its own flag rather than on the relay's: the rebuilt relay
-            // carries positions and votes but drops voice frames, so a button
-            // shown here would transmit into nothing and read as a bug.
+            // Hold-to-talk: only while a convoy's relay is connected (see
+            // ConvoyLiveService) and a convoy is joined, not a circle's
+            // notify-only socket. Its own flag, and an Opus encoder (API 29+):
+            // a rider without one hears the convoy but gets no dead button.
             AnimatedVisibility(
                 visible = pushToTalkShown(
                     featureEnabled = Features.pushToTalk,
+                    canTalk = PushToTalk.canTalk(),
                     convoyConnected = convoyConnected,
                     hasActiveConvoy = activeConvoyId != null,
                 ),

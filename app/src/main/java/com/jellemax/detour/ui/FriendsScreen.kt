@@ -61,6 +61,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.jellemax.detour.R
+import com.jellemax.detour.audio.PushToTalk
 import com.jellemax.detour.auth.AuthBrowser
 import com.jellemax.detour.auth.PendingSignIn
 import com.jellemax.detour.convoy.ConvoyLiveService
@@ -584,10 +585,11 @@ private fun ConvoysSection() {
         pendingLiveConvoyId = null
     }
     fun goLive(convoyId: String) {
-        // Push-to-talk is off (Features.pushToTalk); asking for the mic to
-        // serve a button nobody can reach spends the user's one-time consent
-        // on a capability this build cannot deliver (#154).
-        if (!Features.pushToTalk ||
+        // With push-to-talk off (Features.pushToTalk) or no Opus encoder on
+        // this device (PushToTalk.canTalk), asking for the mic to serve a
+        // button nobody can reach spends the user's one-time consent on a
+        // capability that cannot be delivered (#154, #1185).
+        if (!Features.pushToTalk || !PushToTalk.canTalk() ||
             ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
             PackageManager.PERMISSION_GRANTED
         ) {

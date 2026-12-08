@@ -4,8 +4,8 @@ package com.jellemax.detour.data
  * Features that have no server behind them right now.
  *
  * The backend was rebuilt (`backend/`) and identity moved to the realm. The live
- * relay went with it and is back, so [liveRelay] is on again — everything except
- * voice, which the rebuilt relay accepts off the wire and drops.
+ * relay went with it and is back, so [liveRelay] is on again, and voice is back
+ * as Opus over binary frames ([pushToTalk]).
  *
  * The file stays because the shape is worth keeping: a button that silently does
  * nothing reads as a bug, while "temporarily disabled" reads as a plan. Both apps
@@ -21,9 +21,9 @@ object Features {
      * notifications. All three ride one WebSocket, per rider rather than per
      * group.
      *
-     * Push-to-talk is deliberately *not* covered by this flag: the relay drops
-     * voice frames rather than relaying them, so it needs its own decision and
-     * its own codec before it comes back. See [pushToTalk].
+     * Push-to-talk is deliberately *not* covered by this flag: it needs a
+     * codec the device may lack and a server that relays voice, so it has its
+     * own. See [pushToTalk].
      *
      * Plain vals rather than `const`: a const in a Kotlin object is exported to
      * Swift as a class member, an ordinary val as a property on `Features.shared`
@@ -32,11 +32,12 @@ object Features {
     val liveRelay = true
 
     /**
-     * Push-to-talk. Off until the relay carries voice again — raw 16 kHz PCM
-     * base64'd over JSON cost roughly 40 KB/s per talker per listener, so what
-     * comes back will be Opus over binary frames, not what this used to send.
+     * Push-to-talk: Opus packets over the relay's binary frames (BACKEND_SPEC
+     * §11.3), convoy only. On for Android, where the talk button also needs a
+     * device that can encode Opus (API 29+); a rider without one still hears
+     * the others. iOS has no voice path yet and does not read this.
      */
-    val pushToTalk = false
+    val pushToTalk = true
 
     /** Shown wherever one of those controls used to be. */
     val liveRelayNotice = "Feature is temporarily disabled"

@@ -100,21 +100,23 @@ class HomeIdlePredicatesTest {
         assertFalse(obd2FedThisTrip(tripStartMs = 1_000L, lastDataAtMs = null))
     }
 
-    @Test fun pushToTalkNeedsTheFlagTheRelayAndAConvoy() {
+    @Test fun pushToTalkNeedsTheFlagAnEncoderTheRelayAndAConvoy() {
         assertTrue(
-            pushToTalkShown(featureEnabled = true, convoyConnected = true, hasActiveConvoy = true),
+            pushToTalkShown(featureEnabled = true, canTalk = true, convoyConnected = true, hasActiveConvoy = true),
         )
         assertFalse(
-            pushToTalkShown(featureEnabled = false, convoyConnected = true, hasActiveConvoy = true),
+            pushToTalkShown(featureEnabled = false, canTalk = true, convoyConnected = true, hasActiveConvoy = true),
         )
-        // The rebuilt relay carries positions and votes but drops voice
-        // frames, so a connected socket alone does not imply the flag.
+        // No Opus encoder (API 26-28): the rider listens but has no button.
         assertFalse(
-            pushToTalkShown(featureEnabled = true, convoyConnected = false, hasActiveConvoy = true),
+            pushToTalkShown(featureEnabled = true, canTalk = false, convoyConnected = true, hasActiveConvoy = true),
+        )
+        assertFalse(
+            pushToTalkShown(featureEnabled = true, canTalk = true, convoyConnected = false, hasActiveConvoy = true),
         )
         // Connected for a circle's notify-only join, with no convoy at all.
         assertFalse(
-            pushToTalkShown(featureEnabled = true, convoyConnected = true, hasActiveConvoy = false),
+            pushToTalkShown(featureEnabled = true, canTalk = true, convoyConnected = true, hasActiveConvoy = false),
         )
     }
 }

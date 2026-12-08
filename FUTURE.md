@@ -21,10 +21,6 @@ still advertises finished work is worse than no list.
   a Mac session with the simulator or an iPhone, replaying
   `tools/mocklocation/routes/trajectcontrole.txt`. The car half is on the
   field-test checklist (#809). Notes: #34 (closed as parked).
-- **Push-to-talk, again.** The relay drops voice frames today. What comes back
-  will be Opus over binary frames rather than the base64'd PCM the old server
-  relayed at ~40 KB/s per talker per listener —
-  [§6.4](docs/CIRCLES_AND_CONVOYS.md#64-voice).
 - **Sign-in on iPhone.** Sign-in moved to the identity provider's own page in a
   browser and the iOS side of that was never written, so every account feature
   is unreachable there. `ASWebAuthenticationSession` plus PKCE is the missing

@@ -372,8 +372,12 @@ gets no voice traffic at all and cannot start a talk.
 
 Full rules are in [BACKEND_SPEC §11.3](BACKEND_SPEC.md#113-voice). Raw 16 kHz
 PCM base64'd into JSON, the old format, cost roughly 40 KB/s per talker per
-listener. Both apps read whether they offer voice from one shared feature flag,
-so neither can quietly disagree with the other about what works.
+listener.
+
+Android offers it behind the shared `Features.pushToTalk` flag (on). The talk
+button, and the microphone prompt, also need a device that can encode Opus
+(API 29+); a rider on API 26–28 still opts in and hears everyone else. iOS has
+no voice path yet: it never opts in, so the relay sends it no voice traffic.
 
 ### 6.5 The gate that matters most
 
