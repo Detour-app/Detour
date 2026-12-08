@@ -163,9 +163,20 @@ object LoopSpin {
      * ([minutes] null), [LoopDuration.pick]'s choice for a timed one. Null only
      * for an empty list.
      */
-    private fun bestOf(scored: List<Pair<RouteResult, Double>>, minutes: Float?): RouteResult? =
-        if (minutes == null) scored.maxByOrNull { it.second }?.first
-        else LoopDuration.pick(scored, minutes)?.first
+    private fun bestOf(scored: List<Pair<RouteResult, Double>>, minutes: Float?): RouteResult? {
+        val candidates = withoutUTurns(scored)
+        return if (minutes == null) candidates.maxByOrNull { it.second }?.first
+        else LoopDuration.pick(candidates, minutes)?.first
+    }
+
+    /**
+     * [scored] less the loops that still tell the rider to make a U-turn — one
+     * [LoopSpurs] could not trim (#1219) — unless that is every one of them: a
+     * loop with a U-turn is still a loop, and a spin never fails for it.
+     */
+    private fun withoutUTurns(scored: List<Pair<RouteResult, Double>>): List<Pair<RouteResult, Double>> =
+        scored.filterNot { (loop, _) -> loop.instructions.any { LoopSpurs.isUTurn(it.sign) } }
+            .ifEmpty { scored }
 
     /**
      * Rolls [ROLLS] independent round trips, each paired with its curviness
@@ -233,13 +244,13 @@ object LoopSpin {
         onLoop: suspend (Pair<RouteResult, Double>) -> Unit,
         onServerError: (String) -> Unit,
     ): RouteResult? {
-        val first = LoopDuration.pick(firstRolls, minutes)
+        val first = LoopDuration.pick(withoutUTurns(firstRolls), minutes)
         if (first != null && LoopDuration.fits(first.first, minutes)) return first.first
         val retryMeters = LoopDuration.rescaledMeters(
             minutes, LoopDuration.guessMeters(minutes), firstRolls.map { it.first },
         ) ?: return first?.first
         val retry = rollLoops(retryMeters, avoid, roll, onLoop, onServerError).orEmpty()
-        return LoopDuration.pick(firstRolls + retry, minutes)?.first
+        return bestOf(firstRolls + retry, minutes)
     }
 }
 
