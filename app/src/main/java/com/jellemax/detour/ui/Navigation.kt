@@ -30,6 +30,7 @@ import androidx.compose.material.icons.rounded.UTurnRight
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -47,7 +48,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.jellemax.detour.presentation.NavState
 import com.jellemax.detour.presentation.NavThenPill
 import kotlin.math.PI
@@ -269,7 +269,7 @@ fun SpeedLimitSign(text: String?, size: Dp = 64.dp, modifier: Modifier = Modifie
             text,
             color = Color.Black,
             fontWeight = FontWeight.Black,
-            fontSize = (size.value * 0.38f).sp,
+            style = LocalTextStyle.current.merge(DetourType.speedSign(size)),
             textAlign = TextAlign.Center,
         )
     }

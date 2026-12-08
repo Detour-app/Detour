@@ -8,11 +8,11 @@ cell, so they cannot connect), and checks a running GraphHopper's answers
 against the expectations.
 
     rules.py build <scenario-dir> <out-dir>   -> out-dir/rules.osm, out-dir/queries.json
-    rules.py check <queries.json> <gh-url>    -> one PASS/FAIL line per query; exit 1 on any FAIL
+    rules.py check <queries.json> <gh-url>    -> one PASS/FAIL/KNOWN line per query; exit 1 on any FAIL
 
 Standard library only. run.sh wires the two around a throwaway GraphHopper.
 
-Scenario format (one file per scenario, `#` starts a comment):
+Scenario format (one file per scenario, `# ` starts a comment):
 
     map:                      ASCII art until the first blank line. Each letter
       a                       a-z/A-Z is a node; every other character is
@@ -40,6 +40,10 @@ nearest letter) and instructions:
     says "Turn left"    some instruction's text contains this
     signs 0,-2,4        the instruction sign codes are exactly these
     max_speed "b c" 70  the max_speed detail on that stretch is 70 (null: none)
+
+`known "#123"` before an expectation marks an accepted failure, tracked in that
+issue: it prints KNOWN and doesn't fail the run. Once it passes, the run fails
+until the marker is removed.
 """
 
 from __future__ import annotations
@@ -67,11 +71,14 @@ CELLS_PER_ROW = 20
 GRID_X = 10.0
 GRID_Y = 20.0
 M_PER_DEG_LAT = 111_320.0
-# A polyline vertex further than this from every node is "between nodes"
-# (a shape point GraphHopper added, or a snapped start) and is skipped.
+# A node further than this from the polyline was not passed.
 NODE_MATCH_METERS = 3.0
 # The app's request (RoutingClient.routeViaRequest, no preferences).
 APP_DETAILS = ("max_speed", "roundabout", "road_class")
+
+
+# `#` then space or end of line, so `known "#123"` is not a comment.
+COMMENT = re.compile(r"(^|\s)#(\s.*|$)")
 
 
 class ScenarioError(ValueError):
@@ -131,7 +138,7 @@ def parse(text: str, name: str) -> Scenario:
     rest: list[tuple[int, str]] = []
     while i < len(lines):
         raw = lines[i]
-        stripped = raw.split("#", 1)[0].rstrip() if not raw.lstrip().startswith("#") else ""
+        stripped = COMMENT.sub("", raw).rstrip() if not raw.lstrip().startswith("#") else ""
         if stripped.strip() == "map:":
             i += 1
             while i < len(lines) and lines[i].strip():
@@ -223,8 +230,16 @@ def _validate_restrictions(sc: Scenario) -> None:
             _way_by_nodes(sc, r.via, where)
 
 
+def _split_known(words: list[str], where: str) -> tuple[str | None, list[str]]:
+    if words[:1] != ["known"]:
+        return None, words
+    if len(words) < 2 or not re.fullmatch(r"#\d+", words[1]):
+        raise ScenarioError(f"{where}: write `known \"#123\" <expectation>`")
+    return words[1], words[2:]
+
+
 def _parse_expectation(expect: str, where: str) -> tuple[str, list[str]]:
-    words = shlex.split(expect)
+    _, words = _split_known(shlex.split(expect), where)
     kinds = {"via": 1, "not": 2, "exactly": 1, "refused": 0, "says": 1, "signs": 1, "max_speed": 2}
     if not words or words[0] not in kinds:
         raise ScenarioError(f"{where}: unknown expectation {expect!r}")
@@ -255,6 +270,10 @@ def node_id(cell: int, letter: str) -> int:
 def build(scenarios: list[Scenario]) -> tuple[str, list[dict]]:
     """The .osm document and the queries, with coordinates, for `check`."""
     out = ['<?xml version="1.0" encoding="UTF-8"?>', '<osm version="0.6" generator="detour nav-bench">']
+    # OSM files list all nodes, then all ways, then all relations; GraphHopper
+    # refuses any other order, so each kind is collected across scenarios.
+    ways: list[str] = []
+    relations: list[str] = []
     queries = []
     for cell, sc in enumerate(scenarios):
         origin = cell_origin(cell)
@@ -272,29 +291,29 @@ def build(scenarios: list[Scenario]) -> tuple[str, list[dict]]:
         for k, w in enumerate(sc.ways):
             wid = cell * 1000 + k + 1
             way_ids[w.nodes] = wid
-            out.append(f'  <way id="{wid}" version="1">')
-            out += [f'    <nd ref="{node_id(cell, ch)}"/>' for ch in w.nodes]
-            out += [f"    <tag k={quoteattr(k2)} v={quoteattr(v)}/>" for k2, v in w.tags.items()]
-            out.append("  </way>")
+            ways.append(f'  <way id="{wid}" version="1">')
+            ways += [f'    <nd ref="{node_id(cell, ch)}"/>' for ch in w.nodes]
+            ways += [f"    <tag k={quoteattr(k2)} v={quoteattr(v)}/>" for k2, v in w.tags.items()]
+            ways.append("  </way>")
 
         def wid_of(nodes: str) -> int:
             return way_ids.get(nodes) or way_ids[nodes[::-1]]
 
         for k, r in enumerate(sc.restrictions):
             rid = cell * 1000 + k + 1
-            out.append(f'  <relation id="{rid}" version="1">')
-            out.append(f'    <member type="way" ref="{wid_of(r.from_way)}" role="from"/>')
+            relations.append(f'  <relation id="{rid}" version="1">')
+            relations.append(f'    <member type="way" ref="{wid_of(r.from_way)}" role="from"/>')
             if len(r.via) == 1:
-                out.append(f'    <member type="node" ref="{node_id(cell, r.via)}" role="via"/>')
+                relations.append(f'    <member type="node" ref="{node_id(cell, r.via)}" role="via"/>')
             else:
-                out.append(f'    <member type="way" ref="{wid_of(r.via)}" role="via"/>')
-            out.append(f'    <member type="way" ref="{wid_of(r.to_way)}" role="to"/>')
-            out.append('    <tag k="type" v="restriction"/>')
+                relations.append(f'    <member type="way" ref="{wid_of(r.via)}" role="via"/>')
+            relations.append(f'    <member type="way" ref="{wid_of(r.to_way)}" role="to"/>')
+            relations.append('    <tag k="type" v="restriction"/>')
             # A restriction:<vehicle> tag replaces the plain one.
             if not any(key.startswith("restriction:") for key in r.tags):
-                out.append(f"    <tag k=\"restriction\" v={quoteattr(r.kind)}/>")
-            out += [f"    <tag k={quoteattr(k2)} v={quoteattr(v)}/>" for k2, v in r.tags.items()]
-            out.append("  </relation>")
+                relations.append(f"    <tag k=\"restriction\" v={quoteattr(r.kind)}/>")
+            relations += [f"    <tag k={quoteattr(k2)} v={quoteattr(v)}/>" for k2, v in r.tags.items()]
+            relations.append("  </relation>")
         for q in sc.queries:
             queries.append({
                 "scenario": sc.name,
@@ -306,6 +325,7 @@ def build(scenarios: list[Scenario]) -> tuple[str, list[dict]]:
                 "expect": q.expectation,
                 "nodes": coords,
             })
+    out += ways + relations
     out.append("</osm>")
     return "\n".join(out) + "\n", queries
 
@@ -325,26 +345,28 @@ def request_url(base: str, q: dict) -> str:
     return base.rstrip("/") + "/route?" + urllib.parse.urlencode(params)
 
 
-def _dist_m(a: tuple[float, float], b: tuple[float, float]) -> float:
-    dlat = (a[0] - b[0]) * M_PER_DEG_LAT
-    dlon = (a[1] - b[1]) * M_PER_DEG_LAT * math.cos(math.radians(a[0]))
-    return math.hypot(dlat, dlon)
-
-
-def node_sequence(coordinates: list[list[float]], nodes: dict[str, list[float]]) -> tuple[str, list[int]]:
-    """Letters the polyline passes ([lon, lat] pairs), repeats collapsed, and
-    for each letter the polyline index it was matched at."""
-    seq, idx = [], []
-    for i, (lon, lat) in enumerate(coordinates):
-        best, best_d = None, NODE_MATCH_METERS
+def node_sequence(coordinates: list[list[float]], nodes: dict[str, list[float]]) -> tuple[str, list[float]]:
+    """Letters the polyline ([lon, lat] pairs) passes, repeats collapsed, and
+    for each the position it was passed at, in polyline indices (2.5: halfway
+    between vertex 2 and 3). Segments are matched, not just vertices:
+    GraphHopper drops a node on a straight stretch from the polyline."""
+    seq, pos = [], []
+    for i in range(max(len(coordinates) - 1, 1)):
+        a, b = coordinates[i], coordinates[min(i + 1, len(coordinates) - 1)]
+        m_lon = M_PER_DEG_LAT * math.cos(math.radians(a[1]))
+        bx, by = (b[0] - a[0]) * m_lon, (b[1] - a[1]) * M_PER_DEG_LAT
+        length2 = bx * bx + by * by
+        passed = []
         for ch, (nlat, nlon) in nodes.items():
-            d = _dist_m((lat, lon), (nlat, nlon))
-            if d <= best_d:
-                best, best_d = ch, d
-        if best is not None and (not seq or seq[-1] != best):
-            seq.append(best)
-            idx.append(i)
-    return "".join(seq), idx
+            px, py = (nlon - a[0]) * m_lon, (nlat - a[1]) * M_PER_DEG_LAT
+            t = min(1.0, max(0.0, (px * bx + py * by) / length2)) if length2 else 0.0
+            if math.hypot(px - t * bx, py - t * by) <= NODE_MATCH_METERS:
+                passed.append((t, ch))
+        for t, ch in sorted(passed):
+            if not seq or seq[-1] != ch:
+                seq.append(ch)
+                pos.append(i + t)
+    return "".join(seq), pos
 
 
 def judge(expect: str, status: int, body: dict, nodes: dict) -> tuple[bool, str]:
@@ -394,14 +416,23 @@ def fetch(url: str) -> tuple[int, dict]:
 
 
 def check(queries: list[dict], base: str, fetch_fn=fetch) -> int:
-    failures = 0
+    failures = known_failures = 0
     for q in queries:
         status, body = fetch_fn(request_url(base, q))
         ok, seen = judge(q["expect"], status, body, q["nodes"])
-        failures += not ok
-        verdict = "PASS" if ok else "FAIL"
+        known, _ = _split_known(shlex.split(q["expect"]), "check")
+        if known and not ok:
+            known_failures += 1
+            verdict = "KNOWN"
+        elif known:
+            failures += 1
+            verdict = "FAIL"
+            seen = f"passes now, drop `known \"{known}\"` ({seen})"
+        else:
+            failures += not ok
+            verdict = "PASS" if ok else "FAIL"
         print(f"{verdict}  {q['scenario']}:{q['line']}  {q['profile']}  {q['expect']}  -- {seen}")
-    print(f"\n{len(queries) - failures}/{len(queries)} passed")
+    print(f"\n{len(queries) - failures - known_failures}/{len(queries)} passed, {known_failures} known failures")
     return 1 if failures else 0
 
 

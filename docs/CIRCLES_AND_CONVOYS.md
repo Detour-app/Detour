@@ -35,7 +35,7 @@ with every other difference expressed as data.
 | Lifetime | Dies when the last member leaves | Persists, including while you are alone in it |
 | Cadence | Seconds | Minutes |
 | Position history | Nothing stored, ever | Latest fix per member, overwritten in place |
-| Voice | Allowed by the rules; not carried today (§6.4) | **Never** |
+| Voice | Opus over binary frames, to opted-in members (§6.4) | **Never** |
 | Shared destination vote | Yes | **No** |
 | Sharing switch | Connected means sharing | Opt-in per member, pausable |
 | Shared places, arrivals | — | Yes |
@@ -284,15 +284,15 @@ channel to flood.
 
 | `type` | Keys | Rules |
 |---|---|---|
-| `join` | `groupId` | Must be an accepted membership. Refusal comes back as `error`, worded the same whether the group is missing or you are not in it. |
+| `join` | `groupId`, optional `voice: "opus1"` | Must be an accepted membership. `voice` opts the socket into voice traffic (§6.4). Refusal comes back as `error`, worded the same whether the group is missing or you are not in it. |
 | `location` | `lat`, `lon`, optional `accuracyM`, `headingDeg`, `speedKmh`, `ts` | **No `groupId`.** One fix is one fix; fanning it out to every group the sender shares with is the relay's job, not the phone's. Dropped entirely if the sender has paused sharing. In a circle it also overwrites the sender's stored last fix. |
 | `spin_offer` | `groupId`, `candidates[]` of `{lat, lon, distanceM?, durationS?, name?}` | **Convoy only.** 1–3 candidates. One invalid candidate voids the whole frame — a rider must never vote on a sheet missing an option their peers can see. |
 | `spin_vote` | `groupId`, `index` | **Convoy only.** Index 0–2; anything else is dropped rather than relayed as a vote for a candidate nobody offered. |
 | `break_request` | `groupId`, `lat`, `lon` | **Convoy only.** Any rider may ask for a break (owner decision, #632). Dropped without a valid position. The relay keeps none: how long one stays on screen is the clients' call. |
 | `regroup_pin` | `groupId`, then either `lat`, `lon`, optional `label` (≤ 80 chars) to set, or `clear: true` | **Convoy only, host only** — the convoy's owner (owner decision, #632). Anyone else's is dropped, not answered with `error`, because `error` is what a client closes its socket on. A set without a valid position, or with a longer label, is dropped rather than read as a clear. |
 
-Voice frames (`ptt_start`, `ptt_audio`, `ptt_end`) are accepted off the wire and
-dropped, exactly as an unknown type is — see §6.4.
+Voice (`ptt_start`, `ptt_end`, and binary frames) is in §6.4. The old JSON
+`ptt_audio` is dropped like any unknown type.
 
 None of these frames name the sender at all — the socket is already
 authenticated to one rider, so there is nothing to carry. The account id only
@@ -356,12 +356,23 @@ it has been ridden with two riders.
 
 ### 6.4 Voice
 
-Push-to-talk is **not carried today**. The rules for it stand — convoy only,
-rejected for circles, one chunk bounded in size — but the relay drops the frames.
+Push-to-talk is convoy only, Opus packets in binary frames, relayed to the
+convoy's other connected members that opted in with `join`'s
+`"voice":"opus1"`, and never stored or logged. A socket that did not opt in
+gets no voice traffic at all and cannot start a talk.
 
-What comes back will be Opus over binary frames. Raw 16 kHz PCM base64'd into
-JSON cost roughly 40 KB/s per talker per listener, which is what made it worth
-deferring rather than porting. Both apps read this from one shared feature flag,
+- `ptt_start` / `ptt_end` `{groupId}` open and close a talk session; the relay
+  forwards them as `{type, user, groupId}`. A session also ends when the socket
+  closes, is replaced by a reconnect, or loses the membership. A circle's
+  `ptt_start` is dropped, not answered with `error`.
+- Up: `0x01` · 16-byte groupId · 1–6 × (`u16` BE length · Opus packet).
+  Down: `0x01` · 16-byte groupId · 16-byte sender id · the same packets.
+  Ids are RFC 4122 byte order. At most 4 KiB; anything malformed, or for a
+  convoy the socket is not talking in, is dropped silently.
+
+Full rules are in [BACKEND_SPEC §11.3](BACKEND_SPEC.md#113-voice). Raw 16 kHz
+PCM base64'd into JSON, the old format, cost roughly 40 KB/s per talker per
+listener. Both apps read whether they offer voice from one shared feature flag,
 so neither can quietly disagree with the other about what works.
 
 ### 6.5 The gate that matters most
@@ -488,7 +499,7 @@ degrades gracefully when the phone has no connectivity.
 ## 11. What is not built
 
 - **Push notifications.** No device tokens, no vendor push service (§6.3).
-- **Voice** (§6.4).
+- **Voice on the clients.** The relay carries it (§6.4); the apps do not yet.
 - **Convoy or circle history.** Nothing is written down for a convoy at all, and
   a circle keeps one row per member with no trail behind it. That is a decision,
   not a gap to fill.
