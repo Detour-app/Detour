@@ -78,7 +78,8 @@ def ring_exits(path, entry):
         return None
     passed = 0
     for index, node in junctions(path).items():
-        if entry < index < end and any(
+        # The entry vertex counts: a road can leave the ring where the route joins it.
+        if entry <= index < end and any(
             ok for i, ok in enumerate(node["entries"]) if i not in (node.get("in"), node.get("out"))
         ):
             passed += 1
@@ -109,12 +110,15 @@ def check(path, vias=0):
     for n, i in enumerate(ins):
         sign, start = i["sign"], i["interval"][0]
         if n and sign in TURNS:
-            angle = turn_angle(line, start)
-            if angle is not None:
-                if angle * sign < 0 and abs(angle) > 20:
-                    fail("sign-side", start, f"'{i['text']}' but the line turns {angle:+.0f} deg")
-                elif abs(sign) >= 2 and abs(angle) < 15:
-                    fail("sign-flat", start, f"'{i['text']}' but the line turns {angle:+.0f} deg")
+            # GraphHopper signs a turn from the first vertex on each side; a rider sees
+            # more road. A hit needs both readings to disagree with the sign.
+            near, far = turn_angle(line, start, 0.1), turn_angle(line, start)
+            if near is not None and far is not None:
+                turns = f"'{i['text']}' but the line turns {near:+.0f} deg, {far:+.0f} over 15 m"
+                if all(a * sign < 0 and abs(a) > 20 for a in (near, far)):
+                    fail("sign-side", start, turns)
+                elif abs(sign) >= 2 and all(abs(a) < 15 for a in (near, far)):
+                    fail("sign-flat", start, turns)
             node = nodes.get(start)
             if node and len(node["bearings"]) < 3:
                 fail("phantom-turn", start, f"'{i['text']}' where only {len(node['bearings'])} edges meet")
