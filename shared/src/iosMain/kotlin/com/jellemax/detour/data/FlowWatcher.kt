@@ -141,6 +141,16 @@ class SavedPlacesWatcher internal constructor(
         flow.collect { value = it; onChange() }
 }
 
+class SavedPlaceLabelsWatcher internal constructor(
+    private val flow: StateFlow<Map<Long, String>>,
+) : Watcher() {
+    var value: Map<Long, String> = flow.value
+        private set
+
+    override suspend fun collect(onChange: () -> Unit) =
+        flow.collect { value = it; onChange() }
+}
+
 class SavedRoutesWatcher internal constructor(
     private val flow: StateFlow<List<SavedRoute>>,
 ) : Watcher() {
@@ -438,6 +448,7 @@ object AuthFlows {
 /** Stores whose changes a screen needs to react to. */
 object StoreFlows {
     fun savedPlaces() = SavedPlacesWatcher(SavedPlaces.places)
+    fun savedPlaceLabels() = SavedPlaceLabelsWatcher(SavedPlaceLabels.labels)
     fun routes() = SavedRoutesWatcher(RouteStore.routes)
     fun traceVersion() = IntWatcher(TraceStore.version)
     fun friendFog() = TracesWatcher(FriendFog.traces)
