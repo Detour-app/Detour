@@ -44,17 +44,20 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.jellemax.detour.R
 import com.jellemax.detour.data.GeocodeResult
 import com.jellemax.detour.data.LatLon
 import com.jellemax.detour.data.SavedPlaceKind
+import com.jellemax.detour.data.SavedPlaceLabels
 import com.jellemax.detour.data.SavedPlaces
 import com.jellemax.detour.presentation.PlaceRow
 import com.jellemax.detour.presentation.PlacesPresenter
 import com.jellemax.detour.presentation.SearchState
 import com.jellemax.detour.presentation.placesStateFrom
+import com.jellemax.detour.tracking.TripTrackingService
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -67,7 +70,14 @@ fun SavedPlacesScreen(onBack: () -> Unit) {
     // PlacesPresenter.refresh() is `suspend` but never actually suspends — it
     // blocks on disk internally (SavedPlaces.ensureLoaded()), so this hop to
     // Dispatchers.IO is what keeps that off the main thread. See its KDoc.
-    LaunchedEffect(Unit) { withContext(Dispatchers.IO) { presenter.refresh() } }
+    // fillLabels() reverse-geocodes the places still without a label, after the
+    // load so the list shows (with coordinates for those) while it runs.
+    LaunchedEffect(Unit) {
+        withContext(Dispatchers.IO) {
+            presenter.refresh()
+            presenter.fillLabels()
+        }
+    }
 
     // The row list is derived here from SavedPlaces.places directly rather
     // than from presenter.state. add/rename/remove below are synchronous
@@ -78,7 +88,12 @@ fun SavedPlacesScreen(onBack: () -> Unit) {
     // change once, at the initial load) still gates the empty-state text
     // below so it doesn't flash before that first read completes.
     val places by SavedPlaces.places.collectAsStateWithLifecycle()
-    val rows = remember(places) { placesStateFrom(places) }
+    val labels by SavedPlaceLabels.labels.collectAsStateWithLifecycle()
+    // The distance on each row is measured from the tracker's last fix; with
+    // none yet the rows simply have no distance.
+    val fix by TripTrackingService.lastFix.collectAsStateWithLifecycle()
+    val here = fix?.let { LatLon(it.lat, it.lon) }
+    val rows = remember(places, labels, here) { placesStateFrom(places, labels, here) }
 
     var addOpen by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<PlaceRow?>(null) }
@@ -139,8 +154,11 @@ fun SavedPlacesScreen(onBack: () -> Unit) {
 
     if (addOpen) {
         AddPlaceDialog(
-            onSave = { name, location ->
-                SavedPlaces.add(name, location)
+            onSave = { name, picked ->
+                // The picked hit already names the place: label it now, no lookup.
+                val id = System.currentTimeMillis()
+                SavedPlaces.add(name, picked.location, id)
+                SavedPlaceLabels.put(id, picked.name)
                 addOpen = false
             },
             onDismiss = { addOpen = false },
@@ -187,7 +205,8 @@ private fun NoPlacesYet(modifier: Modifier = Modifier) {
 }
 
 /**
- * One saved place: icon, name, coordinate subtitle, and an overflow menu for
+ * One saved place: icon, name, where it is, the distance from the rider on the
+ * right when there is a fix, and an overflow menu for
  * rename/delete — reused inside [ListCard] with a divider between rows, the
  * same shell You's Rides list uses for its rows.
  *
@@ -233,6 +252,15 @@ private fun PlaceListRow(
             Text(
                 row.subtitle,
                 style = DetourType.caption,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        row.distanceMeters?.let {
+            Text(
+                formatDistanceKm(it),
+                style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
@@ -288,7 +316,7 @@ private fun placeSearchStatus(search: SearchState): Int? = when {
 /** Search an address, name it, save it. */
 @Composable
 private fun AddPlaceDialog(
-    onSave: (String, LatLon) -> Unit,
+    onSave: (String, GeocodeResult) -> Unit,
     onDismiss: () -> Unit,
 ) {
     var name by remember { mutableStateOf("") }
@@ -364,7 +392,7 @@ private fun AddPlaceDialog(
         confirmButton = {
             val chosen = picked
             TextButton(
-                onClick = { if (chosen != null) onSave(name, chosen.location) },
+                onClick = { if (chosen != null) onSave(name, chosen) },
                 enabled = chosen != null && name.isNotBlank(),
             ) { Text(stringResource(R.string.places_save)) }
         },
