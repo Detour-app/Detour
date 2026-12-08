@@ -488,7 +488,7 @@ private fun StatItem(label: String, value: String, modifier: Modifier = Modifier
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         Text(label, style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-        Text(value, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
+        Text(value, style = DetourType.stat, fontWeight = FontWeight.Bold,
             maxLines = 1)
     }
 }

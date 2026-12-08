@@ -65,7 +65,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.jellemax.detour.R
 import com.jellemax.detour.data.Friends
@@ -485,12 +484,12 @@ private fun RouteCardItem(
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
                     card.name,
-                    fontSize = 14.5.sp,
+                    style = DetourType.body,
                     fontWeight = FontWeight.SemiBold,
                 )
                 Text(
                     card.subtitle,
-                    fontSize = 12.sp,
+                    style = DetourType.caption,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
@@ -541,7 +540,7 @@ private fun RouteActionPill(opensExternally: Boolean, onClick: () -> Unit) {
         Text(
             stringResource(if (opensExternally) R.string.routes_open_in_maps else R.string.routes_ride),
             color = MaterialTheme.colorScheme.onPrimary,
-            fontSize = 12.5.sp,
+            style = DetourType.label,
             fontWeight = FontWeight.Bold,
             maxLines = 1,
         )

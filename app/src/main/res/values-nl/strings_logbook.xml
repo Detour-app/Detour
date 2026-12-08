@@ -169,12 +169,12 @@
     <string name="card_preview">Voorbeeld van de ritkaart</string>
     <string name="card_map_failed">De kaart voor deze ritkaart kon niet worden getekend — controleer je verbinding en kies dan een andere opmaak of een ander thema.</string>
     <string name="card_rendering">Voorbeeld maken…</string>
-    <string name="card_distance">AFSTAND</string>
-    <string name="card_duration">DUUR</string>
-    <string name="card_top_speed">TOPSNELHEID</string>
-    <string name="card_avg_speed">GEM. SNELHEID</string>
-    <string name="card_peak_lean">MAX. HELLING</string>
-    <string name="card_peak_g">MAX. G</string>
+    <string name="card_distance">Afstand</string>
+    <string name="card_duration">Duur</string>
+    <string name="card_top_speed">Topsnelheid</string>
+    <string name="card_avg_speed">Gem. snelheid</string>
+    <string name="card_peak_lean">Max. helling</string>
+    <string name="card_peak_g">Max. G</string>
 
     <!-- RoutesScreen.kt -->
     <string name="routes_ride">Rijden</string>

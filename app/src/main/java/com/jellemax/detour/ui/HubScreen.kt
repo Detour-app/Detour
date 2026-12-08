@@ -73,7 +73,7 @@ import kotlinx.coroutines.withContext
  * return here — the map is reached only from Hub's back arrow.
  *
  * Body is driven entirely by [YouPresenter]/[YouState] (built in an earlier
- * task): profile-or-guest card, a 4-cell stats row, and the RIDES list.
+ * task): profile-or-guest card, a 4-cell stats row, and the Rides list.
  * Friends and Circles hang off the map's home sheet, and so does Routes, so
  * none of them repeats here (#1024). Settings is reached from its list row.
  */
@@ -381,7 +381,7 @@ internal fun StatCell(value: String, label: String, modifier: Modifier = Modifie
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         Text(
-            value, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
+            value, style = DetourType.stat, fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.primary,
         )
         Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
