@@ -449,52 +449,7 @@ fun MapScreen(
 
     MapTapListeners(s, retained, visibleCandidates, spinOffer) { choose(it) }
 
-    // ---- spoken guidance ---------------------------------------------------
-    //
-    // The phone was the only navigating surface with no voice: the head unit and
-    // iOS have spoken turns since they shipped, while Settings.voiceGuidance had
-    // three consumers and two voices. Register decision 1, full parity.
-    //
-    // Declared up here rather than beside the nav loop because four call sites
-    // below need it — stopNavigation, startNavigation, the camera collector and
-    // the nav loop — and Kotlin resolves local declarations in order.
-    val navVoice = remember { NavVoice(context) }
-    DisposableEffect(Unit) {
-        onDispose {
-            // Not stop(): the engine connection and any held focus request
-            // outlive the composition otherwise. The car does the same in its
-            // onDestroy (car/NavScreen.kt:199-202).
-            navVoice.shutdown()
-        }
-    }
-    val announcer = remember { NavAnnouncer() }
-
-    // Muting has to cut the sentence already in flight, which is what the car's
-    // speaker button does (car/NavScreen.kt:479-480). A raw collect and not
-    // collectAsStateWithLifecycle: a mute has to land while the app is in the
-    // background, which is exactly where the lifecycle-aware copy stops
-    // updating.
-    LaunchedEffect(Unit) {
-        Settings.voiceGuidance.collect { on -> if (!on) navVoice.stop() }
-    }
-
-    fun announceAloud(text: String) {
-        // Read off the StateFlows rather than the composed state: the camera
-        // warning's collector runs while the app is backgrounded, and the
-        // composed copies do not update there.
-        if (!Settings.voiceGuidance.value) return
-        // A live convoy owns the output. ConvoyLiveService takes
-        // AUDIOFOCUS_GAIN_TRANSIENT for the whole convoy and registers no
-        // focus-change listener (convoy/ConvoyLiveService.kt:172-183), and puts
-        // the device into MODE_IN_COMMUNICATION routed to the speaker (:129,
-        // :149-161) — so a guidance prompt would not duck anything, it would
-        // talk over the riders you are talking to, through a route nobody has
-        // measured. activeConvoyId is the closest observable to "the service is
-        // running"; FriendsScreen.kt:681 records that the two are not exactly
-        // the same thing.
-        if (ConvoyLiveClient.activeConvoyId.value != null) return
-        navVoice.speak(text)
-    }
+    val voice = rememberMapGuidanceVoice()
 
     fun stopNavigation() {
         // Tears down guidance only. Whether the drive behind it ends is the
@@ -514,7 +469,7 @@ fun MapScreen(
         s.guidedTo = s.destination // #1027: no route preview for the pin just ridden to
         // Arrival, or the Exit button. Either way stop mid-sentence rather than
         // finishing a prompt for a turn that no longer matters.
-        navVoice.stop()
+        voice.navVoice.stop()
         retained.camTargetBearing = null
         // The marker goes back to the fix now rather than on the next frame the
         // loop runs: with the map parked, or the app away, that frame may be a
@@ -550,7 +505,7 @@ fun MapScreen(
         // distance — the same rule the car has, and the reason it exists is
         // that silence after pressing Start is indistinguishable from a broken
         // voice.
-        announcer.routeChanged()
+        voice.announcer.routeChanged()
         // Which of the three cases this is lives in map/NavStart, with tests.
         when (val start = navStart(s.destination, s.route)) {
             NavStart.UseExistingRoute -> beginGuidance(null)
@@ -599,9 +554,9 @@ fun MapScreen(
     )
 
     // The camera chime and the trajectcontrole section, in MapHazardAlerts.kt.
-    MapHazardAlerts(s = s, retained = retained, announceAloud = { announceAloud(it) })
+    MapHazardAlerts(s = s, retained = retained, announceAloud = { voice.announceAloud(it) })
     // Convoy gap alerts speak past announceAloud's convoy gate (MapConvoyGap.kt).
-    MapConvoyGapVoice(speak = { navVoice.speak(it) })
+    MapConvoyGapVoice(speak = { voice.navVoice.speak(it) })
 
     MapCameraTargets(s = s, retained = retained, liveFix = liveFix, defaultZoom = defaultZoom)
 
@@ -615,8 +570,8 @@ fun MapScreen(
     MapNavigationSession(
         s = s,
         scope = scope,
-        announcer = announcer,
-        announceAloud = { announceAloud(it) },
+        announcer = voice.announcer,
+        announceAloud = { voice.announceAloud(it) },
         // Arrival ends the drive: end the trip navigation started at once, not on a movement check.
         onArrive = {
             stopNavigation()
