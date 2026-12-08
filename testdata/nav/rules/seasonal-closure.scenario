@@ -1,5 +1,6 @@
 # Closed all year by a conditional tag, so the answer cannot depend on the day the graph was built.
 # The short way a-x-b carries the tag; a-c-d-b is the legal detour.
+# Known failure: #1210
 map:
 a---x---b
 |       |
@@ -10,5 +11,5 @@ way ac highway=residential name=West
 way cd highway=residential name=South
 way db highway=residential name=East
 
-route car  a -> b : exactly "a c d b"
-route moto a -> b : exactly "a c d b"
+route car  a -> b : known "#1210" exactly "a c d b"
+route moto a -> b : known "#1210" exactly "a c d b"

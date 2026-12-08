@@ -4,6 +4,9 @@ judges a GraphHopper answer. No router needed; run with
     python3 -m unittest discover -s tools/nav-bench
 """
 
+import contextlib
+import io
+import math
 import json
 import unittest
 import xml.etree.ElementTree as ET
@@ -80,6 +83,10 @@ restriction no_left_turn from=bcd via=c to=ca
         with self.assertRaisesRegex(rules.ScenarioError, "split the way"):
             rules.parse(text, "bad")
 
+    def test_a_known_issue_number_is_not_read_as_a_comment(self):
+        sc = rules.parse('map:\na-b\n\nway ab highway=residential  # note\nroute car a -> b : known "#12" refused\n', "k")
+        self.assertEqual(sc.queries[0].expectation, 'known "#12" refused')
+
     def test_an_unknown_expectation_is_refused(self):
         with self.assertRaises(rules.ScenarioError):
             rules.parse(SIMPLE.replace("refused", "teleports"), "bad")
@@ -99,7 +106,13 @@ class BuildTest(unittest.TestCase):
     def test_scenarios_land_in_cells_far_apart(self):
         a = rules.cell_origin(0)
         b = rules.cell_origin(1)
-        self.assertGreater(rules._dist_m(a, b), 5_000)
+        self.assertGreater(math.hypot((a[0] - b[0]) * 111_320, (a[1] - b[1]) * 69_000), 5_000)
+
+    def test_all_nodes_come_before_all_ways_and_all_relations(self):
+        scenarios = rules.load_dir(SCENARIOS)
+        osm, _ = rules.build(scenarios)
+        kinds = [child.tag for child in ET.fromstring(osm)]
+        self.assertEqual(kinds, sorted(kinds, key=["node", "way", "relation"].index))
 
     def test_tags_and_queries_carry_through(self):
         osm, queries = rules.build([rules.parse(SIMPLE, "simple")])
@@ -142,6 +155,11 @@ class JudgeTest(unittest.TestCase):
         body["paths"][0]["points"]["coordinates"].insert(1, [(a[0] + c[0]) / 2, (a[1] + c[1]) / 2])
         self.assertTrue(rules.judge('exactly "a c d b"', 200, body, nodes)[0])
 
+    def test_a_node_the_polyline_dropped_from_a_straight_stretch_still_counts(self):
+        coords = [[2.0, 51.5], [2.002, 51.5]]
+        nodes = {"a": (51.5, 2.0), "b": (51.5, 2.001), "c": (51.5, 2.002), "x": (51.5001, 2.001)}
+        self.assertEqual(rules.node_sequence(coords, nodes), ("abc", [0.0, 0.5, 1.0]))
+
     def test_refused_means_http_400(self):
         nodes = rules.build([self.sc])[1][0]["nodes"]
         self.assertTrue(rules.judge("refused", 400, {"message": "no path"}, nodes)[0])
@@ -161,6 +179,13 @@ class JudgeTest(unittest.TestCase):
         self.assertTrue(rules.judge('max_speed "x b" null', 200, body, nodes)[0])
         self.assertFalse(rules.judge('max_speed "a x" 50', 200, body, nodes)[0])
         self.assertFalse(rules.judge('max_speed "c d" 50', 200, body, nodes)[0])
+
+    def test_a_known_failure_passes_the_run_until_it_is_fixed(self):
+        query = {"scenario": "s", "line": 1, "profile": "car", "from": (51.5, 2.0), "to": (51.5, 2.1),
+                 "heading": None, "expect": 'known "#12" refused', "nodes": {}}
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(rules.check([query], "http://x", lambda _: (500, {})), 0)
+            self.assertEqual(rules.check([query], "http://x", lambda _: (400, {})), 1)
 
     def test_check_reports_and_exits_non_zero_on_a_failure(self):
         _, queries = rules.build([self.sc])
