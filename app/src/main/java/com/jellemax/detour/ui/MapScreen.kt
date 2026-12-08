@@ -32,7 +32,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -54,7 +53,6 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.google.android.gms.location.Priority
 import com.jellemax.detour.R
-import com.jellemax.detour.audio.NavVoice
 import com.jellemax.detour.data.Features
 import com.jellemax.detour.net.ConvoyLiveClient
 import com.jellemax.detour.data.Account
@@ -63,7 +61,6 @@ import com.jellemax.detour.data.ConvoysStore
 import com.jellemax.detour.data.FollowedRoute
 import com.jellemax.detour.data.LatLon
 import com.jellemax.detour.data.NamedMemberFix
-import com.jellemax.detour.data.NavAnnouncer
 import com.jellemax.detour.data.PoiKind
 import com.jellemax.detour.data.RoadRoulette
 import com.jellemax.detour.data.RouteCandidate
