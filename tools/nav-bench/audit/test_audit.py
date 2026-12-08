@@ -39,6 +39,37 @@ class CheckTest(unittest.TestCase):
         p["instructions"][1]["sign"] = -2
         self.assertEqual(["sign-side"], names(p))
 
+    def test_short_jog_at_the_junction_is_a_turn(self):
+        # 5 m east at the junction, then north again: flat over 15 m, a right turn at the vertex.
+        line = [[6.0, 49.999], [6.0, 50.0], [6.00007, 50.0], [6.00007, 50.001]]
+        total = audit.length(line, 0, 3)
+        p = path(points={"coordinates": line}, distance=total, instructions=[
+            {"sign": 0, "interval": [0, 1], "distance": audit.length(line, 0, 1), "text": "Continue"},
+            {"sign": 2, "interval": [1, 3], "distance": audit.length(line, 1, 3), "text": "Turn right"},
+            {"sign": 4, "interval": [3, 3], "distance": 0, "text": "Arrive"},
+        ])
+        p["details"]["max_speed"] = [[0, 3, 50]]
+        self.assertEqual([], names(p))
+
+    def test_jog_that_bends_left_later_is_still_a_right(self):
+        # Right at the vertex, then north-west: left over 15 m, so only the far reading disagrees.
+        line = [[6.0, 49.999], [6.0, 50.0], [6.00007, 50.0], [5.99974, 50.0003]]
+        p = path(points={"coordinates": line}, distance=audit.length(line, 0, 3), instructions=[
+            {"sign": 0, "interval": [0, 1], "distance": audit.length(line, 0, 1), "text": "Continue"},
+            {"sign": 2, "interval": [1, 3], "distance": audit.length(line, 1, 3), "text": "Turn right"},
+            {"sign": 4, "interval": [3, 3], "distance": 0, "text": "Arrive"},
+        ])
+        p["details"]["max_speed"] = [[0, 3, 50]]
+        self.assertLess(audit.turn_angle(line, 1), -20)
+        self.assertEqual([], names(p))
+
+    def test_turn_on_a_straight_line(self):
+        p = path()
+        p["points"]["coordinates"][2] = [6.0, 50.001]
+        p["distance"] = audit.length(p["points"]["coordinates"], 0, 2)
+        p["instructions"][1]["distance"] = p["distance"] - p["instructions"][0]["distance"]
+        self.assertEqual(["sign-flat"], names(p))
+
     def test_turn_where_two_edges_meet(self):
         p = path()
         p["details"]["intersection"][0][2] = {"bearings": [90, 180], "entries": [True, False]}
@@ -57,10 +88,14 @@ class CheckTest(unittest.TestCase):
         self.assertEqual(["car-access"], names(p))
 
     def test_ring_exit_count(self):
-        node = {"bearings": [0, 90, 180], "entries": [True, True, False], "in": 2, "out": 1}
-        p = {"details": {"roundabout": [[1, 4, True]], "intersection": [[1, 2, node], [2, 3, node], [3, 4, node]]}}
+        side = {"bearings": [0, 90, 180], "entries": [True, True, False], "in": 2, "out": 0}
+        ring = {"bearings": [0, 90, 180], "entries": [True, False, False], "in": 2, "out": 0}
+        p = {"details": {"roundabout": [[1, 4, True]], "intersection": [[1, 2, ring], [2, 3, side], [3, 4, side]]}}
         # Vertices 2 and 3 each pass one side road, then the exit taken at 4.
         self.assertEqual(3, audit.ring_exits(p, 1))
+        # A side road at the entry vertex itself is an exit too.
+        p["details"]["intersection"][0][2] = side
+        self.assertEqual(4, audit.ring_exits(p, 1))
 
 
 if __name__ == "__main__":

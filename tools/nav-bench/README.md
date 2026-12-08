@@ -100,7 +100,10 @@ python3 tools/nav-bench/audit/test_audit.py
 Route `<seed>:<n>` in the report is reproducible, and each example lists its
 request. Random points outside the extract are counted as unroutable.
 
-A hit is a lead, not a verdict: read the junction before filing it. The
+A hit is a lead, not a verdict: read the junction before filing it.
+`sign-side` and `sign-flat` need the turn to disagree both at the vertex (what
+GraphHopper measures) and over 15 m. `speed-coverage` mostly means the roads
+carry no `maxspeed` tag, not that an instruction is wrong. The
 junction, roundabout-exit and street-name checks use GraphHopper's own path
 details, so they do not test the graph against OSM. Not built yet: the
 reference router, road-name checks against OSM, and a nightly schedule.
