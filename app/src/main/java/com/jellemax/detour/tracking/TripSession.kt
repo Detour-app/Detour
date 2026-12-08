@@ -32,15 +32,17 @@ import kotlin.math.roundToLong
  * One trip's own recorded state, and the two ends of its life: [begin] arms a
  * fresh set of accumulators, [end] turns them into the [Trip] that is written
  * to disk. What sits between the two — the per-fix pipeline that folds each
- * location fix into these accumulators — stays on [TripTrackingService], which
- * is why every field here is `internal` rather than `private`. The exception is
- * the trip's moments (#444): the counters, peaks and events that must agree
- * with each other are advanced together by the `on*`/`record*` methods here,
- * which the service calls once its own gates have passed.
+ * location fix into these accumulators — lives in [TripFixPipeline], driven by
+ * [TripTrackingService], which is why every field here is `internal` rather
+ * than `private`. The exception is the trip's moments (#444): the counters,
+ * peaks and events that must agree with each other are advanced together by
+ * the `on*`/`record*` methods here, which the pipeline and the service call
+ * once their own gates have passed.
  *
  * That `internal` is Kotlin's minimum for "another file in this module can see
  * it", not an invitation: the only instance of this class is held in a private
- * field of the service, so nothing outside the service can reach one. The
+ * field of the service (and of the service's private [TripFixPipeline]), so
+ * nothing outside the service can reach one. The
  * service's own [TripTrackingService.stats] StateFlow — the trip's *published*
  * surface, which the map, the car screens and the convoy client all collect —
  * deliberately stays on the service and is not mirrored here.

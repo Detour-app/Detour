@@ -1,0 +1,14 @@
+# Cars banned, motorcycles allowed. Suspected to fail for moto, for the same reason.
+# The short way a-x-b carries the tag; a-c-d-b is the legal detour.
+map:
+a---x---b
+|       |
+c-------d
+
+way axb highway=residential motorcar=no motorcycle=yes name=Tagged
+way ac highway=residential name=West
+way cd highway=residential name=South
+way db highway=residential name=East
+
+route car  a -> b : exactly "a c d b"
+route moto a -> b : exactly "a x b"

@@ -1378,7 +1378,7 @@ limit they are compared against. **Three** consumers read them:
 `shared/…/presentation/TripHudState.kt`'s `speedHudStateFrom`, which the phone island's call site
 in `MapScreen.kt` now leaves at its default; `car/CarMapRenderer.kt`, which paints its own dial
 onto a `Canvas` rather than sharing the composable and so needs the answer itself rather than the
-state; and `tracking/TripTrackingService.kt`'s `updateSpeedLimit`, which folds the same answer
+state; and `tracking/TripFixPipeline.kt`'s `updateSpeedLimit`, which folds the same answer
 into the recorded `secondsOverLimit`.
 
 **Pointer corrected.** This named `ui/MapHud.kt`'s `SpeedHud` as the phone's consumer. It was, for
@@ -2162,8 +2162,8 @@ hard events and stops happened. Android has recorded them since #444; iOS saved 
 (`onSpeedFix`, `onHeadingFix`, `onLeanSample`) and `StopDetector.onFix`, all in `shared/`. What
 each surface owns is the **gates around those calls**, and those are the copy:
 
-- Android — `app/…/tracking/TripTrackingService.kt` `detectHardEvents` and `recordLean`, folding
-  into `app/…/tracking/TripSession.kt`.
+- Android — `app/…/tracking/TripFixPipeline.kt` `detectHardEvents` and
+  `app/…/tracking/TripTrackingService.kt` `recordLean`, folding into `app/…/tracking/TripSession.kt`.
 - iOS — `iosApp/Detour/TripRecorder.swift:387` `detectHardEvents`, `:557` `recordLean`, and the
   latch drop at `:529`.
 
@@ -3310,6 +3310,38 @@ check 'the phone snaps forward only on a planned or closing line' 1 \
     "$(grep -c 'vias.isEmpty() && !ViaStops.closes(line)' app/src/main/java/com/jellemax/detour/ui/MapScreenState.kt)"
 check 'iOS still takes the nearest point on the whole route' 1 \
     "$(grep -c 'NavEngine.shared.progress(route: route, pos: here)' iosApp/Detour/NavScreen.swift)"
+```
+
+---
+
+## 46. Saved places rows: Android shows where a place is and how far, iOS still shows coordinates
+
+**New with `#1155`** — recorded because iOS is parked (owner decision 2026-10-27) and the data is
+shared.
+
+**What.** Android's Saved places row subtitle is the place's label — "Kerkstraat, Gent", the
+geocoder name without its country (`shortPlaceLabel`) — and the distance from the tracker's last
+fix sits on the right. The labels live in `SavedPlaceLabels` (`saved_place_labels.json`, local
+only, never synced): set from the picked search hit when a place is added on the screen, and
+reverse-geocoded once for every place without one each time the list opens
+(`PlacesPresenter.fillLabels`). Coordinates show only while a place has no label.
+
+**Copies.** The mapping is shared: `placesStateFrom(places, labels, here)` in
+`shared/…/presentation/PlacesState.kt`. iOS's `SavedPlacesScreen.swift` does not call it; it
+formats `"%.5f, %.5f"` itself and has no position or labels. `StoreFlows.savedPlaceLabels()`
+already exposes `SavedPlaceLabels.labels` to Swift.
+
+**Verdict: bug — iOS follows.** Not a product question: render rows through `placesStateFrom`,
+call `fillLabels` on appear, and label a place on save when iOS is unparked.
+
+**Fence.**
+
+```sh
+# Entry 46 — saved place labels. Measured against this entry's commit.
+check 'Android saved places rows map labels and distance' 1 \
+    "$(grep -c 'placesStateFrom(places, labels, here)' app/src/main/java/com/jellemax/detour/ui/SavedPlacesScreen.kt)"
+check 'iOS saved places rows still print coordinates' 1 \
+    "$(grep -c '"%.5f, %.5f"' iosApp/Detour/SavedPlacesScreen.swift)"
 ```
 
 ---

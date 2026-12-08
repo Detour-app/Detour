@@ -225,13 +225,19 @@ class CircleNotifyService : Service() {
             // its own broadcast; this just
             // means a bug on that side can never surface as self-spam here.
             if (relay.event.riderId == Account.riderId.value) return@collect
+            // Already shown by a catch-up that saw the stored row first.
+            if (CircleNotifyPolicy.unseen(listOf(relay.event), CircleEvents.deliveryCursor(relay.groupId)).isEmpty()) {
+                return@collect
+            }
             PlaceNotifications.notify(
                 this,
                 relay.groupId,
                 relay.event,
                 displayNameFor(relay.groupId, relay.event.riderId),
             )
-            CircleEvents.setLastSeenEventTsMs(relay.groupId, relay.event.tsMs)
+            // Forward-only and capped at now: a late or fast-clocked frame must not
+            // drag the catch-up marker anywhere it would hide other events (#1143).
+            CircleEvents.markDelivered(relay.groupId, listOf(relay.event), System.currentTimeMillis())
         }
     }
 

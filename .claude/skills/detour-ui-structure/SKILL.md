@@ -78,7 +78,7 @@ Worked examples from one run, past the mechanical proxy and into the real answer
 | `FogView.kt` | yes | `MapScreen.kt`, `RetainedMap.kt`, `MapCircleMembers.kt` — `Map` only | `ui/map/` |
 | `RiderCard.kt` | yes (`RiderCardState`, from `presentation/`) | one call site today | `Map`'s own package — promote to shared component only when a second destination actually calls it (#294 would be that second caller, if it lands) |
 | `BadgesScreen.kt`, `HistoryScreen.kt`, `ProfileScreen.kt`, `Obd2PairingScreen.kt` | yes | one `Destination` each | that destination's own package |
-| `SettingsScreen.kt`, `SettingsHub.kt`, `SettingsServers.kt`, `SettingsDiagnostics.kt` | yes | `Settings` and its spokes only | `ui/settings/` |
+| `SettingsScreen.kt`, `SettingsHub.kt`, `SettingsServers.kt`, `SettingsDiagnostics.kt`, `SettingsAppearanceMap.kt`, `SettingsTracking.kt`, `SettingsVehicles.kt`, `SettingsNavigation.kt`, `SettingsFog.kt`, `SettingsDisplaysMedia.kt` | yes | `Settings` and its spokes only | `ui/settings/` |
 | `MapScreen.kt`, `MapCamera.kt`, `MapBottom.kt`, `MapCircleMembers.kt`, `MapDialogs.kt`, `MapHazardAlerts.kt`, `MapHazardPrefetch.kt`, `MapNavigation.kt`, `MapPermissions.kt`, `MapScreenState.kt`, `HomeSheet.kt`, `RideSheet.kt`, `SpinCards.kt`, `SpinResultHolder.kt`, `SpinShare.kt`, `SearchIsland.kt`, `CandidatesCard.kt`, `NavigationDock.kt`, `NavAppLaunch.kt` | yes | `Map` only (stage 1 of the `MapScreen` refactor already grouped these — see `detour-file-split`) | `ui/map/` |
 
 Not exhaustive — `RetainedMap.kt`, `Navigation.kt`, `Format.kt`, `TravelModeIcon.kt`,
