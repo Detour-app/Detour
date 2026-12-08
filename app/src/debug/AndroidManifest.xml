@@ -53,6 +53,13 @@
             </intent-filter>
         </receiver>
 
+        <!-- Push-to-talk's Opus encode -> voice frame -> decode loop on one
+             device (#1184). Exported for adb, debug builds only, as above. -->
+        <receiver
+            android:name="com.jellemax.detour.audio.DebugVoiceLoopbackReceiver"
+            android:exported="true"
+            tools:ignore="ExportedReceiver" />
+
         <service
             android:name="com.jellemax.detour.update.UpdateDownloadService"
             android:foregroundServiceType="dataSync"
