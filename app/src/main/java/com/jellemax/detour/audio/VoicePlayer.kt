@@ -4,6 +4,7 @@ import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
 import android.util.Log
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.BufferOverflow
@@ -76,8 +77,15 @@ internal class VoicePlayer(scope: CoroutineScope, private val onDone: (VoicePlay
                 val packets = withTimeoutOrNull(IDLE_RELEASE_MS) { queue.receiveCatching().getOrNull() } ?: break
                 packets.forEach { decoder.decode(it, write) }
             }
+            // Closed now, not in finally: a frame offered during the playout
+            // below must get `false` and a fresh player, not vanish here.
+            queue.close()
             decoder.drainToEnd(write)
             awaitPlayout(writtenFrames)
+        } catch (e: CancellationException) {
+            // Session over: CancellationException is an IllegalStateException,
+            // so it has to pass through before the catch below swallows it.
+            throw e
         } catch (e: IllegalStateException) {
             // inline: a codec or track error (MediaCodec.CodecException is one)
             // ends this talker's burst; their next packet opens a fresh pair.

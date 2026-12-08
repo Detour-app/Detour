@@ -43,7 +43,7 @@ import kotlin.random.Random
 class DebugVoiceLoopbackReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
-        val seconds = intent.getIntExtra(EXTRA_SECONDS, DEFAULT_SECONDS)
+        val seconds = intent.getIntExtra(EXTRA_SECONDS, DEFAULT_SECONDS).coerceIn(REPORT_EVERY_S, MAX_SECONDS)
         when (intent.getStringExtra(EXTRA_MODE) ?: MODE_TONE) {
             MODE_MIC -> {
                 val granted = context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) ==
@@ -184,7 +184,8 @@ class DebugVoiceLoopbackReceiver : BroadcastReceiver() {
                 }
             }
         }
-        val started = PushToTalk.startCapture(onStart = {}) { packet -> synchronized(wire) { wire.add(packet, deliver) } }
+        val token = PushToTalk.press()
+        val started = PushToTalk.startCapture(token, onStart = {}) { packet -> synchronized(wire) { wire.add(packet, deliver) } }
         if (!started) {
             Log.e(TAG, "mic capture did not start")
             return
@@ -199,7 +200,7 @@ class DebugVoiceLoopbackReceiver : BroadcastReceiver() {
                 count = 0
             }
         }
-        PushToTalk.stopCapture()
+        PushToTalk.stopCapture(token)
         synchronized(wire) { wire.flush(deliver) }
         player.finish()
         meter?.release()
@@ -218,6 +219,7 @@ class DebugVoiceLoopbackReceiver : BroadcastReceiver() {
         const val MODE_TONE = "tone"
         const val MODE_MIC = "mic"
         const val DEFAULT_SECONDS = 60
+        const val MAX_SECONDS = 300
         const val REPORT_EVERY_S = 5
         const val PACKETS_PER_FRAME = 5
         const val MS_PER_SECOND = 1_000

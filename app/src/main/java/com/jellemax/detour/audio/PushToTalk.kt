@@ -41,88 +41,137 @@ object PushToTalk {
 
     fun canTalk(): Boolean = encoderAvailable
 
-    private var recordThread: Thread? = null
-    @Volatile private var recording = false
-    /** The AudioRecord the record thread currently owns, if any. Exposed so
-     *  [stopCapture] can call [AudioRecord.stop] on it directly - that's
-     *  what unblocks a `read()` call the record thread may be parked in,
-     *  rather than hoping the join timeout is enough. */
-    @Volatile private var activeRecord: AudioRecord? = null
+    /** One press's open mic. [running] is per capture, not global, so a
+     *  superseded capture's thread winds down even while the next one runs. */
+    private class Capture(val token: Long, val record: AudioRecord) {
+        @Volatile var running = true
+        var thread: Thread? = null
+    }
+
+    private val gate = TalkGate()
+
+    /** The live capture; read and written only inside [gate]'s lock. */
+    private var capture: Capture? = null
 
     private var playbackJob: Job? = null
     private val players = HashMap<RiderId, VoicePlayer>()
 
-    /** Starts capturing and streaming the mic while the PTT button is held.
-     *  Call [stopTalking] on release. */
+    /** Records that the button went down and returns the press's token.
+     *  Cheap: call it on the gesture's thread, before handing [startTalking]
+     *  and [stopTalking] to background jobs that may run in either order. */
+    fun press(): Long = gate.press()
+
+    /** Opens the mic and streams it for press [token], unless that press was
+     *  released (or superseded) before the mic finished opening. */
     @RequiresPermission(Manifest.permission.RECORD_AUDIO)
-    fun startTalking() {
-        startCapture(onStart = ConvoyLiveClient::sendPttStart, sink = ConvoyLiveClient::sendVoicePacket)
+    fun startTalking(token: Long) {
+        startCapture(token, onStart = ConvoyLiveClient::sendPttStart, sink = ConvoyLiveClient::sendVoicePacket)
     }
 
-    fun stopTalking() {
-        if (stopCapture()) ConvoyLiveClient.sendPttEnd()
+    /** Ends press [token]; `null` ends whatever press is current (the screen
+     *  going away). Sends `ptt_end` only if a mic was actually streaming. */
+    fun stopTalking(token: Long? = null) {
+        if (stopCapture(token)) ConvoyLiveClient.sendPttEnd()
     }
 
     /**
-     * Opens the mic and an [OpusEncoder], calls [onStart], then hands every
-     * 20 ms packet to [sink] on the mic thread until [stopCapture]. `false`
-     * when already capturing, or when the encoder or mic would not open.
+     * Opens the mic and an [OpusEncoder] for press [token] and, if the press
+     * is still held once they are open, calls [onStart] and hands every 20 ms
+     * packet to [sink] on the mic thread until [stopCapture]. `false` when the
+     * press was already released, or the encoder or mic would not open.
      * Separate from [startTalking] so the debug loopback can route packets
      * somewhere other than the relay.
      */
     @RequiresPermission(Manifest.permission.RECORD_AUDIO)
-    internal fun startCapture(onStart: () -> Unit, sink: (ByteArray) -> Unit): Boolean {
-        if (recording) return false
+    internal fun startCapture(token: Long, onStart: () -> Unit, sink: (ByteArray) -> Unit): Boolean {
+        if (!gate.isWanted(token)) return false
         val encoder = OpusEncoder.create() ?: return false
-        val rate = encoder.sampleRate
-        val frameBytes = opusFrameBytes(rate)
-        val minBuf = AudioRecord.getMinBufferSize(rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
-        val record = AudioRecord(
-            MediaRecorder.AudioSource.VOICE_COMMUNICATION,
-            rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT,
-            maxOf(minBuf, frameBytes * RECORD_BUFFER_FRAMES),
-        )
-        if (record.state != AudioRecord.STATE_INITIALIZED) {
-            record.release()
+        val record = openRecord(encoder.sampleRate)
+        if (record == null) {
             encoder.release()
             return false
         }
-        activeRecord = record
-        recording = true
-        record.startRecording()
-        onStart()
-        recordThread = thread(name = "ptt-record") {
-            val buf = ByteArray(frameBytes)
-            try {
-                while (recording) {
-                    val read = record.read(buf, 0, buf.size)
-                    if (read > 0) encoder.encode(buf, read, sink)
-                }
-            } catch (e: IllegalStateException) {
-                // inline: an encoder error ends this press; the button's
-                // release still sends ptt_end through stopTalking.
-                Log.w(TAG, "capture ended: ${e.javaClass.simpleName}")
-            } finally {
-                runCatching { record.stop() }
-                record.release()
-                encoder.release()
-                if (activeRecord === record) activeRecord = null
+        val frameBytes = opusFrameBytes(encoder.sampleRate)
+        val live = gate.commitIfWanted(token) {
+            // A newer press superseding one whose stop hasn't run yet.
+            capture?.let {
+                it.running = false
+                runCatching { it.record.stop() }
             }
+            val c = Capture(token, record)
+            capture = c
+            record.startRecording()
+            onStart()
+            c.thread = thread(name = "ptt-record") { captureLoop(c, encoder, frameBytes, sink) }
+            c
         }
-        return true
+        if (live == null) {
+            // Released while the mic was opening: never went live.
+            record.release()
+            encoder.release()
+        }
+        return live != null
     }
 
-    /** Ends a capture [startCapture] began; `false` if none was running. */
-    internal fun stopCapture(): Boolean {
-        if (!recording) return false
-        recording = false
+    private fun captureLoop(c: Capture, encoder: OpusEncoder, frameBytes: Int, sink: (ByteArray) -> Unit) {
+        val buf = ByteArray(frameBytes)
+        try {
+            while (c.running) {
+                val read = c.record.read(buf, 0, buf.size)
+                if (read > 0) encoder.encode(buf, read, sink)
+            }
+        } catch (e: IllegalStateException) {
+            // inline: an encoder error ends this press; the button's
+            // release still sends ptt_end through stopTalking.
+            Log.w(TAG, "capture ended: ${e.javaClass.simpleName}")
+        } finally {
+            runCatching { c.record.stop() }
+            c.record.release()
+            encoder.release()
+        }
+    }
+
+    @RequiresPermission(Manifest.permission.RECORD_AUDIO)
+    private fun openRecord(rate: Int): AudioRecord? {
+        val minBuf = AudioRecord.getMinBufferSize(rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
+        val record = try {
+            AudioRecord(
+                MediaRecorder.AudioSource.VOICE_COMMUNICATION,
+                rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT,
+                maxOf(minBuf, opusFrameBytes(rate) * RECORD_BUFFER_FRAMES),
+            )
+        } catch (e: IllegalArgumentException) {
+            // inline: a rate or buffer this mic refuses; the press does nothing.
+            Log.w(TAG, "mic refused: ${e.javaClass.simpleName}")
+            return null
+        }
+        if (record.state != AudioRecord.STATE_INITIALIZED) {
+            record.release()
+            return null
+        }
+        return record
+    }
+
+    /** Releases press [token] (`null`: any) and ends its capture if one is
+     *  live; `false` if none was. */
+    internal fun stopCapture(token: Long?): Boolean {
+        val c = gate.locked {
+            gate.release(token)
+            val current = capture
+            if (current == null || (token != null && current.token != token)) {
+                null
+            } else {
+                capture = null
+                current.running = false
+                current
+            }
+        } ?: return false
         // Unblocks a read() the record thread may currently be parked in -
         // AudioRecord.stop() is safe to call from another thread and causes
         // a pending read() to return promptly, so the join below is a
         // formality rather than a real wait against the cap.
-        activeRecord?.let { runCatching { it.stop() } }
-        recordThread?.join(RECORD_JOIN_MS)
-        recordThread = null
+        runCatching { c.record.stop() }
+        c.thread?.join(RECORD_JOIN_MS)
         return true
     }
 
