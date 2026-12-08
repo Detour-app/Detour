@@ -16,9 +16,10 @@ graphhopper:
   datareader.file: /osm/belgium-latest.osm.pbf
   graph.location: /graph
 
-  # Where moto.json is mounted by services/graphhopper.yml. Built-in models
-  # (car.json below) come from inside the jar and need no file here — in fact a
-  # file in this directory named after one of them is a hard startup error:
+  # Where moto.json and destination.json are mounted by services/graphhopper.yml.
+  # Built-in models (car.json below) come from inside the jar and need no file
+  # here — in fact a file in this directory named after one of them is a hard
+  # startup error:
   # "Custom model file name 'car.json' is already used for built-in profiles".
   custom_models.directory: /config
 
@@ -50,8 +51,8 @@ graphhopper:
     max_speed, car_access, car_average_speed, curvature
 
   profiles:
-    # car.json is GraphHopper's own, from inside the jar. Nothing in this repo
-    # overrides it — plain car routing should be whatever upstream ships.
+    # car.json is GraphHopper's own, from inside the jar; the only change on top
+    # is destination.json, which keeps through traffic off access=destination.
     - name: car
       custom_model_files: [car.json, destination.json]
       turn_costs:
