@@ -31,6 +31,10 @@ internal fun commsAudioStep(wanted: Boolean, held: Boolean, releasePending: Bool
  * before the caller opens its `AudioRecord` or `AudioTrack`; releases go
  * through [schedule] after the hold. [close] releases at once and ignores
  * everything after it.
+ *
+ * In `app/`, not `commonMain`: its only consumer is Android's voice path
+ * (iOS has none), and it relies on JVM `@Synchronized` across the mic,
+ * collector and release threads.
  */
 internal class CommsAudioGate(
     private val acquire: () -> Unit,

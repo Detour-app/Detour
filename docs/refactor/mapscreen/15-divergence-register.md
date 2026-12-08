@@ -1325,8 +1325,8 @@ convoy service, which holds `AUDIOFOCUS_GAIN_TRANSIENT` and forces `MODE_IN_COMM
 the life of a convoy (`convoy/ConvoyLiveService.kt:129,172-183`). The phone therefore does not
 speak while a convoy is live, which is a stricter rule than this entry's *"needs `NavVoice`'s
 audio-focus handling ported"* implied. (Since #1185 the service no longer holds either for the
-whole convoy: `audio/CommsAudioGate.kt` takes `GAIN_TRANSIENT_MAY_DUCK` and the mode only per
-push-to-talk burst. The phone still stays silent for the whole convoy.)
+whole convoy: `audio/CommsAudioRoute.kt` takes `GAIN_TRANSIENT_MAY_DUCK` and the mode only per
+push-to-talk burst, gated by `audio/CommsAudioGate.kt`. The phone still stays silent for the whole convoy.)
 
 **Still open, and recorded rather than fixed:** the phone announces turns only while the app is
 foregrounded, because `liveFix` is `collectAsStateWithLifecycle` (`MapScreen.kt:201`). Moving the
