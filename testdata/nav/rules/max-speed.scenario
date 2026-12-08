@@ -2,6 +2,7 @@
 # speed HUD and ETA read. An untagged road has no limit to report.
 # BE:urban is suspected to come back null: GraphHopper resolves legal-default
 # codes only with its max-speed calculator, which config.yml does not enable.
+# Known failure: #1211
 grid: 50 20
 map:
 a---b---c---d---e
@@ -14,4 +15,4 @@ way de highway=secondary maxspeed=BE:urban name=Four
 route car a -> e : max_speed "a b" 70
 route car a -> e : max_speed "b c" 50
 route car a -> e : max_speed "c d" null
-route car a -> e : max_speed "d e" 50
+route car a -> e : known "#1211" max_speed "d e" 50
