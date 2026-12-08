@@ -2,8 +2,9 @@
 # run.sh, which sets the variables below; not meant to be started by hand.
 #
 # Same image and the repo's own dev config.yml + moto.json as docker/dev, with
-# only datareader.file pointed at the generated rules.osm — so a scenario that
-# fails here fails because of the config every self-hoster runs, not a copy.
+# datareader.file pointed at the generated rules.osm and subnetwork removal
+# turned off (run.sh) — so a scenario that fails here fails because of the
+# config every self-hoster runs, not a copy.
 
 services:
   graphhopper:
