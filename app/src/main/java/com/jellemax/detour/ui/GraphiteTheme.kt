@@ -1,14 +1,19 @@
 package com.jellemax.detour.ui
 
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import com.jellemax.detour.data.RouteColors
 
 /**
  * The Graphite identity: warm graphite grounds with a single amber accent by
- * night, a cool white ground with a clear blue accent by day. Replaces Material
- * You dynamic colour so the app has its own look instead of the wallpaper's.
- * Blue on white reads cleaner over the map than amber did.
+ * night, a cool white ground with a deep amber accent by day (#1158). Replaces
+ * Material You dynamic colour so the app has its own look instead of the
+ * wallpaper's. Blue stays for the route line and location dot, where riders
+ * expect it: see [RouteBlue].
  */
 
 // Night — warm graphite + amber.
@@ -49,22 +54,23 @@ val GraphiteDark = darkColorScheme(
     inversePrimary = Color(0xFFB87A1B),
 )
 
-// Day — cool white + a light, friendly blue.
+// Day — cool white + deep amber (contrast-checked on white).
 val GraphiteLight = lightColorScheme(
-    primary = Color(0xFF2F80ED),
+    // Not the issue's #B26A00: white on that is 4.24:1, under AA's 4.5:1 for
+    // button labels. #A86400 is 4.68:1 and reads as the same amber.
+    primary = Color(0xFFA86400),
     onPrimary = Color(0xFFFFFFFF),
-    primaryContainer = Color(0xFFDCEBFD),
-    onPrimaryContainer = Color(0xFF0B3D82),
-    secondary = Color(0xFF5A7196),
+    primaryContainer = Color(0xFFFFE8C7),
+    onPrimaryContainer = Color(0xFF4A2B00),
+    secondary = Color(0xFF7A5C2E),
     onSecondary = Color(0xFFFFFFFF),
-    // Deep enough to read as a pill against surfaceContainer (0xFFEDF3FA) —
-    // the old 0xFFE1ECF9 was near-identical to the bar behind it.
-    secondaryContainer = Color(0xFFD2E3F6),
-    onSecondaryContainer = Color(0xFF1A2D45),
-    tertiary = Color(0xFF2F80ED),
+    // Deep enough to read as a pill against surfaceContainer (0xFFEDF3FA).
+    secondaryContainer = Color(0xFFF1DDB8),
+    onSecondaryContainer = Color(0xFF3A2A10),
+    tertiary = Color(0xFFA86400),
     onTertiary = Color(0xFFFFFFFF),
-    tertiaryContainer = Color(0xFFDCEBFD),
-    onTertiaryContainer = Color(0xFF0B3D82),
+    tertiaryContainer = Color(0xFFFFE8C7),
+    onTertiaryContainer = Color(0xFF4A2B00),
     background = Color(0xFFF6F9FD),
     onBackground = Color(0xFF1A1C20),
     surface = Color(0xFFFFFFFF),
@@ -84,10 +90,23 @@ val GraphiteLight = lightColorScheme(
     onErrorContainer = Color(0xFF5A1710),
     inverseSurface = Color(0xFF2A2F36),
     inverseOnSurface = Color(0xFFEDF3FA),
-    inversePrimary = Color(0xFFAACDF8),
+    inversePrimary = Color(0xFFE8B04B),
 )
 
 /** The turn banner's slab and its content: dark in both themes, because the
  *  dark scheme's `inverseSurface` is cream and would glare at night. */
 val NavSlab = Color(0xFF1A1E15)
 val NavSlabContent = Color.White
+
+/** The day route line and location dot: blue by convention, so the amber
+ *  primary does not paint the road. Parsed from [RouteColors.THEME_LIGHT] so
+ *  the thumbnails and the map's THEME line cannot drift apart. */
+val RouteBlue = Color(RouteColors.THEME_LIGHT.removePrefix("#").toLong(16) or 0xFF000000)
+
+/** Colour for a route line drawn in the UI: amber by night (the primary), blue
+ *  by day, where the primary is amber but a route stays blue. */
+@Composable
+fun routeInk(): Color {
+    val scheme = MaterialTheme.colorScheme
+    return if (scheme.background.luminance() < 0.5f) scheme.primary else RouteBlue
+}
