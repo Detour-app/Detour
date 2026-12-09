@@ -75,6 +75,36 @@ class NavAnnouncerTest {
     }
 
     @Test
+    fun aSnapFlippingAtACornerDoesNotRespeakEitherTurn() {
+        // #1199: near a corner GPS scatter moves the snap between the road
+        // before the turn (A) and the road after it (B), so the instruction
+        // alternates A, B, A, B while the distances keep shrinking.
+        val a = NavAnnouncer()
+        val right = turn("Turn right", startIndex = 3)
+        val left = turn("Turn left", startIndex = 7)
+        a.onProgress(right, 3000.0)
+        assertEquals("Turn right", a.onProgress(right, 60.0))
+        assertEquals("In 300 meters, Turn left", a.onProgress(left, 290.0))
+        assertNull(a.onProgress(right, 8.0))
+        assertNull(a.onProgress(left, 285.0))
+        assertNull(a.onProgress(right, 3.0))
+        assertNull(a.onProgress(left, 280.0))
+        // The next turn's ladder carries on from where it was, not from zero.
+        assertEquals("Turn left", a.onProgress(left, 60.0))
+    }
+
+    @Test
+    fun routeChangedForgetsWhatEachInstructionHasSaid() {
+        val a = NavAnnouncer()
+        a.onProgress(turn(startIndex = 3), 3000.0)
+        a.onProgress(turn(startIndex = 3), 60.0)
+        a.routeChanged()
+        a.onProgress(turn("Turn left", startIndex = 9), 3000.0) // start prompt of the new line
+        // Index 3 on the new polyline is a different maneuver: all its prompts are due.
+        assertEquals("In 300 meters, Turn right", a.onProgress(turn(startIndex = 3), 300.0))
+    }
+
+    @Test
     fun routeChangedRearmsTheStartPromptToo() {
         val a = NavAnnouncer()
         a.onProgress(turn(), 3000.0)
