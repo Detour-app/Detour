@@ -140,7 +140,7 @@ fun RouteMapThumbnail(
 
 @Composable
 private fun RouteOnMap(snapshot: RouteSnapshot, steps: List<List<Int>?>, ends: Boolean, modifier: Modifier = Modifier) {
-    val route = MaterialTheme.colorScheme.primary
+    val route = routeInk()
     val casing = MaterialTheme.colorScheme.surface
     val dot = MaterialTheme.colorScheme.onSurface
     Canvas(modifier) {
@@ -187,7 +187,7 @@ private fun DrawScope.drawLine(points: List<Offset>, color: Color, width: Float)
  *  precision. */
 @Composable
 private fun TraceThumbnail(lines: List<List<LatLon>>, modifier: Modifier = Modifier) {
-    val color = MaterialTheme.colorScheme.primary
+    val color = routeInk()
     Canvas(modifier) {
         val all = lines.flatten()
         if (all.size < 2) return@Canvas
