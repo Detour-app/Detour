@@ -267,6 +267,12 @@ docker compose up -d
 `docker compose` reads `COMPOSE_FILE` from `.env`, so this pulls and recreates
 exactly the layers you run.
 
+With the `routing` layer, a release that changes `config/graphhopper/` (this one
+does, #1209) needs the graph rebuilt before `graphhopper` is recreated, or it
+refuses to load the old graph and routing stays down: run
+`./scripts/rebuild-graph.sh` first. See
+[Rebuilding after a config change](#rebuilding-after-a-config-change).
+
 If the new compose files move `db` or `keycloak-db` to a newer Postgres major,
 do [Postgres 19: dump and restore](#postgres-19-dump-and-restore) instead.
 
@@ -401,6 +407,11 @@ so more often buys nothing worth a build.
 
 ### Rebuilding after a config change
 
+`config/graphhopper/destination.json` (#1209) changed both profiles. A graph
+built before it does not match the new config, so after pulling run
+`./scripts/rebuild-graph.sh` straight away: until the new graph is in,
+recreating the `graphhopper` container leaves it unable to load the old one.
+
 `graph.encoded_values` in `config/graphhopper/config.yml` has grown twice:
 `toll` (#586), so the app's avoid-tolls, -unpaved and -ferries rules have
 something to read, and `curvature` (#650), for the curvy A→B presets below. A
@@ -477,10 +488,10 @@ They are **request-time** rules, not server profiles: nothing mounts these files
 into the container, and adding one changes no route by itself. The app sends
 the preset with every curvy request, as `POST /route` with `profile: moto`,
 `"ch.disable": true` and the file's contents as `custom_model` (merged after any
-avoid rules). GraphHopper applies them on top of `car.json` + `moto.json`, and
-the files are what the app's `CurvyPreset` sends — keep the two in step. Fast is
-the normal `GET /route`, so it still uses the contraction hierarchy. To try one
-by hand:
+avoid rules). GraphHopper applies them on top of `car.json` +
+`destination.json` + `moto.json`, and the files are what the app's
+`CurvyPreset` sends — keep the two in step. Fast is the normal `GET /route`,
+so it still uses the contraction hierarchy. To try one by hand:
 
 ```bash
 jq -n --slurpfile m config/graphhopper/presets/twisty.json \

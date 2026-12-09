@@ -1,7 +1,7 @@
 # A throwaway GraphHopper on the rules-of-the-road scenarios (T2). Run through
 # run.sh, which sets the variables below; not meant to be started by hand.
 #
-# Same image and the repo's own dev config.yml + moto.json as docker/dev, with
+# Same image and the repo's own dev config.yml + custom models as docker/dev, with
 # datareader.file pointed at the generated rules.osm and subnetwork removal
 # turned off (run.sh) — so a scenario that fails here fails because of the
 # config every self-hoster runs, not a copy.
@@ -15,6 +15,7 @@ services:
       - ${NAV_BENCH_OUT:?run tools/nav-bench/run.sh}:/osm:ro
       - ${NAV_BENCH_OUT}/graphhopper-config.yml:/config.yml:ro
       - ${NAV_BENCH_REPO:?run tools/nav-bench/run.sh}/docker/dev/config/graphhopper/moto.json:/config/moto.json:ro
+      - ${NAV_BENCH_REPO:?run tools/nav-bench/run.sh}/docker/dev/config/graphhopper/destination.json:/config/destination.json:ro
     # The graph is a few hundred nodes and rebuilt every run, so it lives in
     # memory: a stale graph from an older scenario set can never be loaded.
     tmpfs:
