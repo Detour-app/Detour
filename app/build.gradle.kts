@@ -87,7 +87,7 @@ android {
         applicationId = "io.github.maxke24.detour"
         minSdk = 26
         targetSdk = 36
-        versionName = "4.37.6"
+        versionName = "4.38.0"
         // Derived from versionName instead of a CI run counter, so the code
         // Play sees always matches the name shown to riders and a workflow
         // rename/reset can't drop it back below an already-published code
@@ -349,4 +349,19 @@ dependencies {
     // Parses the Kotlin sources of both modules so ArchitectureTest can hold
     // docs/guidelines rules that detekt has no rule for (§4, §5, §8).
     testImplementation("com.lemonappdev:konsist:0.18.1")
+}
+
+// testdata/nav/golden/ holds recorded GraphHopper routes and the navigation
+// transcripts the drive simulator must produce over them (GoldenRouteTest,
+// docs/NAVIGATION_TEST_BENCH.md T1). An input, so a re-recorded route re-runs
+// the unit tests instead of being skipped as up to date. DETOUR_GOLDEN_UPDATE=1
+// rewrites the transcripts instead of comparing; it is an input too, so that
+// run is never served from the cache.
+tasks.withType<Test>().configureEach {
+    val golden = rootProject.layout.projectDirectory.dir("testdata/nav/golden")
+    inputs.dir(golden).withPathSensitivity(PathSensitivity.RELATIVE).withPropertyName("navGolden")
+    systemProperty("detour.navGoldenDir", golden.asFile.absolutePath)
+    val update = providers.environmentVariable("DETOUR_GOLDEN_UPDATE").orElse("")
+    inputs.property("navGoldenUpdate", update)
+    systemProperty("detour.navGoldenUpdate", update.get())
 }
