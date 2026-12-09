@@ -48,9 +48,9 @@ class GoldenRouteTest {
         for (golden in GoldenRoute.all()) {
             val run = DriveSimulator(golden.trip(), golden.rider(), GpsErrorModel.PERFECT, seed = 1L).run(MAX_SECONDS)
             val why = "${golden.name}\n${run.transcript()}"
-            assertEquals(why, 0, run.offRouteShown.size)
-            assertEquals(why, 0, run.reroutes.size)
-            assertEquals(why, 1, run.arrivals.size)
+            assertEquals("false \"Off route\" on $why", 0, run.offRouteShown.size)
+            assertEquals("false reroute on $why", 0, run.reroutes.size)
+            assertEquals("never arrived on $why", 1, run.arrivals.size)
         }
     }
 
