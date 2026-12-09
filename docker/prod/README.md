@@ -411,7 +411,7 @@ so more often buys nothing worth a build.
 (#1210) make both profiles avoid roads closed by a `*:conditional=no` tag. They
 change the graph too, so run `./scripts/rebuild-graph.sh` after pulling, as
 below. GraphHopper reads the date once, at import: a closure that only applies
-part of the year follows the last rebuild, so schedule one (below).
+part of the year follows the last rebuild, so schedule one (above).
 
 `config/graphhopper/destination.json` (#1209) changed both profiles. A graph
 built before it does not match the new config, so after pulling run
@@ -495,7 +495,7 @@ into the container, and adding one changes no route by itself. The app sends
 the preset with every curvy request, as `POST /route` with `profile: moto`,
 `"ch.disable": true` and the file's contents as `custom_model` (merged after any
 avoid rules). GraphHopper applies them on top of `car.json` +
-`destination.json` + `moto.json`, and the files are what the app's
+`destination.json` + `closures.json` + `moto.json`, and the files are what the app's
 `CurvyPreset` sends — keep the two in step. Fast is the normal `GET /route`,
 so it still uses the contraction hierarchy. To try one by hand:
 

@@ -52,8 +52,9 @@ graphhopper:
     max_speed, car_access, car_temporal_access, car_average_speed, curvature
 
   profiles:
-    # car.json is GraphHopper's own, from inside the jar; the only change on top
-    # is destination.json, which keeps through traffic off access=destination.
+    # car.json is GraphHopper's own, from inside the jar; on top of it,
+    # destination.json keeps through traffic off access=destination and
+    # closures.json avoids roads closed by a :conditional tag.
     - name: car
       custom_model_files: [car.json, destination.json, closures.json]
       turn_costs:
