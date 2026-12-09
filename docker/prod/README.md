@@ -407,6 +407,12 @@ so more often buys nothing worth a build.
 
 ### Rebuilding after a config change
 
+`config/graphhopper/closures.json` and the `car_temporal_access` encoded value
+(#1210) make both profiles avoid roads closed by a `*:conditional=no` tag. They
+change the graph too, so run `./scripts/rebuild-graph.sh` after pulling, as
+below. GraphHopper reads the date once, at import: a closure that only applies
+part of the year follows the last rebuild, so schedule one (below).
+
 `config/graphhopper/destination.json` (#1209) changed both profiles. A graph
 built before it does not match the new config, so after pulling run
 `./scripts/rebuild-graph.sh` straight away: until the new graph is in,
