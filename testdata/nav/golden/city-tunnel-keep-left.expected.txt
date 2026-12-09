@@ -1,0 +1,44 @@
+t=0	banner	sign=-2	"Turn left onto Rue Joseph Junck"	in=18m	at=0m
+t=0	speak	"Turn left onto Rue Joseph Junck"	turn_in=18m
+t=2	banner	sign=2	"Turn right onto Rue du Fort Wedell"	in=209m	at=25m
+t=2	speak	"In 200 meters, Turn right onto Rue du Fort Wedell"	turn_in=209m
+t=9	speak	"In 200 meters, Turn right onto Rue du Fort Wedell, then turn right onto Rue de Strasbourg"	turn_in=154m
+t=24	speak	"Turn right onto Rue du Fort Wedell, then turn right onto Rue de Strasbourg"	turn_in=38m
+t=29	banner	sign=2	"Turn right onto Rue de Strasbourg"	in=16m	at=235m
+t=29	speak	"Turn right onto Rue de Strasbourg"	turn_in=16m
+t=32	banner	sign=2	"Turn right onto Avenue de la Liberté"	in=178m	at=258m
+t=32	speak	"In 200 meters, Turn right onto Avenue de la Liberté"	turn_in=178m
+t=37	speak	"In 200 meters, Turn right onto Avenue de la Liberté, then turn sharp left onto Avenue de la Gare"	turn_in=153m
+t=61	speak	"Turn right onto Avenue de la Liberté, then turn sharp left onto Avenue de la Gare"	turn_in=33m
+t=68	banner	sign=-3	"Turn sharp left onto Avenue de la Gare"	in=98m	at=438m
+t=68	speak	"In 100 meters, Turn sharp left onto Avenue de la Gare"	turn_in=98m
+t=72	speak	"Turn sharp left onto Avenue de la Gare"	turn_in=46m
+t=76	banner	sign=7	"Keep right onto Tunnel René Konen"	in=660m	at=541m
+t=95	speak	"In 400 meters, Keep right onto Tunnel René Konen"	turn_in=417m
+t=115	speak	"In 200 meters, Keep right onto Tunnel René Konen"	turn_in=162m
+t=124	speak	"Keep right onto Tunnel René Konen"	turn_in=47m
+t=128	banner	sign=-7	"Keep left onto Tunnel René Konen"	in=913m	at=1205m
+t=156	speak	"In 400 meters, Keep left onto Tunnel René Konen"	turn_in=438m
+t=171	speak	"In 200 meters, Keep left onto Tunnel René Konen"	turn_in=184m
+t=178	speak	"Keep left onto Tunnel René Konen"	turn_in=65m
+t=182	banner	sign=2	"Turn right onto Avenue de la Porte-Neuve"	in=256m	at=2121m
+t=182	speak	"In 300 meters, Turn right onto Avenue de la Porte-Neuve"	turn_in=256m
+t=189	speak	"In 200 meters, Turn right onto Avenue de la Porte-Neuve"	turn_in=166m
+t=198	speak	"Turn right onto Avenue de la Porte-Neuve"	turn_in=51m
+t=203	banner	sign=7	"Keep right"	in=332m	at=2389m
+t=203	speak	"In 300 meters, Keep right"	turn_in=332m
+t=216	speak	"In 200 meters, Keep right, then turn slight right onto Boulevard Robert Schuman"	turn_in=166m
+t=225	speak	"Keep right, then turn slight right onto Boulevard Robert Schuman"	turn_in=51m
+t=230	banner	sign=1	"Turn slight right onto Boulevard Robert Schuman"	in=41m	at=2734m
+t=230	speak	"Turn slight right onto Boulevard Robert Schuman"	turn_in=41m
+t=234	banner	sign=-7	"Keep left onto Avenue John F. Kennedy"	in=802m	at=2785m
+t=256	speak	"In 400 meters, Keep left onto Avenue John F. Kennedy"	turn_in=438m
+t=271	speak	"In 200 meters, Keep left onto Avenue John F. Kennedy, then turn slight left onto Boulevard Konrad Adenauer"	turn_in=190m
+t=278	speak	"Keep left onto Avenue John F. Kennedy, then turn slight left onto Boulevard Konrad Adenauer"	turn_in=74m
+t=283	banner	sign=-1	"Turn slight left onto Boulevard Konrad Adenauer"	in=53m	at=3596m
+t=283	speak	"Turn slight left onto Boulevard Konrad Adenauer"	turn_in=53m
+t=287	banner	sign=-2	"Turn left onto Boulevard Prince Charles"	in=1593m	at=3667m
+t=379	speak	"In 400 meters, Turn left onto Boulevard Prince Charles"	turn_in=417m
+t=399	speak	"In 200 meters, Turn left onto Boulevard Prince Charles, then arrive at destination"	turn_in=162m
+t=408	speak	"Turn left onto Boulevard Prince Charles, then arrive at destination"	turn_in=47m
+t=410	arrive	from_dest=24m
