@@ -6,9 +6,9 @@ the prompts, reroutes and arrival happen at the right moment. This is a design
 and a research write-up. It records what exists today, what is missing, and the
 order to build the missing parts in.
 
-**Status.** T4 (drive simulation) and the T2 tooling are built; see
-"Built so far" below. T1, T3 and T5 are still to do, and T2 has not yet been
-run against a GraphHopper. Tracking issue: #1198 (T2 run #1201, T5 #1202,
+**Status.** T4 (drive simulation), T1 (golden routes) and the T2 tooling are
+built; see "Built so far" below. T3 and T5 are still to do, and T2 has not yet
+been run against a GraphHopper. Tracking issue: #1198 (T2 run #1201, T5 #1202,
 T1 #1203, T3 #1204).
 
 ## What "navigation is correct" means
@@ -64,7 +64,8 @@ What did **not** exist before this bench:
 
 | Tier | Where | Runs |
 |---|---|---|
-| T4 drive simulation | `app/src/test/java/com/jellemax/detour/map/drivesim/` | with the app's unit tests; 13 scenarios in about 2 s |
+| T4 drive simulation | `app/src/test/java/com/jellemax/detour/map/drivesim/` | with the app's unit tests; 13 scenarios in about 2 s, plus the golden routes with GPS noise |
+| T1 golden routes | `testdata/nav/golden/` (8 GraphHopper 12 routes in Luxembourg), `GoldenRouteTest` in the same package, `tools/nav-bench/record-golden.sh` | with the app's unit tests, under 1 s |
 | T2 scenarios | `testdata/nav/rules/*.scenario` (20 rules, 52 expectations) | `tools/nav-bench/run.sh`, needs Docker |
 | T2 tooling | `tools/nav-bench/rules.py`, `run.sh`, `compose.yml` | offline tests: `python3 -m unittest discover -s tools/nav-bench` |
 | T5 noisy replay | `tools/nav-bench/noisify.py` | feeds the existing replay rig |
@@ -116,7 +117,7 @@ cannot.
 ```
  T1 golden responses ─┐   no server, every PR, milliseconds
  T2 rules of the road ├─► tiny synthetic OSM → real GraphHopper, seconds
- T3 instruction audit ┤   real extract, invariants + reference router, nightly
+ T3 instruction audit ┤   real extract, invariants + reference router, by hand
  T4 drive simulation  ┤   headless closed loop with a GPS noise model, every PR
  T5 device replay     ┘   existing replay rig + transcript capture, before release
 ```
@@ -146,11 +147,23 @@ t=97    d=1492   banner sign=6 exit=2 "At roundabout, take exit 2 onto N7"
 t=812   d=11380  arrive
 ```
 
-Where: `testdata/nav/golden/<case>.response.json` + `<case>.expected.txt`,
-test in `shared/src/androidHostTest` next to the web-parity tests (it reads
-files, which `commonTest` cannot), so it runs on every PR via `build.yml`.
-Re-recording is a script that hits the dev-rig router and rewrites the
-response; the expected transcript is then regenerated and reviewed as a diff.
+Where: `testdata/nav/golden/<case>.response.json` + `<case>.meta.json` (router
+version, import date, extract, the points asked for) + `<case>.expected.txt`.
+The test is `GoldenRouteTest` in `app/src/test/…/map/drivesim/`, not
+`shared/src/androidHostTest` as first planned: it rides each route through
+`DriveSimulator`, the same per-fix loop T4 uses, so arrival and reroute
+(`NavPolicy`, app-internal) are in the transcript too, and there is one copy
+of that loop. `RoutingClient.parseRoute` is public for it. The rider follows the
+polyline exactly, with no noise, at each instruction's `distance / time`.
+Re-recording is `tools/nav-bench/record-golden.sh` against the dev-rig router
+(or any GraphHopper, `GH_URL`); the transcripts are then regenerated with
+`DETOUR_GOLDEN_UPDATE=1` and reviewed as a diff. The banner lines (`sign`,
+`exit`, distance shown) are where a parse or snap change shows; the `speak`
+lines are `NavAnnouncer`'s.
+
+Via stops ride as a plain A→B line: the simulator does not mirror the phone's
+planned-stop handling, so a via is announced with GraphHopper's own
+"Waypoint 1" text here.
 
 Pick cases for coverage, not volume: a roundabout with each exit number, a
 motorway exit, a keep-left fork, a U-turn-at-destination, a via stop, a route
@@ -233,7 +246,15 @@ From reading the config, not yet confirmed by a run:
   GraphHopper. Older cars entering one is a rider-facing legal problem for the
   `car` profile.
 
-Each confirmed failure is then a decision: fix it (a custom encoded value or
+**Decided (#1212): `moto` keeps car semantics.** Belgium has no
+motorcycle-specific road rules, so `moto` follows car access and car turn
+restrictions on purpose. The five `known "#1212"` expectations (`motorcycle=no`,
+`motorcar=no` + `motorcycle=yes`, `restriction:motorcycle`,
+`except=motorcycle`, and no "Continue onto" on a straight name change) are
+accepted limits, not bugs; the scenarios stay as regression tests of that
+behaviour.
+
+Each other confirmed failure is then a decision: fix it (a custom encoded value or
 `moto.json` rule), or record it as a known limit. Either way the scenario stays
 as a regression test.
 
@@ -252,7 +273,7 @@ enough not to need caching.
 A GraphHopper version bump re-runs this tier. That is the main protection
 against an upstream change in how tags are read.
 
-### T3 — Instruction audit on the real map (stages 1, 2, 4, 7; nightly)
+### T3 — Instruction audit on the real map (stages 1, 2, 4, 7; by hand)
 
 Synthetic maps prove the rules; they cannot show that real junctions get
 accurate descriptions. T3 runs many real routes and checks them with
@@ -262,7 +283,7 @@ accurate descriptions. T3 runs many real routes and checks them with
 and logged so a failure can be re-run: short urban (1–5 km), regional
 (10–40 km), long (80+ km), `moto` and `car`, each curvy preset, and spins built
 the way the app builds them (`roundTrip`, `randomRoadDestination`). A few
-hundred routes a night on Luxembourg costs minutes.
+hundred routes on Luxembourg cost minutes.
 
 **Invariants per route** — any violation is logged with the route, the index
 and a map link:
@@ -293,8 +314,10 @@ request sends `locale`, so instructions are always English. `spokenDistance`
 hard-codes "meters"/"kilometers". If Dutch or French prompts are wanted, T3 is
 where to check them, per locale, against the same routes.
 
-Output: a nightly report (HTML or markdown) of violation counts per invariant
-over time, so a config or version change shows as a step. Not a CI gate at
+Output: a markdown report of violation counts per invariant, compared with the
+previous run, so a config or version change shows as a step. Run it by hand on
+the Belgium extract after a router config change or a GraphHopper/Valhalla
+version bump (owner decision, #1204); there is no schedule. Not a CI gate at
 first; promote an invariant to a gate once its count is zero.
 
 ### T4 — Drive simulation (stages 5–7; headless, closed loop)
@@ -402,7 +425,7 @@ a description). The bench grows from the field instead of from guesses.
 |---|---|---|
 | T1 golden | every PR, `build.yml` | transcript diff must be reviewed and committed |
 | T2 rules | PRs touching routing config/request code, `compose.yml` | every scenario passes or is listed as a known limit |
-| T3 audit | nightly | report only; invariants promoted to gates once at zero |
+| T3 audit | by hand, Belgium, after router config or version changes | report only; invariants promoted to gates once at zero |
 | T4 simulation | every PR | metric limits above |
 | T5 device | before a release, and for stage 8 changes | transcript matches T4; glyph parity |
 
@@ -411,8 +434,7 @@ a description). The bench grows from the field instead of from guesses.
 1. **T4** — built: simulator, error model, 13 scenarios (2 pending on bugs).
 2. **T2** — built: tooling, 20 scenarios, first run triaged (known failures
    marked), CI job in `compose.yml`.
-3. **T1** — a recorder script against dev-rig, a transcript test, 8–10 golden
-   cases. `SimRun.transcript()` is the format to share.
+3. **T1** — built: recorder script, transcript test, 8 golden cases.
 4. **T5** — the on-device transcript, then glyph parity.
 5. **T3** — route generation and invariants, then the reference router.
 
@@ -421,26 +443,21 @@ Layout (✓ = exists):
 ```
 testdata/nav/
   rules/    <name>.scenario                                 ✓ (T2)
-  golden/   <case>.response.json, <case>.expected.txt         (T1, T4)
+  golden/   <case>.response.json, .meta.json, .expected.txt  ✓ (T1, T4)
 tools/nav-bench/
   rules.py, run.sh, compose.yml   scenarios → .osm → check  ✓ (T2)
   noisify.py                      GPS error on a replay route ✓ (T5)
-  record-golden.sh                dev-rig router → golden response (T1)
+  record-golden.sh                router → golden response   ✓ (T1)
   audit/                          route generator, invariants, report (T3)
-app/src/test/…/map/drivesim/      simulator and its tests   ✓ (T4)
-shared/src/androidHostTest/…      GoldenTranscriptTest, Kotlin T2 runner (T1, T2)
+app/src/test/…/map/drivesim/      simulator, GoldenRouteTest ✓ (T4, T1)
+shared/src/androidHostTest/…      Kotlin T2 runner             (T2)
 ```
 
 ## Open questions
 
-- **Is `moto` meant to be a legal motorcycle profile or a "car, but nicer"
-  one?** `moto.json` says "a plausible motorcycle route, not a tuned
-  motorcycle profile". T2 will show what that costs in access and restriction
-  terms. Someone has to decide whether that cost is acceptable.
 - **Instruction language.** English only today (no `locale` sent). Intended or
   not? #1205.
-- **Which extract for T3?** Luxembourg is fast and is what dev-rig uses;
-  Belgium is where the riders are and has the LEZ and denser restrictions.
-  Possibly Luxembourg nightly and Belgium weekly.
+- ~~Which extract for T3?~~ Decided (#1204): Belgium, by hand, after router
+  config or version changes. No nightly or weekly schedule.
 - **Reference router choice.** OSRM is simpler to run; Valhalla has a
   motorcycle costing (`motorcycle`), which is the closer comparison for `moto`.

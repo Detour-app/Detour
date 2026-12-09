@@ -1,6 +1,6 @@
 # No motorcycles; cars are fine. Suspected to fail for moto: the profile decides access the way a car does.
 # The short way a-x-b carries the tag; a-c-d-b is the legal detour.
-# Known failure: #1212
+# Known failure: #1212, accepted: moto keeps car semantics (owner decision).
 map:
 a---x---b
 |       |

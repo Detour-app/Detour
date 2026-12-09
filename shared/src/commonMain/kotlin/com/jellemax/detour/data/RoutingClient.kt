@@ -524,8 +524,12 @@ object RoutingClient {
      * [trimViaSpurs] cuts the out-and-back spurs `round_trip` leaves at its own
      * vias ([LoopSpurs], #1219) — only for a round trip, where every via is the
      * router's; a via the rider chose is somewhere they mean to go.
+     *
+     * Public, not `internal`, so the app's drive simulator can ride a recorded
+     * response (testdata/nav/golden/, docs/NAVIGATION_TEST_BENCH.md T1) through
+     * the same parse a live route takes; it reads nothing but [text].
      */
-    internal fun parseRoute(text: String, trimViaSpurs: Boolean = false): RouteResult {
+    fun parseRoute(text: String, trimViaSpurs: Boolean = false): RouteResult {
         val path = jsonObjectOf(text).optArray("paths")?.optObject(0)
             ?: throw NoRouteException("Routing server returned no route")
         val coords = path.optObject("points")?.optArray("coordinates") ?: JsonArrayEmpty
