@@ -246,7 +246,15 @@ From reading the config, not yet confirmed by a run:
   GraphHopper. Older cars entering one is a rider-facing legal problem for the
   `car` profile.
 
-Each confirmed failure is then a decision: fix it (a custom encoded value or
+**Decided (#1212): `moto` keeps car semantics.** Belgium has no
+motorcycle-specific road rules, so `moto` follows car access and car turn
+restrictions on purpose. The five `known "#1212"` expectations (`motorcycle=no`,
+`motorcar=no` + `motorcycle=yes`, `restriction:motorcycle`,
+`except=motorcycle`, and no "Continue onto" on a straight name change) are
+accepted limits, not bugs; the scenarios stay as regression tests of that
+behaviour.
+
+Each other confirmed failure is then a decision: fix it (a custom encoded value or
 `moto.json` rule), or record it as a known limit. Either way the scenario stays
 as a regression test.
 
@@ -445,10 +453,6 @@ shared/src/androidHostTest/…      Kotlin T2 runner             (T2)
 
 ## Open questions
 
-- **Is `moto` meant to be a legal motorcycle profile or a "car, but nicer"
-  one?** `moto.json` says "a plausible motorcycle route, not a tuned
-  motorcycle profile". T2 will show what that costs in access and restriction
-  terms. Someone has to decide whether that cost is acceptable.
 - **Instruction language.** English only today (no `locale` sent). Intended or
   not? #1205.
 - **Which extract for T3?** Luxembourg is fast and is what dev-rig uses;
