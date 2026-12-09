@@ -16,6 +16,7 @@ services:
       - ${NAV_BENCH_OUT}/graphhopper-config.yml:/config.yml:ro
       - ${NAV_BENCH_REPO:?run tools/nav-bench/run.sh}/docker/dev/config/graphhopper/moto.json:/config/moto.json:ro
       - ${NAV_BENCH_REPO:?run tools/nav-bench/run.sh}/docker/dev/config/graphhopper/destination.json:/config/destination.json:ro
+      - ${NAV_BENCH_REPO:?run tools/nav-bench/run.sh}/docker/dev/config/graphhopper/closures.json:/config/closures.json:ro
     # The graph is a few hundred nodes and rebuilt every run, so it lives in
     # memory: a stale graph from an older scenario set can never be loaded.
     tmpfs:

@@ -56,6 +56,7 @@ services:
       # file of that name here is a hard startup error. See moto.json.
       - ../config/graphhopper/moto.json:/config/moto.json:ro
       - ../config/graphhopper/destination.json:/config/destination.json:ro
+      - ../config/graphhopper/closures.json:/config/closures.json:ro
     environment:
       # Read by the image's graphhopper.sh.
       #
