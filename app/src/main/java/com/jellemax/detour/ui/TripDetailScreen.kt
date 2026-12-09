@@ -275,7 +275,7 @@ fun TripDetailScreen(trip: Trip, onBack: () -> Unit, onOpenRoute: (Long) -> Unit
     var mapStyle by remember { mutableStateOf<Style?>(null) }
     // The route's own colours (#834), read here because the style callback
     // below isn't composable; they follow darkTheme, which keys that effect.
-    val routeInk = MaterialTheme.colorScheme.primary.toHex()
+    val routeInk = routeInk().toHex()
     val routeCasing = MaterialTheme.colorScheme.surface.toHex()
     val routeDot = MaterialTheme.colorScheme.onSurface.toHex()
     // Which style load is the current one — see the setStyle effect below.
