@@ -167,8 +167,9 @@ object FeatureFlags {
         } catch (e: Exception) {
             // refresh() promises never to throw but for cancellation, and Swift calls it.
         }
-        loaded = true
+        // `loaded` last, as in [ensureLoaded].
         _readings.value = overlay(Flag.all, server)
+        loaded = true
     }
 
     private fun persist(decision: FlagsRefresh) {
