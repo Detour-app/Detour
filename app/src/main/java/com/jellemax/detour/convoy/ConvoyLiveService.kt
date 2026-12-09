@@ -9,9 +9,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
-import android.media.AudioAttributes
-import android.media.AudioDeviceInfo
-import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.os.Build
 import android.os.IBinder
@@ -20,6 +17,7 @@ import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import com.jellemax.detour.MainActivity
 import com.jellemax.detour.R
+import com.jellemax.detour.audio.CommsAudioRoute
 import com.jellemax.detour.audio.PushToTalk
 import com.jellemax.detour.data.Features
 import com.jellemax.detour.net.ConvoyLiveClient
@@ -68,10 +66,6 @@ class ConvoyLiveService : Service() {
     }
 
     private var scope: CoroutineScope? = null
-    private var audioManager: AudioManager? = null
-    private var previousAudioMode: Int = AudioManager.MODE_NORMAL
-    private var previousSpeakerphone: Boolean = false
-    private var focusRequest: AudioFocusRequest? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -93,7 +87,7 @@ class ConvoyLiveService : Service() {
         // this checks the live state rather than trusting that happened.
         // Features.pushToTalk: off means no talk button, no PTT frame ever
         // sent or played — claiming the microphone type (or setting up
-        // communication audio mode below) would misdeclare a capability this
+        // starting PTT playback below) would misdeclare a capability this
         // build can't deliver (#154).
         val micGranted = Features.pushToTalk && hasMicPermission(this)
         ServiceCompat.startForeground(
@@ -130,14 +124,12 @@ class ConvoyLiveService : Service() {
                 TripTrackingService.setConvoyActive(this, true)
                 ConvoyAlertNotifications.watch(this, newScope)
                 if (Features.pushToTalk) {
-                    val manager = getSystemService(AudioManager::class.java)
-                    audioManager = manager
-                    previousAudioMode = manager.mode
-                    previousSpeakerphone = manager.isSpeakerphoneOn
-                    manager.mode = AudioManager.MODE_IN_COMMUNICATION
-                    routeToSpeaker(manager)
-                    requestAudioFocus(manager)
-                    PushToTalk.startPlayback(newScope)
+                    // Focus, MODE_IN_COMMUNICATION and the speaker route are
+                    // taken per burst inside PushToTalk, not here for the
+                    // whole convoy: held for the session they paused the
+                    // rider's music from join to leave.
+                    val route = CommsAudioRoute(getSystemService(AudioManager::class.java))
+                    PushToTalk.startPlayback(newScope, route)
                 }
             }
         }
@@ -147,60 +139,11 @@ class ConvoyLiveService : Service() {
         return START_NOT_STICKY
     }
 
-    /**
-     * MODE_IN_COMMUNICATION defaults playback to the earpiece — the same
-     * route a phone call to your head uses, which in a car sounds muted to
-     * the point of useless. PTT is a speakerphone feature, so move it to the
-     * built-in speaker, but only when the earpiece is what we'd otherwise
-     * get: if a headset or car audio (Bluetooth/wired/USB) is the current
-     * communication device, that's where the driver wants convoy voices.
-     */
-    private fun routeToSpeaker(manager: AudioManager) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            if (manager.communicationDevice?.type != AudioDeviceInfo.TYPE_BUILTIN_EARPIECE) return
-            manager.availableCommunicationDevices
-                .firstOrNull { it.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER }
-                ?.let { manager.setCommunicationDevice(it) }
-        } else {
-            @Suppress("DEPRECATION")
-            if (manager.isBluetoothScoOn || manager.isBluetoothA2dpOn || manager.isWiredHeadsetOn) return
-            @Suppress("DEPRECATION")
-            manager.isSpeakerphoneOn = true
-        }
-    }
-
-    private fun clearSpeakerRoute(manager: AudioManager) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            manager.clearCommunicationDevice()
-        } else {
-            @Suppress("DEPRECATION")
-            manager.isSpeakerphoneOn = previousSpeakerphone
-        }
-    }
-
-    private fun requestAudioFocus(manager: AudioManager) {
-        val request = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
-            .setAudioAttributes(
-                AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION)
-                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
-                    .build(),
-            )
-            .build()
-        focusRequest = request
-        manager.requestAudioFocus(request)
-    }
-
     override fun onDestroy() {
         TripTrackingService.setConvoyActive(this, false)
         ConvoyLiveClient.leave()
         PushToTalk.stopTalking()
         PushToTalk.stopPlayback()
-        focusRequest?.let { audioManager?.abandonAudioFocusRequest(it) }
-        audioManager?.let {
-            clearSpeakerRoute(it)
-            it.mode = previousAudioMode
-        }
         scope?.cancel()
         scope = null
         ConvoyAlertNotifications.cancelAll(this)
@@ -225,7 +168,7 @@ class ConvoyLiveService : Service() {
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setContentTitle(getString(R.string.convoy_live_title))
             .setContentText(getString(R.string.convoy_live_text))
-            .setSmallIcon(android.R.drawable.ic_menu_mylocation)
+            .setSmallIcon(R.drawable.ic_stat_detour)
             .setContentIntent(
                 PendingIntent.getActivity(
                     this, 0, Intent(this, MainActivity::class.java),

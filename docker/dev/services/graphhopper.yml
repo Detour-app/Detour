@@ -51,10 +51,12 @@ services:
       - ../data/graphhopper:/osm:ro
       - graphhopper-data:/graph
       - ../config/graphhopper/config.yml:/config.yml:ro
-      # custom_models.directory in config.yml. Only moto.json — the `car` profile
-      # uses GraphHopper's built-in car.json from inside the jar, and mounting a
+      # custom_models.directory in config.yml. Our own files only —
+      # GraphHopper's built-in car.json comes from inside the jar, and mounting a
       # file of that name here is a hard startup error. See moto.json.
       - ../config/graphhopper/moto.json:/config/moto.json:ro
+      - ../config/graphhopper/destination.json:/config/destination.json:ro
+      - ../config/graphhopper/closures.json:/config/closures.json:ro
     environment:
       # Read by the image's graphhopper.sh.
       #

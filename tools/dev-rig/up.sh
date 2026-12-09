@@ -98,7 +98,7 @@ done
 # A graph is keyed to the extract and the config. When either changed since it
 # was built, drop the volume so GraphHopper rebuilds instead of serving a stale
 # graph (it loads whatever is in /graph and never re-reads the extract).
-GRAPH_KEY="$PBF_MD5 $(md5sum "$GH_CFG" "$REPO/docker/dev/config/graphhopper/moto.json" | cut -d' ' -f1 | tr '\n' ' ')"
+GRAPH_KEY="$PBF_MD5 $(md5sum "$GH_CFG" "$REPO/docker/dev/config/graphhopper/moto.json" "$REPO/docker/dev/config/graphhopper/destination.json" "$REPO/docker/dev/config/graphhopper/closures.json" | cut -d' ' -f1 | tr '\n' ' ')"
 if [ -f "$DATA/graph-key" ] && [ "$(cat "$DATA/graph-key")" != "$GRAPH_KEY" ]; then
     log "graphhopper: extract or config changed — dropping the old graph"
     compose rm -sf graphhopper >/dev/null

@@ -1,0 +1,135 @@
+/* The app's colours (ui/GraphiteTheme.kt): blue by day, warm graphite and amber at
+   night. Keycloak adds .pf-v5-theme-dark to <html> when the device prefers dark. */
+:root {
+    --detour-bg: #F6F9FD;
+    --detour-card: #FFFFFF;
+    --detour-text: #1A1C20;
+    --detour-muted: #56606E;
+    --detour-outline: #8A96A6;
+    --detour-primary: #2F80ED;
+    --detour-on-primary: #FFFFFF;
+}
+
+:root.pf-v5-theme-dark {
+    --detour-bg: #14170F;
+    --detour-card: #1F231A;
+    --detour-text: #EDE9DB;
+    --detour-muted: #B7AF98;
+    --detour-outline: #6E6A58;
+    --detour-primary: #E8B04B;
+    --detour-on-primary: #241C08;
+}
+
+/* PatternFly reads these for focus rings, links, text and the card. */
+:root,
+:root.pf-v5-theme-dark,
+:root.pf-v5-theme-dark .pf-v5-c-login__main {
+    --pf-v5-global--primary-color--100: var(--detour-primary);
+    --pf-v5-global--active-color--100: var(--detour-primary);
+    --pf-v5-global--link--Color: var(--detour-primary);
+    --pf-v5-global--link--Color--hover: var(--detour-primary);
+    --pf-v5-global--Color--100: var(--detour-text);
+    --pf-v5-global--Color--200: var(--detour-muted);
+    --pf-v5-global--BackgroundColor--100: var(--detour-card);
+}
+
+.login-pf body {
+    background: var(--detour-bg);
+}
+
+.pf-v5-c-login__main {
+    background: var(--detour-card);
+    border-radius: 24px;
+    overflow: hidden;
+}
+
+.pf-v5-c-login__main-header {
+    border-top: 0;
+}
+
+/* The launcher mark instead of the realm name. The name stays for screen readers. */
+#kc-header-wrapper {
+    width: 88px;
+    height: 88px;
+    margin: 0 auto 16px;
+    background: url('../img/detour-mark.svg') center / contain no-repeat;
+    overflow: hidden;
+    text-indent: 200%;
+    white-space: nowrap;
+}
+
+/* Inputs: 16px text (smaller makes mobile browsers zoom on focus), 12px corners.
+   PatternFly draws the border on the wrapper's pseudo-elements. */
+.pf-v5-c-form-control {
+    --pf-v5-c-form-control--FontSize: 16px;
+    --pf-v5-c-form-control--BackgroundColor: transparent;
+    border: 1px solid var(--detour-outline);
+    border-radius: 12px;
+    min-height: 48px;
+    align-items: center;
+}
+
+.pf-v5-c-form-control::before,
+.pf-v5-c-form-control::after {
+    border: 0;
+}
+
+.pf-v5-c-form-control:focus-within {
+    border-color: var(--detour-primary);
+    box-shadow: 0 0 0 1px var(--detour-primary);
+}
+
+.pf-v5-c-form-control.pf-m-error {
+    border-color: var(--pf-v5-global--danger-color--100);
+}
+
+.pf-v5-c-form-control > input {
+    font-size: 16px;
+}
+
+/* The wrapper's ring above is the focus indicator; one is enough. */
+.pf-v5-c-form-control > input:focus {
+    outline: none;
+}
+
+/* The password field's show/hide button sits beside it, not glued to it. */
+.pf-v5-c-input-group {
+    gap: 8px;
+}
+
+.pf-v5-c-button {
+    --pf-v5-c-button--BorderRadius: 999px;
+}
+
+.pf-v5-c-button.pf-m-control {
+    min-width: 48px;
+    min-height: 48px;
+    border: 1px solid var(--detour-outline);
+    border-radius: 12px;
+    background: transparent;
+    color: var(--detour-muted);
+}
+
+.pf-v5-c-button.pf-m-control::after {
+    border: 0;
+}
+
+.pf-v5-c-button.pf-m-primary,
+.pf-v5-c-button.pf-m-primary:hover,
+.pf-v5-c-button.pf-m-primary:focus,
+.pf-v5-c-button.pf-m-primary:active {
+    background: var(--detour-primary);
+    color: var(--detour-on-primary);
+    min-height: 48px;
+    font-weight: 600;
+}
+
+.pf-v5-c-button.pf-m-primary:hover {
+    filter: brightness(1.08);
+}
+
+/* The rules above flatten PatternFly's focus change, so give keyboard users a ring. */
+.pf-v5-c-button.pf-m-primary:focus-visible {
+    outline: 2px solid var(--detour-text);
+    outline-offset: 2px;
+}

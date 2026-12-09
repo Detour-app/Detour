@@ -13,7 +13,7 @@ import com.jellemax.detour.drive.BreakRequest
 import com.jellemax.detour.drive.ConvoyRelay
 import com.jellemax.detour.drive.FriendPosition
 import com.jellemax.detour.drive.GroupSpin
-import com.jellemax.detour.drive.IncomingAudioChunk
+import com.jellemax.detour.drive.IncomingVoice
 import com.jellemax.detour.drive.RegroupPin
 import com.jellemax.detour.drive.SpinCandidate
 import com.jellemax.detour.tracking.TripTrackingService
@@ -75,7 +75,7 @@ object ConvoyLiveClient {
      *  a process crash, not a caught exception - so nothing outside this
      *  object should ever reach it directly, contradicting this class's own
      *  doc had it stayed public with zero actual external references. */
-    private val relay = ConvoyRelay()
+    private val relay = ConvoyRelay(voiceCapable = true)
 
     /** The one [OkHttpRelaySocket] [relay] runs against, for the same "one
      *  socket, many groups" reason there is only one [relay] - two sockets
@@ -126,7 +126,7 @@ object ConvoyLiveClient {
     val talking: StateFlow<Set<RiderId>> get() = relay.talking
     val spinOffer: StateFlow<GroupSpin?> get() = relay.spinOffer
     val spinVotes: StateFlow<Map<RiderId, Int>> get() = relay.spinVotes
-    val audioChunks: SharedFlow<IncomingAudioChunk> get() = relay.audioChunks
+    val voicePackets: SharedFlow<IncomingVoice> get() = relay.voicePackets
     val placeEvents: SharedFlow<RelayPlaceEvent> get() = relay.placeEvents
     val breakRequests: StateFlow<Map<RiderId, BreakRequest>> get() = relay.breakRequests
     val regroupPin: StateFlow<RegroupPin?> get() = relay.regroupPin
@@ -237,7 +237,7 @@ object ConvoyLiveClient {
 
     fun sendPttStart() = relay.sendPttStart()
     fun sendPttEnd() = relay.sendPttEnd()
-    fun sendAudioChunk(pcm: ByteArray) = relay.sendAudioChunk(pcm)
+    fun sendVoicePacket(packet: ByteArray) = relay.sendVoicePacket(packet)
     fun sendSpinOffer(candidates: List<SpinCandidate>) = relay.sendSpinOffer(candidates)
 
     /** Casts this device's vote - the rider id is read here, not inside

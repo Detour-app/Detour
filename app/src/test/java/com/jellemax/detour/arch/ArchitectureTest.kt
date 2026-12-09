@@ -109,7 +109,12 @@ class ArchitectureTest {
             // +4: #472 car-started flag on the nav start intent; +5: #500 precise-only trip start
             // +10: #590 saved-spin id on the nav start intent, carried to the saved trip
             // +13: #822 event-log lines at the start/stop/dormancy sites (helpers in Dormancy.kt, TripSession)
-            "app/src/main/java/com/jellemax/detour/tracking/TripTrackingService.kt" to 1817,
+            // -78: #1106 TripStats, Fix to own files; pickObd2Address into VehicleLinks.kt
+            // -77: #1107 speed-source chain (fresh*Telemetry, resolveDisplaySpeedMps, FixSpeed) to FixSpeed.kt
+            // +2: #1065 heap breadcrumb's trace-point count and its import (logic in shared HeapLog)
+            // -240: #1108 per-fix pipeline (resolveSpeed..updateRoadType, cappedFixDtSec) to TripFixPipeline.kt
+            // -52: #1109 fog trace to FogTraceRecorder.kt; +20: the class comment on what stays and why
+            "app/src/main/java/com/jellemax/detour/tracking/TripTrackingService.kt" to 1392,
             // +3: #456 stale-destination guard; +1: #485 MapSurface import; -1: #432 route-fetch guard
             // -14: #531 fitTo + SpeedIsland extraction; +11: #532 location recovery; +1: #511 R import
             // +2: #549 camera banner and the island's gap under it
@@ -124,18 +129,12 @@ class ArchitectureTest {
             // +19: #921 "Loop via here" through spin(), the pin's PinActions/LoopResultActions call sites
             // +1: #922 loopViaPinKept import (guard body in map/TurnaroundRun.kt)
             // +2: #1027 route preview call (body in MapRoutePreview.kt), guidedTo on stop and in the holder publish
-            "app/src/main/java/com/jellemax/detour/ui/MapScreen.kt" to 1482,
-            // +44: #587 tolls/ferries/unpaved rows and the AvoidRow they share with the two old ones
-            // +1: #439 offline tiles row (body in SettingsOfflineTiles.kt)
-            // +7: #823 problem-report spoke's title, dispatch and the onNavigate the Diagnostics row needs
-            // (the screen is ui/settings/ProblemReportScreen.kt)
-            // +2: #902 dim-when-idle row and its import (body in ui/settings/DimMapWhenIdleRow.kt)
-            // +2: #977 notifications master switch section and its import (body in ui/settings/NotificationsSection.kt)
-            "app/src/main/java/com/jellemax/detour/ui/SettingsScreen.kt" to 1285,
+            // -444: #1103 split (#1110-#1115) into same-package Map* files; MapScreen's KDoc says why the rest stays
+            "app/src/main/java/com/jellemax/detour/ui/MapScreen.kt" to 1036,
             // +35: #648 break/regroup flows and sends (the state itself is in ConvoyBreakRegroup.kt)
-            "shared/src/commonMain/kotlin/com/jellemax/detour/drive/ConvoyRelay.kt" to 1246,
+            "shared/src/commonMain/kotlin/com/jellemax/detour/drive/ConvoyRelay.kt" to 1243,
             // +10: #653 traffic layers held and refilled on a replacement surface, as cameras are
-            "app/src/main/java/com/jellemax/detour/car/CarMapRenderer.kt" to 1016,
+            "app/src/main/java/com/jellemax/detour/car/CarMapRenderer.kt" to 1015,
             // +11: #902 dimMapWhenIdle (flow, load, setter), 9 over the limit; one bag of
             // independent prefs with no second owner to hand a slice to yet
             // +11: #977 notificationsEnabled (flow, load, setter), same bag; the
@@ -154,12 +153,12 @@ class ArchitectureTest {
         val pinned = mapOf(
             // -7: #778 moved the trip write-back into writeBackTrips
             "shared/src/commonMain/kotlin/com/jellemax/detour/data/SyncClient.kt#syncLocked" to 104,
-            "shared/src/commonMain/kotlin/com/jellemax/detour/drive/ConvoyRelay.kt#run" to 150,
+            "shared/src/commonMain/kotlin/com/jellemax/detour/drive/ConvoyRelay.kt#run" to 126,
             "shared/src/commonMain/kotlin/com/jellemax/detour/data/CirclePresence.kt#tick" to 108,
             // +3: #587 the three graph-dependent avoid options; +1: #902 dim_map_when_idle
             // +1: #977 notifications_enabled
             "shared/src/commonMain/kotlin/com/jellemax/detour/data/Settings.kt#init" to 106,
-            "shared/src/commonMain/kotlin/com/jellemax/detour/drive/ConvoyRelay.kt#attempt" to 105,
+            "shared/src/commonMain/kotlin/com/jellemax/detour/drive/ConvoyRelay.kt#attempt" to 104,
         )
         val sizes = files.filter { it.rel.startsWith("shared/") }
             .flatMap { f ->
@@ -180,8 +179,8 @@ class ArchitectureTest {
     @Test
     fun `detekt baselines only shrink`() {
         val pinned = mapOf(
-            "config/detekt/baseline-app.xml" to 128,
-            "config/detekt/baseline-shared.xml" to 62,
+            "config/detekt/baseline-app.xml" to 103,
+            "config/detekt/baseline-shared.xml" to 50,
         )
         val errors = pinned.mapNotNull { (path, ceiling) ->
             val entries = Regex("<ID>").findAll(File(root + path).readText()).count()

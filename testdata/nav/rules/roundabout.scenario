@@ -1,0 +1,25 @@
+# Right-hand traffic: a roundabout is ridden anticlockwise, and junction=roundabout
+# makes it oneway without a oneway tag. Exits are counted from the entry.
+map:
+      n
+      |
+      a
+     / \
+w---d   b---e
+     \ /
+      c
+      |
+      s
+
+way adcba highway=primary junction=roundabout
+way na highway=primary name=North
+way wd highway=primary name=West
+way cs highway=primary name=South
+way be highway=primary name=East
+
+route moto s -> e : via "s c b e"
+route moto s -> e : signs 0,6,4
+route moto s -> w : via "c b a d w"
+route moto s -> w : not via "c d"
+route moto s -> w : says "exit 3"
+route car  s -> n : says "exit 2"

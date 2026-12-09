@@ -10,8 +10,8 @@
 //
 // This is a plausible motorcycle route, not a tuned motorcycle profile.
 //
-// Layering: config.yml lists `custom_model_files: [car.json, moto.json]` and
-// GraphHopper merges them in order. There is NO `"base"` key in a custom model
+// Layering: config.yml lists `custom_model_files: [car.json, destination.json,
+// closures.json, moto.json]` and GraphHopper merges them in order. There is NO `"base"` key in a custom model
 // — CustomModel's only fields are speed, priority, areas, distance_influence,
 // heading_penalty and turn_penalty — so the file list is how a model inherits.
 //

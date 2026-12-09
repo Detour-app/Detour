@@ -38,8 +38,18 @@ object Flag {
      *  that pairs (moto_hud) has been checked on the bike; read when the display starts. */
     val BLE_ENCRYPTED_LINK = FlagDef("ble-encrypted-link", false)
 
-    val all: List<FlagDef> = listOf(SELFTEST, CONVOY_JOIN_LINK, CONVOY_ALERTS, BLE_ENCRYPTED_LINK)
+    /** The hold-to-talk button and its microphone prompt in a convoy (#1185). Hearing the
+     *  others is not gated. Off until the production relay forwards voice (#1182) and a
+     *  two-rider check passes; remove once it has been on for everyone. */
+    val CONVOY_PTT = FlagDef("convoy-ptt", false)
+
+    val all: List<FlagDef> =
+        listOf(SELFTEST, CONVOY_JOIN_LINK, CONVOY_ALERTS, BLE_ENCRYPTED_LINK, CONVOY_PTT)
 }
+
+/** Whether [def] is on in these readings; its own default when they don't list it. For a
+ *  composable that collects [FeatureFlags.readings] rather than calling [FeatureFlags.isOn]. */
+fun List<FlagReading>.isOn(def: FlagDef): Boolean = firstOrNull { it.key == def.key }?.enabled ?: def.default
 
 /** Where a [FlagReading]'s value came from. */
 enum class FlagSource {
@@ -67,8 +77,9 @@ data class ServerFlag(val enabled: Boolean, val source: FlagSource)
  * Separate from [Features], which holds compiled kill switches no server can change. A flag
  * here is for a feature that ships off and is switched on from the backend.
  *
- * [Flag.CONVOY_JOIN_LINK] is the first flag read (#763). Android refreshes on start, sign-in and sign-out and lists the
- * flags in Diagnostics (#815, `refreshQuietly`); iOS's half is #816.
+ * [Flag.CONVOY_JOIN_LINK] is the first flag read (#763); [Flag.CONVOY_ALERTS] and [Flag.CONVOY_PTT]
+ * gate convoy notifications and the talk button. Android refreshes on start, sign-in and
+ * sign-out and lists the flags in Diagnostics (#815, `refreshQuietly`); iOS's half is #816.
  */
 object FeatureFlags {
 
@@ -95,15 +106,17 @@ object FeatureFlags {
     /** Reads the cache for the current account, once per session. */
     fun ensureLoaded() {
         if (loaded) return
-        loaded = true
+        // `loaded` last: a caller on another thread that sees it true must also see the cache's
+        // values, or it reads the compiled default (the #837 link would start unencrypted).
         _readings.value = overlay(Flag.all, cached().orEmpty())
+        loaded = true
     }
 
     /** Whether [def] is on for the current rider. A [FlagDef] that isn't in [Flag.all] reads
      *  as its own default. */
     fun isOn(def: FlagDef): Boolean {
         ensureLoaded()
-        return _readings.value.firstOrNull { it.key == def.key }?.enabled ?: def.default
+        return _readings.value.isOn(def)
     }
 
     /** Drops the previous rider's values. Called from [Auth.resetAccountScopedStores]; the

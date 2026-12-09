@@ -6,27 +6,28 @@ still advertises finished work is worse than no list.
 
 ## Not built
 
-- **Push notifications.** There is no FCM, no APNs and no device-token table
-  anywhere in the project, so circle arrivals reach a closed app only when it
-  next polls. Adding real push is a new decision rather than a port, and the iOS
-  half needs a paid Apple Developer account. See
-  [docs/CIRCLES_AND_CONVOYS.md §6.3](docs/CIRCLES_AND_CONVOYS.md#63-frames-server-to-client).
-- **Push-to-talk, again.** The relay drops voice frames today. What comes back
-  will be Opus over binary frames rather than the base64'd PCM the old server
-  relayed at ~40 KB/s per talker per listener —
-  [§6.4](docs/CIRCLES_AND_CONVOYS.md#64-voice).
+- **Push on iPhone.** Android has it: circle arrival/departure wake pings go
+  out over FCM ([docs/PUSH.md](docs/PUSH.md) §10), and the backend already has
+  an `ApnsGateway` and an `ios` device platform. The iOS app never calls
+  `registerForRemoteNotifications`, never hands its APNs token to the shared
+  `Devices.register(token, platform = "ios")`, and doesn't handle the wake, so
+  on an iPhone a circle arrival still waits for the app to be opened. It needs
+  the push capability in a paid Apple Developer account, and a Mac plus a real
+  iPhone to check the wake. Scope and notes: #702 (closed as parked).
+- **Running the iPhone section-average chip.** The trajectcontrole average
+  readout's iOS half (`SectionAverageHolder`, `SectionReadingWatcher` and the
+  SwiftUI chip) compiles and links in CI's `ios.yml`, but the only Swift test
+  target (`DetourTests`) doesn't cover it, and nothing has ever run it. It needs
+  a Mac session with the simulator or an iPhone, replaying
+  `tools/mocklocation/routes/trajectcontrole.txt`. The car half is on the
+  field-test checklist (#809). Notes: #34 (closed as parked).
 - **Sign-in on iPhone.** Sign-in moved to the identity provider's own page in a
   browser and the iOS side of that was never written, so every account feature
   is unreachable there. `ASWebAuthenticationSession` plus PKCE is the missing
   piece; everything after the redirect already exists in shared `Auth`. This is
   the largest single gap in the project — [docs/IOS_PORT.md](docs/IOS_PORT.md).
-- **Spoken guidance on the Android phone screen.** The car screen speaks
-  (`car/NavVoice.kt`) and so does iOS (`NavVoice.swift`); in-app turn-by-turn on
-  an Android phone is still silent, even though the *Spoken guidance* setting is
-  right there. Wiring the same prompts into the phone's nav path is small.
 - **A watchOS companion.** There is no Android watch app to port from any
   more (#57), so this would be built from scratch.
-- **Avoid repeating roads** across consecutive moto loops.
 
 ## Shipped, and how it turned out
 
@@ -52,4 +53,4 @@ in whatever provisions your GraphHopper.
 
 Also since shipped, and no longer ideas: a **minimum distance** floor on a spin,
 **GPX import** (`RouteGpx.parseRouteFile`, on both platforms), and spoken
-guidance on the car screen and on iPhone.
+guidance on the Android phone screen, the car screen and iPhone.

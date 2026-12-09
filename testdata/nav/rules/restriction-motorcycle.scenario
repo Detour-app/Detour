@@ -1,0 +1,21 @@
+# restriction:motorcycle applies to motorcycles only.
+# Suspected to fail for moto: the profile reads turn restrictions for
+# motorcar/motor_vehicle only (config.yml turn_costs.vehicle_types).
+# Known failure: #1212
+map:
+    a---f
+    |   |
+b---c---d
+    |
+    e
+
+way bc highway=secondary name=Main
+way cd highway=secondary name=Main
+way ca highway=secondary name=North
+way ce highway=secondary name=South
+way af highway=residential name=Back
+way fd highway=residential name=Back
+restriction no_left_turn from=bc via=c to=ca restriction:motorcycle=no_left_turn
+
+route car  b -> a : via "b c a"
+route moto b -> a : known "#1212" not via "b c a"

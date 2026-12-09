@@ -3,11 +3,11 @@
 <resources>
     <!-- Hub -->
     <string name="settings_title">Instellingen</string>
-    <string name="settings_section_riding">RIJDEN</string>
-    <string name="settings_section_map">KAART</string>
-    <string name="settings_section_devices">APPARATEN</string>
-    <string name="settings_section_account">ACCOUNT</string>
-    <string name="settings_section_about">OVER</string>
+    <string name="settings_section_riding">Rijden</string>
+    <string name="settings_section_map">Kaart</string>
+    <string name="settings_section_devices">Apparaten</string>
+    <string name="settings_section_account">Account</string>
+    <string name="settings_section_about">Over</string>
     <string name="settings_obd2_subtitle">Koppel de OBD2-adapter van een voertuig voor een nauwkeurige snelheid</string>
     <string name="settings_licences_subtitle">Bronvermelding van open data voor flitsers, wegen en de basiskaart</string>
     <string name="settings_whats_new">Wat is er nieuw</string>
@@ -136,7 +136,7 @@
     <string name="settings_calibrate">Kalibreren</string>
 
     <!-- Servers & sync -->
-    <string name="settings_status">STATUS</string>
+    <string name="settings_status">Status</string>
     <string name="settings_server">Server</string>
     <string name="settings_backup_sync">Back-upsync</string>
     <string name="settings_server_config_file">Serverconfiguratiebestand</string>
@@ -246,6 +246,7 @@
     <!-- Licences -->
     <string name="settings_licence_osm">Flitspalen, trajectcontroles en wegdata — © OpenStreetMap-bijdragers, Open Database License (ODbL).</string>
     <string name="settings_licence_lufop">Extra flitspalen — data van lufop.net, Open Database License (ODbL).</string>
+    <string name="settings_licence_night_style">Nachtkaartstijl, kleuren aangepast. © MapTiler.com &amp; OpenMapTiles-bijdragers, © CartoDB Inc. Code: BSD 3-Clause; ontwerp: CC BY 4.0. Afgeleid van CartoDB Basemaps van Stamen en Paul Norman (CC BY 3.0). © OpenMapTiles.</string>
     <string name="settings_no_app_to_open">Geen app om %1$s te openen</string>
     <string name="settings_view_licence">Licentie bekijken</string>
 

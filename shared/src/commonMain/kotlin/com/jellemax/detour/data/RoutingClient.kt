@@ -100,7 +100,7 @@ internal fun roundaboutTurnDeg(
 
 /** The point at least [meters] along [line] from [index], stepping [forward] or
  *  back. Null when that direction runs off the end before covering the distance. */
-private fun walk(line: List<LatLon>, index: Int, meters: Double, forward: Boolean): LatLon? {
+internal fun walk(line: List<LatLon>, index: Int, meters: Double, forward: Boolean): LatLon? {
     val step = if (forward) 1 else -1
     var i = index
     var covered = 0.0
@@ -152,7 +152,25 @@ internal fun roundTripQuery(
         "&round_trip.seed=$seed" +
         "&ch.disable=true" +
         (headingDeg?.let { "&heading=${it.toInt()}" } ?: "") +
-        "&points_encoded=false&details=max_speed&details=roundabout"
+        "&points_encoded=false&details=max_speed&details=roundabout&details=road_class"
+
+/**
+ * The GET [RoutingClient.randomRoadDestination] snaps a random spin target
+ * with (#1078). GraphHopper snaps to any road class by default, so without
+ * `snap_prevention` a destination can land on a motorway, up a ramp
+ * (`motorway` covers `motorway_link`) or in a tunnel. Trunks are kept off
+ * for moto only, matching [TravelMode]'s Overpass regexes. The GET name is
+ * singular: GraphHopper silently ignores `snap_preventions` on a GET.
+ */
+internal fun snapQuery(base: String, from: LatLon, to: LatLon, profile: String): String =
+    base +
+        "/route?profile=$profile" +
+        "&point=${from.lat},${from.lon}" +
+        "&point=${to.lat},${to.lon}" +
+        "&points_encoded=false" +
+        "&snap_prevention=motorway" +
+        (if (profile == TravelMode.MOTO.ghProfile) "&snap_prevention=trunk" else "") +
+        "&snap_prevention=tunnel&snap_prevention=ferry"
 
 /** One `/route` request: a GET when [body] is null, else a POST of [body]. */
 internal data class RouteRequest(val url: String, val body: String?)
@@ -179,7 +197,7 @@ internal fun routeViaRequest(
             append(base)
             append("/route?profile=").append(profile)
             for (p in points) append("&point=${p.lat},${p.lon}")
-            append("&points_encoded=false&details=max_speed&details=roundabout")
+            append("&points_encoded=false&details=max_speed&details=roundabout&details=road_class")
             if (heading != null) {
                 append("&ch.disable=true")
                 append(headingQuery(heading))
@@ -193,7 +211,7 @@ internal fun routeViaRequest(
             for (p in points) addJsonArray { add(p.lon); add(p.lat) }
         }
         put("points_encoded", false)
-        putJsonArray("details") { add("max_speed"); add("roundabout") }
+        putJsonArray("details") { add("max_speed"); add("roundabout"); add("road_class") }
         put("ch.disable", true)
         if (heading != null) {
             putJsonArray("headings") { add(headingDegInt(heading.deg)) }
@@ -266,6 +284,12 @@ private fun penaltyAreaGeoJson(area: PenaltyArea): JsonObject = buildJsonObject 
  */
 object RoutingClient {
 
+    /** Via points a route carries for the Google Maps handoff, which takes at most 9. */
+    private const val GOOGLE_VIAS = 8
+
+    /** `road_class` values a via must stay off ([ViaSampler]); `motorway` covers its ramps. */
+    private val FAST_ROAD_CLASSES = setOf("motorway", "trunk")
+
     /** [routingBase], or a distinguishable error when no routing server is
      *  configured — same shape as [routeVia]'s point-count guard, and what
      *  keeps a blank base from being concatenated into a bare "/route" URL. */
@@ -312,6 +336,7 @@ object RoutingClient {
         if (rules.isEmpty()) {
             return fetchRoute(
                 roundTripQuery(requireRoutingBase(config), start, distanceMeters, seed, headingDeg),
+                trimViaSpurs = true,
             )
         }
         // A loop is where this matters most: left to itself, round_trip strings
@@ -328,14 +353,14 @@ object RoutingClient {
             put("round_trip.distance", distanceMeters.toInt())
             put("round_trip.seed", seed)
             put("points_encoded", false)
-            putJsonArray("details") { add("max_speed"); add("roundabout") }
+            putJsonArray("details") { add("max_speed"); add("roundabout"); add("road_class") }
             put("ch.disable", true)
             putJsonObject("custom_model") {
                 put("priority", rules)
             }
             headingDeg?.let { h -> putJsonArray("headings") { add(h.toInt()) } }
         }
-        return fetchRoute(requireRoutingBase(config) + "/route", body.string())
+        return fetchRoute(requireRoutingBase(config) + "/route", body.string(), trimViaSpurs = true)
     }
 
     /**
@@ -440,6 +465,7 @@ object RoutingClient {
     private suspend fun fetchRoute(
         url: String,
         postBody: String? = null,
+        trimViaSpurs: Boolean = false,
     ): RouteResult {
         val text = try {
             Http.request(
@@ -455,18 +481,66 @@ object RoutingClient {
             if (e.code == 400) throw NoRouteException(message)
             throw HttpStatusException(e.code, e.body, message)
         }
-        return parseRoute(text)
+        return parseRoute(text, trimViaSpurs)
     }
 
-    internal fun parseRoute(text: String): RouteResult {
+    /** One GraphHopper instruction; its roundabout exit angle is measured later, on the final polyline. */
+    private fun parseInstruction(ins: JsonObject): NavInstruction {
+        val interval = ins.optArray("interval") ?: JsonArrayEmpty
+        return NavInstruction(
+            text = ins.optString("text"),
+            distanceMeters = ins.optDouble("distance", 0.0),
+            sign = ins.optInt("sign"),
+            startIndex = interval.optInt(0),
+            endIndex = interval.optInt(1),
+            // Only present on roundabout instructions, and negative when
+            // GraphHopper can't tell which exit; 0 means "don't show one".
+            exitNumber = ins.optInt("exit_number").coerceAtLeast(0),
+            timeMs = if (ins.has("time")) ins.optLong("time").coerceAtLeast(0L) else null,
+        )
+    }
+
+    /** [ins] with its exit angle measured on [line], when it is a roundabout. */
+    private fun withRoundaboutTurn(ins: NavInstruction, line: List<LatLon>, ringSpans: List<IntRange>): NavInstruction {
+        if (ins.sign != 6 && ins.sign != -6) return ins
+        val exitIndex = ringSpans.firstOrNull { ins.startIndex in it.first until it.last }?.last ?: ins.endIndex
+        return ins.copy(roundaboutTurnDeg = roundaboutTurnDeg(line, ins.startIndex, exitIndex))
+    }
+
+    /** The `max_speed` path detail, its spans read through [cut]. */
+    private fun speedLimits(path: JsonObject, cut: LoopSpurs.Cut): List<SpeedLimitSegment> =
+        path.optObject("details")?.optArray("max_speed")?.arrays().orEmpty()
+            .mapNotNull { seg ->
+                cut.range(seg.optInt(0)..seg.optInt(1))?.let { r ->
+                    SpeedLimitSegment(
+                        fromIndex = r.first,
+                        toIndex = r.last,
+                        kmh = if (seg.isNull(2)) null else seg.optDouble(2),
+                    )
+                }
+            }
+
+    /**
+     * [trimViaSpurs] cuts the out-and-back spurs `round_trip` leaves at its own
+     * vias ([LoopSpurs], #1219) — only for a round trip, where every via is the
+     * router's; a via the rider chose is somewhere they mean to go.
+     */
+    internal fun parseRoute(text: String, trimViaSpurs: Boolean = false): RouteResult {
         val path = jsonObjectOf(text).optArray("paths")?.optObject(0)
             ?: throw NoRouteException("Routing server returned no route")
         val coords = path.optObject("points")?.optArray("coordinates") ?: JsonArrayEmpty
-        val polyline = ArrayList<LatLon>(coords.size)
+        val rawLine = ArrayList<LatLon>(coords.size)
         for (c in coords.arrays()) { // GeoJSON order: [lon, lat]
-            polyline.add(LatLon(c.optDouble(1), c.optDouble(0)))
+            rawLine.add(LatLon(c.optDouble(1), c.optDouble(0)))
         }
-        if (polyline.size < 2) throw NoRouteException("Routing server returned an empty route")
+        if (rawLine.size < 2) throw NoRouteException("Routing server returned an empty route")
+
+        val rawInstructions = path.optArray("instructions")?.objects().orEmpty().map(::parseInstruction)
+        // Everything below reads indices through `cut`, so the polyline,
+        // instructions and detail spans stay in step when a spur is trimmed.
+        val cut = if (trimViaSpurs) LoopSpurs.find(rawLine, rawInstructions) else LoopSpurs.Cut.NONE
+        val polyline = cut.line(rawLine)
+        val trimmed = cut.instructions(rawLine, rawInstructions)
 
         // `[from, to]` spans of the polyline that run on a roundabout, from the
         // `roundabout` path detail. A roundabout instruction's own `interval`
@@ -474,47 +548,33 @@ object RoutingClient {
         // so its `endIndex` is no use for measuring the exit direction; the
         // detail's `to` is the point where the route actually leaves the ring.
         val roundaboutSpans = path.optObject("details")?.optArray("roundabout")?.arrays().orEmpty()
-            .mapNotNull { seg -> if (seg.optBoolean(2)) seg.optInt(0)..seg.optInt(1) else null }
+            .mapNotNull { seg -> if (seg.optBoolean(2)) cut.range(seg.optInt(0)..seg.optInt(1)) else null }
 
-        val instructions = path.optArray("instructions")?.objects().orEmpty().map { ins ->
-            val interval = ins.optArray("interval") ?: JsonArrayEmpty
-            val sign = ins.optInt("sign")
-            val startIndex = interval.optInt(0)
-            val endIndex = interval.optInt(1)
-            NavInstruction(
-                text = ins.optString("text"),
-                distanceMeters = ins.optDouble("distance", 0.0),
-                sign = sign,
-                startIndex = startIndex,
-                endIndex = endIndex,
-                // Only present on roundabout instructions, and negative when
-                // GraphHopper can't tell which exit; 0 means "don't show one".
-                exitNumber = ins.optInt("exit_number").coerceAtLeast(0),
-                roundaboutTurnDeg = if (sign == 6 || sign == -6) {
-                    val exitIndex = roundaboutSpans
-                        .firstOrNull { startIndex in it.first until it.last }?.last
-                        ?: endIndex
-                    roundaboutTurnDeg(polyline, startIndex, exitIndex)
-                } else null,
-                timeMs = if (ins.has("time")) ins.optLong("time").coerceAtLeast(0L) else null,
-            )
-        }
+        val instructions = trimmed.map { withRoundaboutTurn(it, polyline, roundaboutSpans) }
 
-        val speedLimits = path.optObject("details")?.optArray("max_speed")?.arrays().orEmpty()
-            .map { seg ->
-                SpeedLimitSegment(
-                    fromIndex = seg.optInt(0),
-                    toIndex = seg.optInt(1),
-                    kmh = if (seg.isNull(2)) null else seg.optDouble(2),
-                )
+        val speedLimits = speedLimits(path, cut)
+
+        // Motorway (which covers its `_link` ramps) and trunk spans: a via
+        // there can snap to the other carriageway in Google Maps (#1079).
+        val fastRoadSpans = path.optObject("details")?.optArray("road_class")?.arrays().orEmpty()
+            .mapNotNull { seg ->
+                if (seg.optString(2) in FAST_ROAD_CLASSES) cut.range(seg.optInt(0)..seg.optInt(1)) else null
             }
 
+        // A trimmed spur takes its instructions' road and riding time with it.
+        val cutMeters = rawInstructions.sumOf { it.distanceMeters } - instructions.sumOf { it.distanceMeters }
+        val cutMs = rawInstructions.sumOf { it.timeMs ?: 0L } - instructions.sumOf { it.timeMs ?: 0L }
         return RouteResult(
             polyline = polyline,
-            waypoints = sampleInterior(polyline, 8),
-            distanceMeters = path.optDouble("distance").takeIf { !it.isNaN() },
+            waypoints = ViaSampler.sample(
+                polyline,
+                GOOGLE_VIAS,
+                turnIndices = instructions.map { it.startIndex },
+                avoidSpans = fastRoadSpans,
+            ),
+            distanceMeters = path.optDouble("distance").takeIf { !it.isNaN() }?.let { it - cutMeters },
             instructions = instructions,
-            timeMs = path.optLong("time").takeIf { it > 0 },
+            timeMs = path.optLong("time").takeIf { it > 0 }?.let { it - cutMs },
             speedLimits = speedLimits,
         )
     }
@@ -562,11 +622,7 @@ object RoutingClient {
         to: LatLon,
         profile: String,
     ): LatLon? {
-        val url = requireRoutingBase(config) +
-            "/route?profile=$profile" +
-            "&point=${from.lat},${from.lon}" +
-            "&point=${to.lat},${to.lon}" +
-            "&points_encoded=false"
+        val url = snapQuery(requireRoutingBase(config), from, to, profile)
         val body = try {
             Http.get(url, RoutingServer.userAgentHeaders(), readTimeoutMs = 15_000)
         } catch (e: HttpStatusException) {
@@ -576,14 +632,5 @@ object RoutingClient {
             ?.optObject("snapped_waypoints")?.optArray("coordinates") ?: return null
         val last = snapped.optArray(snapped.size - 1) ?: return null // [lon, lat]
         return LatLon(last.optDouble(1), last.optDouble(0))
-    }
-
-    /** [count] evenly spaced interior points, excluding start and end. */
-    internal fun sampleInterior(line: List<LatLon>, count: Int): List<LatLon> {
-        val n = line.size
-        if (n <= 2) return emptyList()
-        return (1..count)
-            .map { i -> line[(i * (n - 1)) / (count + 1)] }
-            .distinct()
     }
 }

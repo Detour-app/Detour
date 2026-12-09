@@ -5,6 +5,7 @@ import com.jellemax.detour.data.Curviness
 import com.jellemax.detour.data.DrivingStats
 import com.jellemax.detour.data.EventKind
 import com.jellemax.detour.data.EventLog
+import com.jellemax.detour.data.HeapLog
 import com.jellemax.detour.data.LatLon
 import com.jellemax.detour.data.RidingEvent
 import com.jellemax.detour.data.RidingEventKind
@@ -14,6 +15,7 @@ import com.jellemax.detour.data.Trip
 import com.jellemax.detour.data.TripStart
 import com.jellemax.detour.data.TripStore
 import com.jellemax.detour.data.syncQuietly
+import com.jellemax.detour.diag.HeapSample
 import com.jellemax.detour.drive.HardEventDetector
 import com.jellemax.detour.drive.MomentRecorder
 import com.jellemax.detour.drive.RoadTypeTracker
@@ -30,15 +32,17 @@ import kotlin.math.roundToLong
  * One trip's own recorded state, and the two ends of its life: [begin] arms a
  * fresh set of accumulators, [end] turns them into the [Trip] that is written
  * to disk. What sits between the two — the per-fix pipeline that folds each
- * location fix into these accumulators — stays on [TripTrackingService], which
- * is why every field here is `internal` rather than `private`. The exception is
- * the trip's moments (#444): the counters, peaks and events that must agree
- * with each other are advanced together by the `on*`/`record*` methods here,
- * which the service calls once its own gates have passed.
+ * location fix into these accumulators — lives in [TripFixPipeline], driven by
+ * [TripTrackingService], which is why every field here is `internal` rather
+ * than `private`. The exception is the trip's moments (#444): the counters,
+ * peaks and events that must agree with each other are advanced together by
+ * the `on*`/`record*` methods here, which the pipeline and the service call
+ * once their own gates have passed.
  *
  * That `internal` is Kotlin's minimum for "another file in this module can see
  * it", not an invitation: the only instance of this class is held in a private
- * field of the service, so nothing outside the service can reach one. The
+ * field of the service (and of the service's private [TripFixPipeline]), so
+ * nothing outside the service can reach one. The
  * service's own [TripTrackingService.stats] StateFlow — the trip's *published*
  * surface, which the map, the car screens and the convoy client all collect —
  * deliberately stays on the service and is not mirrored here.
@@ -143,6 +147,8 @@ internal class TripSession(
      */
     fun begin(startTimeMs: Long, startedBy: TripStart) {
         EventLog.record(EventKind.TRIP_STATE, "begin ${startedBy.name}")
+        // Wall clock, as every heap sample is: not the backdated drive start.
+        HeapLog.onTripBegin(System.currentTimeMillis())
         this.startedBy = startedBy
         lastLeanDeg = 0.0; maxLeanDeg = 0.0
         // 0: the resting reading is 0 g — see the field declaration.
@@ -183,6 +189,7 @@ internal class TripSession(
      *  [topSpeedMps] hands the service for `TripStats.topSpeedMps`. */
     fun onFix(at: LatLon, timeMs: Long, speedMps: Double) {
         here = at
+        HeapSample.onTripFix()
         foldMoments { m, p -> MomentRecorder.onSpeed(m, p, timeMs, speedMps) }
     }
 
@@ -267,6 +274,9 @@ internal class TripSession(
     ): kotlinx.coroutines.Job? {
         val minutes = stats.durationMs / 60_000
         EventLog.record(EventKind.TRIP_STATE, "end auto=$wasAuto min=$minutes m=${stats.distanceMeters.roundToLong()}")
+        // The trip's last heap reading, then no trip to count against (#1065).
+        HeapSample.record()
+        HeapLog.onTripEnd()
         // An auto trip with no mapped vehicle that never left walking pace
         // wasn't a drive; don't save it under whatever mode the tab happened
         // to have selected. Judged the same way MIN_TRIP_METERS judges

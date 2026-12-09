@@ -19,8 +19,6 @@ import android.os.SystemClock
 import android.util.Log
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
-import com.jellemax.detour.ble.BleNavServer
-import com.jellemax.detour.ble.BoardTelemetry
 import com.jellemax.detour.data.syncQuietly
 import com.jellemax.detour.data.BadgeDef
 import com.jellemax.detour.data.BadgeStore
@@ -30,7 +28,6 @@ import com.jellemax.detour.data.DrivingStats
 import com.jellemax.detour.data.EventKind
 import com.jellemax.detour.data.EventLog
 import com.jellemax.detour.data.LatLon
-import com.jellemax.detour.data.MunicipalityStore
 import com.jellemax.detour.data.RiderTotals
 import com.jellemax.detour.data.RoadRoulette
 import com.jellemax.detour.data.Settings
@@ -41,11 +38,8 @@ import com.jellemax.detour.data.TripStart
 import com.jellemax.detour.data.TripStore
 import com.jellemax.detour.drive.GravityFrame
 import com.jellemax.detour.drive.HardEventDetector
-import com.jellemax.detour.drive.RoadTypeTracker
-import com.jellemax.detour.drive.SpeedLimitTracker
 import com.jellemax.detour.drive.TripFixMath
 import com.jellemax.detour.obd2.Obd2Connection
-import com.jellemax.detour.obd2.ObdTelemetry
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -56,52 +50,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlin.math.abs
-
-data class TripStats(
-    val startTimeMs: Long,
-    /** Fixed when the trip began. Switching mode tabs mid-ride must not change
-     *  which stats the running trip is recording, or claim to have recorded. */
-    val mode: TravelMode = TravelMode.CAR,
-    val durationMs: Long = 0,
-    val distanceMeters: Double = 0.0,
-    val currentSpeedMps: Double = 0.0,
-    val topSpeedMps: Double = 0.0,
-    val currentLeanAngleDeg: Double = 0.0,
-    val maxLeanAngleDeg: Double = 0.0,
-    val currentGForce: Double = 0.0,
-    val maxGForce: Double = 0.0,
-    val hardBrakeCount: Int = 0,
-    val hardAccelCount: Int = 0,
-    val hardCornerCount: Int = 0,
-    val stopCount: Int = 0,
-    /** True while the current fix reads over the posted limit, by
-     *  [SpeedLimitTracker.isOverLimit] — the same rule the speed dial reddens
-     *  on, so the card cannot contradict the sign next to it. A live HUD
-     *  signal, not a count; carries the previous value forward on a fix with no
-     *  real speed measurement rather than flickering off. */
-    val currentlyOverLimit: Boolean = false,
-)
-
-/** Latest location fix, published live for the map (fog, navigation) and the
- *  HUD. `speedMps` is the best available source — fresh OBD2, else board
- *  telemetry, else the phone's GPS — not necessarily GPS. Auto-start/stop and
- *  the fog trace deliberately stay on raw GPS; see onLocation. */
-data class Fix(
-    val lat: Double,
-    val lon: Double,
-    val speedMps: Double,
-    val bearingDeg: Float?,
-    val accuracyMeters: Float,
-    /** Provider wall-clock UTC ([android.location.Location.getTime]). For anything that
-     *  leaves this device: a peer reading a convoy or circle position has no way to
-     *  interpret our uptime. */
-    val timeMs: Long,
-    /** Monotonic, on [android.os.SystemClock.elapsedRealtime]'s basis. For measuring this
-     *  fix's *own age*, which is the only thing [timeMs] was ever wrong for: subtracting
-     *  a provider wall clock from ours compares two clocks that only usually agree, so a
-     *  device clock running persistently fast biases every answer in one direction. */
-    val elapsedRealtimeMs: Long,
-)
 
 /**
  * Always-on foreground service that scales its location appetite to what the
@@ -123,6 +71,26 @@ data class Fix(
  * that activity recognition misclassifies. Either way the run must last
  * [MIN_FAST_RUN_MS] and cover [MIN_FAST_RUN_METERS] from tight fixes only, so
  * indoor GPS drift while you walk around the house can't fake a trip.
+ *
+ * Still over boundaries.md §8.3's 1,000 lines after #1102's split, on purpose.
+ * What has an owner left ([TripStats], [Fix], [FixSpeed], [TripFixPipeline],
+ * [FogTraceRecorder]); what stays here and why:
+ *
+ *  - The dormancy/park path (`maybeGoDormant`, `cannotParkReason`,
+ *    `applyGeofence`, `requestDormancyEvaluation`, `stopDormant`): it reads and
+ *    writes `stopping`, `destroyed`, `lastStartId`, `geofenceRequested`,
+ *    `dormancyEvaluationPending`, `mainHandler`, `locationSource`,
+ *    `lastLocation`, `geofenceWakeGraceUntilMs` and calls `stopSelfResult` —
+ *    over §8.4's seven, and it is service lifecycle.
+ *  - `gForceListener`, `recordLean`, `startMotionSensors`/`stopMotionSensors`:
+ *    they write the published `_stats`, which `onTripLocation` also writes —
+ *    two writers of one flow, no owner yet.
+ *  - The companion façade (`start`/`stop`/`refresh`/`setUiVisible`, the
+ *    `StateFlow`s) and the tuning constants, which live in one place.
+ *  - `onStartCommand`, `beginTrip`, `endTrip`, `onLocation`/`onIdleLocation`/
+ *    `onTripLocation`, `speedOf`, `accumulateDistance`, `appendTracePoint`
+ *    (origin auto-stop), `checkVehicleExit`, `circleSyncLoop`, `checkBadges`
+ *    and the notification glue: the per-fix orchestration and service plumbing.
  */
 class TripTrackingService : Service() {
 
@@ -258,12 +226,12 @@ class TripTrackingService : Service() {
          *  a few missed writes are a hiccup, not a disconnect, so this stays a
          *  multiple of that rather than matching it 1:1. Past this, fall back to
          *  the phone's own sensors rather than freezing on a stale board number. */
-        private const val BOARD_TELEMETRY_STALE_MS = 2_000L
+        internal const val BOARD_TELEMETRY_STALE_MS = 2_000L
         /** Same reasoning as [BOARD_TELEMETRY_STALE_MS]: a disconnected/stalled
          *  OBD2 adapter must read as stale, not freeze on its last speed. The
          *  poll loop ticks every ~1s (see Obd2Connection.POLL_INTERVAL_MS); 3s
          *  tolerates one or two missed polls before falling back to GPS. */
-        private const val OBD_TELEMETRY_STALE_MS = 3_000L
+        internal const val OBD_TELEMETRY_STALE_MS = 3_000L
         /** A near-zero OBD2 speed is ignored when the phone's own GPS is this sure the
          *  vehicle is moving — an always-hot ELM327 dongle keeps reporting 0 km/h from a
          *  parked car while its owner walks or cycles past, and _lastFix (unlike the
@@ -271,10 +239,10 @@ class TripTrackingService : Service() {
         internal const val OBD_ZERO_OVERRIDE_MPS = 2.78  // ~10 km/h
         /** Throttle position above which a sample counts toward
          *  [DrivingStats.pctWideOpenThrottle]. Provisional. */
-        private const val WIDE_OPEN_THROTTLE_PCT = 90.0
+        internal const val WIDE_OPEN_THROTTLE_PCT = 90.0
         /** Floor between boundary lookups, so a drive along a coastline (where
          *  every point misses) can't turn into a stream of Overpass queries. */
-        private const val MUNICIPALITY_LOOKUP_COOLDOWN_MS = 60_000L
+        internal const val MUNICIPALITY_LOOKUP_COOLDOWN_MS = 60_000L
 
         private val _stats = MutableStateFlow<TripStats?>(null)
         val stats: StateFlow<TripStats?> = _stats
@@ -462,7 +430,6 @@ class TripTrackingService : Service() {
     private var destLat: Double? = null
     private var destLon: Double? = null
     private var spinRouteId: Long? = null
-    private val tracePoints = ArrayList<TraceStore.TracePoint>()
     private var origin: LatLon? = null
     private var awayFromOrigin = false
 
@@ -542,8 +509,6 @@ class TripTrackingService : Service() {
      *  why [onDestroy] still has to reach it separately. */
     private val mainHandler = Handler(Looper.getMainLooper())
 
-    private var lastMunicipalityLookupMs = 0L
-
     /** One delivery from whichever [LocationSource] is running — a batch,
      *  because an IDLE request is batched and the two calls after the loop are
      *  per-burst rather than per-fix. Eager, not guarded-init, for the same
@@ -590,7 +555,7 @@ class TripTrackingService : Service() {
 
             override fun onStill() {
                 resetStartDetector()
-                flushTrace()
+                trace.flushTrace()
             }
 
             override fun onWalking() = resetStartDetector()
@@ -606,51 +571,6 @@ class TripTrackingService : Service() {
     /** Throttles the 5 Hz stats publish out of [gForceListener]. Not part of
      *  the recorded trip, so it stays here rather than in [TripSession]. */
     private var lastSensorEmitMs = 0L
-
-    /**
-     * The board's own GPS and IMU, treated as truth over the phone's
-     * FusedLocationProvider/rotation-vector sensor when both are present:
-     * a dash-mounted GPS antenna with clear sky and an IMU bolted to the
-     * bike itself beat a phone in a pocket or a less rigid mount. Position
-     * (lat/lon) stays the phone's alone — only speed and lean are compared
-     * here, see the BLE server for the write side of this.
-     *
-     * `receivedAtMs` is stamped on arrival in [BleNavServer], not sent by the
-     * board, so a stopped or disconnected board reads as stale within
-     * [BOARD_TELEMETRY_STALE_MS] rather than freezing on its last number.
-     */
-    private fun freshBoardTelemetry(): BoardTelemetry? {
-        val telemetry = BleNavServer.boardTelemetry.value ?: return null
-        val age = System.currentTimeMillis() - telemetry.receivedAtMs
-        return if (age in 0..BOARD_TELEMETRY_STALE_MS) telemetry else null
-    }
-
-    /** Mirrors [freshBoardTelemetry] exactly — see its own KDoc for why
-     *  staleness is gated on arrival time rather than trusting the source to
-     *  say when it disconnected. */
-    private fun freshObdTelemetry(): ObdTelemetry? {
-        val telemetry = Obd2Connection.telemetry.value ?: return null
-        val age = System.currentTimeMillis() - telemetry.receivedAtMs
-        return if (age in 0..OBD_TELEMETRY_STALE_MS) telemetry else null
-    }
-
-    /** OBD2 -> board telemetry -> phone GPS, highest priority first, each used
-     *  only while fresh. Single definition of the priority chain that
-     *  onTripLocation's effectiveSpeedMps and _lastFix both read. [obd] and
-     *  [board] default to fresh snapshots; onTripLocation passes the ones it
-     *  already took for that fix so its speed, attribution, engine-summary and
-     *  speedIsReal reads all agree. */
-    private fun resolveDisplaySpeedMps(
-        gpsSpeedMps: Double,
-        mode: TravelMode,
-        obd: ObdTelemetry? = freshObdTelemetry(),
-        board: BoardTelemetry? = freshBoardTelemetry(),
-    ): Double =
-        obdSpeedMpsFrom(obd, gpsSpeedMps, mode)
-            ?: board
-                ?.takeIf { it.hasSpeed }
-                ?.let { it.speedKmh / 3.6 }
-            ?: gpsSpeedMps
 
     /**
      * Shared by [motionSensors]'s two trigger points (a fresh phone reading,
@@ -925,7 +845,7 @@ class TripTrackingService : Service() {
         val wasAuto = autoStarted
         stopMotionSensors()
         session.cancelFetchJobs()
-        flushTrace()
+        trace.flushTrace()
         val saveJob = session.end(stats, wasAuto, destLat, destLon, spinRouteId)
         _stats.value = null
         vehicleLinks.reconcileObd2Connections()
@@ -1130,7 +1050,7 @@ class TripTrackingService : Service() {
         EventLog.record(EventKind.SERVICE_STOP, "dormant")
         stopping = true
         if (::locationSource.isInitialized) locationSource.stop()
-        flushTrace()
+        trace.flushTrace()
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
         getSystemService(NotificationManager::class.java).cancel(TripNotifications.NOTIFICATION_ID)
         return true
@@ -1183,7 +1103,7 @@ class TripTrackingService : Service() {
     /** Idle/probe/sleep: extend the explored trace, watch for a drive starting. */
     private fun onIdleLocation(location: LocationFix, speed: Double) {
         if (location.accuracyMeters <= TripFixMath.MAX_TRACE_ACCURACY_M) {
-            addTracePoint(
+            trace.addTracePoint(
                 LatLon(location.lat, location.lon),
                 clock.fixTimeMs(location.timeMs),
                 speed,
@@ -1256,7 +1176,7 @@ class TripTrackingService : Service() {
         // and append the point to the persisted trace. No usable accuracy, no draw.
         if (!(location.accuracyMeters <= TripFixMath.MAX_TRACE_ACCURACY_M)) return false
         val p = LatLon(location.lat, location.lon)
-        addTracePoint(p, clock.fixTimeMs(location.timeMs), speed)
+        trace.addTracePoint(p, clock.fixTimeMs(location.timeMs), speed)
 
         // Auto-stop when back at the starting point after a real trip.
         if (origin == null) origin = p
@@ -1281,234 +1201,6 @@ class TripTrackingService : Service() {
         return true
     }
 
-    /** Everything the rest of the per-fix pipeline needs to know about this
-     *  fix's speed, decided once from one telemetry snapshot so no two readers
-     *  can disagree about it. */
-    private data class FixSpeed(
-        val obd: ObdTelemetry?,
-        val effectiveMps: Double,
-        val isReal: Boolean,
-        val recordedFixMs: Long,
-    )
-
-    private fun resolveSpeed(location: LocationFix, speed: Double, stats: TripStats): FixSpeed {
-        // One OBD2 snapshot for this fix: the speed chain, the attribution
-        // counter, the engine-summary fold and speedIsReal all read the same
-        // values, so a poll landing mid-function can't make them disagree.
-        val obd = freshObdTelemetry()
-        // Same rule for the board's BLE telemetry, and for the same reason: the
-        // speed chain and speedIsReal below both consult it, and a packet
-        // landing between two reads would let speedIsReal vouch for a number
-        // effectiveSpeedMps never saw (or drop a fix it did).
-        val board = freshBoardTelemetry()
-
-        // Best-available speed for the recorded-trip pipeline (hard-event / stop
-        // detectors, SpeedLimitTracker, RoadTypeTracker, persisted topSpeedMps).
-        // See resolveDisplaySpeedMps for the OBD2/board/GPS priority. `speed`
-        // still drives auto-start/stop and the fog trace, which stay on the
-        // phone's own GPS pipeline regardless of what's paired.
-        val effectiveSpeedMps = resolveDisplaySpeedMps(speed, stats.mode, obd, board)
-
-        // Which source actually drove that number, for the per-trip
-        // obd2SpeedPct. Same decision resolveDisplaySpeedMps uses for its OBD2
-        // arm — board telemetry winning does not count, GPS fallback does not
-        // count.
-        // Non-null iff effectiveSpeedMps is the OBD adapter's reading
-        // (not board telemetry, not the GPS fallback). Drives both the per-trip
-        // attribution counter and the recorded-trip fix clock (#98).
-        val obdSpeedMps = obdSpeedMpsFrom(obd, speed, stats.mode)
-        session.speedFixesTotal++
-        if (obdSpeedMps != null) {
-            session.obd2SpeedFixes++
-        }
-
-        return FixSpeed(
-            obd = obd,
-            effectiveMps = effectiveSpeedMps,
-            // speedOf() hands back a fabricated 0.0 sentinel for a coarse/no-speed
-            // fix (see its own doc) — not a real zero-speed measurement. Feeding
-            // that into the physics-based detectors as if it were real reads a
-            // tunnel/parking-garage GPS gap as "suddenly stopped": a false hard
-            // brake, and potentially a false stop. Real iff this fix's own
-            // hasSpeed() is set, or fresh OBD2/board telemetry supplied the number
-            // effectiveSpeedMps is using.
-            isReal = TripFixMath.speedIsReal(
-                fixHasSpeed = location.speedMps != null,
-                boardHasSpeed = board != null && board.hasSpeed,
-                modeTracksGForce = stats.mode.tracksGForce,
-                obdHasSpeed = obd != null && obd.hasSpeed,
-            ),
-            // The hard-brake/accel and stop detectors derive Δt from this. An
-            // OBD-driven speed keeps the adapter's own arrival clock so PID 0D's
-            // ~1 Hz jitter lands in the Δt (#98); a GPS speed takes the drive
-            // clock's fix time, so a compressed replay's Δt is drive time (#473).
-            recordedFixMs = TripFixMath.recordedFixMs(
-                obdDroveSpeed = obdSpeedMps != null,
-                obdReceivedAtMs = obd?.receivedAtMs,
-                locationTimeMs = clock.fixTimeMs(location.timeMs),
-            ),
-        )
-    }
-
-    /**
-     * Folds this fix's OBD2 telemetry into the accumulators endTrip turns into
-     * DrivingStats.maxRpm/avgRpm/throttle. Sampled here on the same snapshot
-     * and the same mode/freshness gate as the speed arm — it was a free-running
-     * Obd2Connection.telemetry collector, which raced endTrip's non-suspending
-     * read of these vars and recorded emissions the speed path would have
-     * rejected. onTripLocation only runs mid-trip, so this is trip-scoped by
-     * construction.
-     *
-     * [hopMeters] is the distance this fix banked, for the L/100km denominator.
-     */
-    private fun foldEngineSummary(obd: ObdTelemetry?, stats: TripStats, hopMeters: Double) {
-        if (!stats.mode.tracksGForce || obd == null) return
-        if (obd.hasRpm) {
-            session.obdMaxRpm = maxOf(session.obdMaxRpm, obd.rpmValue)
-            session.obdRpmSum += obd.rpmValue
-            session.obdRpmSamples++
-        }
-        if (obd.hasThrottle) {
-            session.obdMaxThrottlePct = maxOf(session.obdMaxThrottlePct, obd.throttlePct)
-            session.obdThrottleSamples++
-            if (obd.throttlePct > WIDE_OPEN_THROTTLE_PCT) session.obdWideOpenThrottleSamples++
-        }
-        if (!obd.hasFuelRate) return
-        // Fuel is a rate, so it's integrated over time, not averaged like
-        // RPM above: this fix's L/h held over the gap since the last fuel
-        // sample, dropped (not saturated) when that gap is outside 1..15s.
-        // The gap is measured on the OBD reading's own arrival clock
-        // (receivedAtMs), not the GPS fix clock: fuelRateLph was valid at
-        // that instant, and the ~1 Hz OBD poll cadence is not the GPS
-        // fix cadence. It also keeps integrating correctly through a
-        // short GPS-staleness window (a redelivered stale fix freezes
-        // location.time) as long as the adapter is alive and the gap is
-        // inside the 15s cap (#98).
-        val fixMs = obd.receivedAtMs
-        cappedFixDtSec(fixMs, session.lastFuelSampleMs)?.let { dtSec ->
-            session.fuelMlAccum += obd.fuelRateLph * (1000.0 / 3600.0) * dtSec
-            // Distance covered while a fuel reading was live — the L/100km
-            // denominator, so a mid-trip disconnect can't make a partial
-            // measurement look like a whole-trip figure.
-            session.fuelSampledMeters += hopMeters.coerceAtLeast(0.0)
-        }
-        session.lastFuelSampleMs = fixMs
-        if (obd.fuelEstimated) session.fuelWasEstimated = true
-    }
-
-    private fun detectHardEvents(location: LocationFix, stats: TripStats, fix: FixSpeed) {
-        // Thresholds here are scoped to car/moto (tracksGForce) — a bike or walk
-        // decelerating normally must not print a "hard brake" meant for a vehicle.
-        // Cornering is separately gated: heading-rate below to CAR, lean-based
-        // cornering (recordLean) to tracksLean.
-        if (stats.mode.tracksGForce) {
-            if (fix.isReal) {
-                val speedResult =
-                    HardEventDetector.onSpeedFix(session.speedEventState, fix.effectiveMps, fix.recordedFixMs)
-                // Counts the event and pins it where this fix was.
-                session.onSpeedFix(speedResult, fix.recordedFixMs)
-            }
-            // No speedIsReal guard needed: a fabricated 0.0 here just fails the
-            // MIN_CORNER_SPEED_MPS gate harmlessly inside onHeadingFix.
-            if (stats.mode == TravelMode.CAR && location.bearingDeg != null) {
-                val (nextHeadingState, cornerEvent) = HardEventDetector.onHeadingFix(
-                    session.headingEventState, location.bearingDeg.toDouble(), fix.effectiveMps,
-                    clock.fixTimeMs(location.timeMs))
-                session.onHeadingFix(nextHeadingState, cornerEvent)
-            }
-        }
-        // Stops/speeding are meaningful for every mode, so no tracksGForce gate
-        // here — but a fabricated zero must not open or resolve a stop candidate,
-        // so this still needs the speedIsReal guard. Skipping entirely (rather
-        // than feeding the sentinel) lets the state's stale lastFixMs carry
-        // forward, so the next real fix's own Δt naturally spans the gap.
-        if (fix.isReal) {
-            session.onStopFix(fix.effectiveMps, fix.recordedFixMs)
-        }
-    }
-
-    /** Advances the trip's speed-limit state for this fix (fetching ways when
-     *  the tracker asks for them) and folds any time spent over the limit into
-     *  `secondsOverLimit`. Null when the fix carried no real speed measurement. */
-    private fun updateSpeedLimit(location: LocationFix, fix: FixSpeed, now: Long): Boolean? {
-        val here = LatLon(location.lat, location.lon)
-        val bearing = location.bearingDeg?.toDouble()
-        if (fix.effectiveMps >= SpeedLimitTracker.MIN_MPS &&
-            SpeedLimitTracker.needsWays(session.tripLimitState, here, now) &&
-            session.tripLimitFetchJob?.isActive != true
-        ) {
-            session.tripLimitState = SpeedLimitTracker.fetchStarted(session.tripLimitState, now)
-            // serviceScope is already Dispatchers.IO, so no withContext needed here.
-            session.tripLimitFetchJob = serviceScope.launch {
-                val ways = runCatching { RoadRoulette.speedLimitWays(here) }
-                    .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
-                    .getOrNull()
-                session.tripLimitState = SpeedLimitTracker.withWays(session.tripLimitState, ways, here)
-            }
-        }
-        session.tripLimitState = SpeedLimitTracker.onFix(session.tripLimitState, here, bearing, fix.effectiveMps)
-        val limitKmh = session.tripLimitState.limitKmh
-        // Same speedIsReal guard as the detectors, and the same reason: a
-        // fabricated zero must not read as "suddenly under the limit" nor have
-        // its (bogus) duration folded into secondsOverLimit. lastLimitFixMs is
-        // left stale on a skipped fix so the next real fix's Δt spans the gap.
-        if (!fix.isReal) return null
-        val over = SpeedLimitTracker.isOverLimit(fix.effectiveMps * 3.6, limitKmh)
-        val fixMs = clock.fixTimeMs(location.timeMs)
-        if (over) cappedFixDtSec(fixMs, session.lastLimitFixMs)?.let { session.secondsOverLimit += it }
-        session.lastLimitFixMs = fixMs
-        return over
-    }
-
-    /**
-     * Attributes this fix's banked distance to a road class, fetching ways when
-     * the tracker asks for them.
-     *
-     * [hopMeters] reuses the hop the distance accumulator already computed under
-     * both its guards (accuracy AND recency) rather than tracking a third
-     * `lastFixLocation` anchor with only the accuracy half of that gate — an
-     * accuracy-only guard would let a post-tunnel/post-parking-garage GPS
-     * re-acquire, fully accurate but far from the last real fix, attribute
-     * several kilometres to whatever class the reacquire fix snaps to. It is
-     * zero when the accumulator's guard did not pass. No speedIsReal guard
-     * needed here — this is driven by the accuracy+recency-gated distance hop,
-     * not raw speed.
-     */
-    private fun updateRoadType(
-        location: LocationFix,
-        stats: TripStats,
-        fix: FixSpeed,
-        hopMeters: Double,
-        now: Long,
-    ) {
-        // Scoped to car/moto (tracksGForce), same reasoning as the hard-event
-        // block: a walk/bike's road-type mix isn't part of this stat.
-        if (!stats.mode.tracksGForce) return
-        val here = LatLon(location.lat, location.lon)
-        if (fix.effectiveMps >= SpeedLimitTracker.MIN_MPS &&
-            RoadTypeTracker.needsWays(session.roadTypeState, here, now) &&
-            session.roadTypeFetchJob?.isActive != true
-        ) {
-            session.roadTypeState = RoadTypeTracker.fetchStarted(session.roadTypeState, now)
-            // serviceScope is already Dispatchers.IO, so no withContext needed here.
-            // Rethrow cancellation rather than let runCatching swallow it (same pattern
-            // Task 4 established for SpeedLimitTracker's fetch) — RoadTypeTracker.fetchWays
-            // is nullable with the identical null-vs-empty contract, so getOrNull, not
-            // getOrDefault(emptyList()): collapsing a cancelled/failed fetch to emptyList()
-            // would make withWays treat it as "confirmed no roads here."
-            session.roadTypeFetchJob = serviceScope.launch {
-                val ways = runCatching { RoadTypeTracker.fetchWays(here) }
-                    .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
-                    .getOrNull()
-                session.roadTypeState = RoadTypeTracker.withWays(session.roadTypeState, ways, here)
-            }
-        }
-        if (hopMeters > 0.0) {
-            val bearing = location.bearingDeg?.toDouble()
-            session.roadTypeState = RoadTypeTracker.onFix(session.roadTypeState, here, bearing, hopMeters)
-        }
-    }
-
     private fun onTripLocation(location: LocationFix, speed: Double, stats: TripStats) {
         // The drive's clock, not the wall's: at 5x replay these dwell and
         // duration comparisons have to be against the drive they describe.
@@ -1524,13 +1216,13 @@ class TripTrackingService : Service() {
 
         if (checkVehicleExit(speed, now)) return
 
-        val fix = resolveSpeed(location, speed, stats)
+        val fix = pipeline.resolveSpeed(location, speed, stats)
         session.onFix(LatLon(location.lat, location.lon), clock.fixTimeMs(location.timeMs), fix.effectiveMps)
 
-        foldEngineSummary(fix.obd, stats, hopMeters)
-        detectHardEvents(location, stats, fix)
-        val currentlyOverLimitNow = updateSpeedLimit(location, fix, now)
-        updateRoadType(location, stats, fix, hopMeters, now)
+        pipeline.foldEngineSummary(fix.obd, stats, hopMeters)
+        pipeline.detectHardEvents(location, stats, fix)
+        val currentlyOverLimitNow = pipeline.updateSpeedLimit(location, fix, now)
+        pipeline.updateRoadType(location, stats, fix, hopMeters, now)
 
         // update (not value =) so the 5 Hz sensor writes aren't clobbered here.
         _stats.update {
@@ -1564,50 +1256,6 @@ class TripTrackingService : Service() {
         val dtSec = (location.timeMs - last.timeMs) / 1000.0
         if (dtSec !in 1.0..120.0) return 0.0
         return RoadRoulette.distanceMeters(LatLon(last.lat, last.lon), LatLon(location.lat, location.lon)) / dtSec
-    }
-
-    /**
-     * Trace for the fog-of-war map, decimated to ~25 m spacing, now carrying
-     * what the ride was doing at each point as well as where it was.
-     *
-     * Lean is the peak since the previous point, not the reading at this
-     * instant: points are 25 m apart, which is a whole corner at town speed, and
-     * the deepest lean through it is the interesting number. Sign is kept, so
-     * the peak is the largest magnitude with its direction intact.
-     */
-    private fun addTracePoint(p: LatLon, timeMs: Long, speedMps: Double) {
-        val lastTrace = tracePoints.lastOrNull()?.at
-        if (lastTrace != null) {
-            val gap = RoadRoulette.distanceMeters(lastTrace, p)
-            if (gap < 25.0) return
-            // Big jump (location off for a while): close this segment first.
-            if (gap > 500.0) flushTrace()
-        }
-        tracePoints.add(
-            TraceStore.TracePoint(
-                at = p,
-                timeMs = timeMs,
-                speedKmh = speedMps * 3.6,
-                leanDeg = motionSensors.peakLeanSinceLastTracePoint(),
-            )
-        )
-        motionSensors.resetPeakLean()
-        if (tracePoints.size >= 200) flushTrace(keepLast = true)
-        _liveTrace.value = tracePoints.map { it.at }
-        maybeDiscoverMunicipality(p)
-    }
-
-    /**
-     * Learn the boundary of whatever municipality we just drove into. Points
-     * inside a boundary we already hold cost a polygon test and nothing else, so
-     * a whole ride through familiar territory makes zero network requests.
-     */
-    private fun maybeDiscoverMunicipality(p: LatLon) {
-        val now = System.currentTimeMillis()
-        if (now - lastMunicipalityLookupMs < MUNICIPALITY_LOOKUP_COOLDOWN_MS) return
-        if (!MunicipalityStore.needsLookup(p)) return
-        lastMunicipalityLookupMs = now
-        serviceScope.launch { MunicipalityStore.discoverQuietly(p) }
     }
 
     /**
@@ -1660,15 +1308,6 @@ class TripTrackingService : Service() {
         }
     }
 
-    private fun flushTrace(keepLast: Boolean = false) {
-        if (tracePoints.isEmpty()) return
-        TraceStore.append(tracePoints)
-        val last = tracePoints.lastOrNull()
-        tracePoints.clear()
-        if (keepLast && last != null) tracePoints.add(last)
-        _liveTrace.value = tracePoints.map { it.at }
-    }
-
     /** Outlives no single trip: municipality discovery and badge rescoring
      *  both start as a trip *ends* and must not be cancelled by that. Torn
      *  down with the service in onDestroy. */
@@ -1686,6 +1325,15 @@ class TripTrackingService : Service() {
         resolvedVehicle = vehicleLinks::resolvedVehicle,
         clock = clock,
         checkBadges = ::checkBadges,
+    )
+
+    private val pipeline = TripFixPipeline(session, clock, serviceScope)
+
+    private val trace = FogTraceRecorder(
+        serviceScope = serviceScope,
+        liveTrace = _liveTrace,
+        peakLean = { motionSensors.peakLeanSinceLastTracePoint() },
+        resetPeakLean = { motionSensors.resetPeakLean() },
     )
 
     override fun onDestroy() {
@@ -1722,7 +1370,7 @@ class TripTrackingService : Service() {
         }
         serviceScope.cancel()  // kills circleSyncLoop — only now does the worker take the tick back
         running = false
-        flushTrace()
+        trace.flushTrace()
         super.onDestroy()
     }
 
@@ -1741,77 +1389,4 @@ class TripTrackingService : Service() {
 
     private fun buildNotification(): android.app.Notification =
         notifications.build(_stats.value, driveTransitions.stationary, ACTION_END_TRIP)
-}
-
-/** Fresh OBD2 vehicle speed in m/s from an already-taken [telemetry] snapshot,
- *  or null when there is none to trust. Pulled out of the service so one fix
- *  takes a single [com.jellemax.detour.obd2.Obd2Connection.telemetry] snapshot
- *  and feeds it to both the display-speed chain and the attribution counter,
- *  rather than each re-sampling and possibly disagreeing.
- *
- *  `mode.tracksGForce` is currently always true (only CAR and MOTO exist) and
- *  is kept for a future non-g-force mode. The real safeguard is
- *  [TripTrackingService.OBD_ZERO_OVERRIDE_MPS]: a hot dongle in a parked car
- *  reports ~0 km/h, so a near-zero reading is dropped when the phone's own GPS
- *  is sure the vehicle is moving. */
-internal fun obdSpeedMpsFrom(
-    telemetry: ObdTelemetry?,
-    gpsSpeedMps: Double,
-    mode: TravelMode,
-): Double? = telemetry
-    ?.takeIf { mode.tracksGForce && it.hasSpeed }
-    ?.takeUnless { it.speedKmh < 1.0 && gpsSpeedMps > TripTrackingService.OBD_ZERO_OVERRIDE_MPS }
-    ?.let { it.speedKmh / 3.6 }
-
-/** Seconds between [lastMs] and [nowMs], or null when [lastMs] is unset (0) or
- *  the gap is outside [TripFixMath.MIN_FIX_GAP_MS]..[TripFixMath.MAX_FIX_GAP_MS]
- *  — a tunnel, a Doze window, a BT dropout.
- *  Dropping the Δt (rather than clamping it) means the *next* real fix's own
- *  gap spans the lost interval, instead of this fix inventing a saturated 15 s
- *  of fuel burn or over-limit time. Shared by the fuel integrator and
- *  secondsOverLimit; the trace-distance gate keeps its own GPS-clock check.
- *
- *  Same window as the distance accumulator's, but not the same clock: that gate
- *  always measures GPS fix times, while this one measures whichever clock the
- *  caller passes — the OBD reading's arrival time for the fuel accumulators,
- *  location.time for secondsOverLimit. Kept separate for exactly that reason —
- *  do not fold one into the other. */
-internal fun cappedFixDtSec(nowMs: Long, lastMs: Long): Double? =
-    (nowMs - lastMs)
-        .takeIf {
-            lastMs > 0L &&
-                it in TripFixMath.MIN_FIX_GAP_MS..TripFixMath.MAX_FIX_GAP_MS
-        }
-        ?.let { it / 1000.0 }
-
-/** Which OBD2 adapter the connection loop should be on right now, or null to
- *  stay disconnected. Pure so the connect/disconnect decision is testable
- *  without a service; the caller ([VehicleLinks.desiredObd2Address])
- *  gathers the inputs and acts on the result.
- *
- *  - nothing while parked with the app closed and no trip running (#96);
- *  - a running trip polls its resolved vehicle's adapter — that is the vehicle
- *    you are in, so the one-connection singleton never has to choose (#97). A
- *    resolved vehicle with no adapter means "no OBD for this trip"; only when
- *    NO vehicle resolved do we fall back to the sole configured adapter (and
- *    two-or-more configured is ambiguous, so nothing);
- *  - otherwise, while the UI is up, the first connected mapped vehicle that
- *    has an adapter. */
-internal fun pickObd2Address(
-    tripActive: Boolean,
-    uiVisible: Boolean,
-    tripVehicleResolved: Boolean,
-    tripVehicleObd2Address: String?,
-    connectedObd2Addresses: List<String>,
-    configuredObd2Addresses: List<String>,
-): String? {
-    if (!tripActive && !uiVisible) return null
-    if (tripActive) {
-        // A resolved vehicle without a dongle means "no OBD for this trip",
-        // NOT "guess from the configured set" — guessing dials some other
-        // vehicle's adapter for the whole drive (#96).
-        return if (tripVehicleResolved) tripVehicleObd2Address
-        else configuredObd2Addresses.singleOrNull()
-    }
-    return connectedObd2Addresses.firstOrNull()
 }

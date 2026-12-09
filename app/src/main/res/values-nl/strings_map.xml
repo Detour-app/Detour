@@ -36,7 +36,7 @@
     <string name="home_expand">Uitklappen</string>
 
     <!-- SpinCards.kt -->
-    <string name="spin_respin">Opnieuw spinnen</string>
+    <string name="spin_again">Opnieuw spinnen</string>
     <string name="spin_expanded">Spin-instellingen, uitgeklapt</string>
     <string name="spin_collapse">Inklappen</string>
     <string name="spin_title">Spin de kaart</string>
@@ -53,7 +53,17 @@
     <string name="spin_min_distance">Min. afstand</string>
     <string name="spin_off">Uit</string>
     <string name="spin_direction">Richting</string>
-    <string name="spin_direction_any">Om het even</string>
+    <string name="spin_direction_any">Alle</string>
+    <string-array name="spin_direction_short">
+        <item>N</item>
+        <item>NO</item>
+        <item>O</item>
+        <item>ZO</item>
+        <item>Z</item>
+        <item>ZW</item>
+        <item>W</item>
+        <item>NW</item>
+    </string-array>
     <string name="spin_bends">Bochtigheid %1$d van %2$d</string>
     <string name="spin_loop_found">Lus gevonden</string>
     <string name="spin_cancel">Annuleren</string>
@@ -79,7 +89,6 @@
     <string name="save_spin_destination_name">Spinbestemming</string>
     <string name="candidates_go_with_lead">Volg de keuze van de koploper</string>
     <string name="candidates_cancel">Annuleren</string>
-    <string name="candidates_reroll">Opnieuw</string>
 
     <!-- NavigationDock.kt, NavAppLaunch.kt -->
     <string name="nav_navigate_to">Navigeren naar</string>
@@ -96,7 +105,6 @@
     <string name="nav_in_app">Navigeren in de app</string>
     <string name="nav_google_maps_round_trip">Google Maps (rondrit)</string>
     <string name="nav_other_app">Andere app</string>
-    <string name="nav_go">Ga</string>
     <string name="nav_curvy">Bochten</string>
     <string name="nav_curvy_fast">Snel</string>
     <string name="nav_curvy_balanced">Gemengd</string>
@@ -133,7 +141,7 @@
     <!-- HubScreen.kt -->
     <string name="hub_title">Jij</string>
     <string name="hub_settings">Instellingen</string>
-    <string name="hub_rides_section">RITTEN</string>
+    <string name="hub_rides_section">Ritten</string>
     <string name="hub_logbook">Logboek</string>
     <string name="hub_saved_places">Opgeslagen plekken</string>
     <string name="hub_badges_coverage">Badges &amp; dekking</string>

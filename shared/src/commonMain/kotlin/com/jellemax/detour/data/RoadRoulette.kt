@@ -330,7 +330,11 @@ object RoadRoulette {
      *  wire shape is `SpeedLimitWayDto`/`SpeedLimitsBboxResponse`
      *  (`backend/Detour/Detour.Api/Contracts/SpeedLimitContracts.cs`). The parse itself is
      *  [parseSpeedLimitsResponse], split out for the same reason [SpeedCameras.parseCamerasResponse] is. */
-    private suspend fun speedLimitWaysViaBackend(base: String, center: LatLon, radiusMeters: Double): List<SpeedLimitWay> {
+    private suspend fun speedLimitWaysViaBackend(
+        base: String,
+        center: LatLon,
+        radiusMeters: Double,
+    ): List<SpeedLimitWay> {
         val bbox = bboxDegrees(center, radiusMeters)
         val url = "$base/api/speedlimits?minLat=${bbox.minLat}&minLon=${bbox.minLon}" +
             "&maxLat=${bbox.maxLat}&maxLon=${bbox.maxLon}"

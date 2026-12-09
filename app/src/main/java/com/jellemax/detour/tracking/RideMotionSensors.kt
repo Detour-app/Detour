@@ -17,7 +17,7 @@ import kotlin.math.atan2
  * The phone's own lean sensor: reads the rotation-vector sensor, smooths it,
  * and arbitrates against the board's own lean telemetry when that's fresher
  * (see [freshBoardLeanDeg]) — plus the deepest-lean-since-last-trace-point
- * bookkeeping [TripTrackingService.addTracePoint] reads through
+ * bookkeeping [FogTraceRecorder.addTracePoint] reads through
  * [peakLeanSinceLastTracePoint].
  *
  * Every accepted candidate reading goes to [onLean], at the same two trigger
@@ -159,7 +159,7 @@ class RideMotionSensors(
         segmentPeakLeanDeg = 0.0
     }
 
-    /** Read by [TripTrackingService.addTracePoint] and stored on every trace
+    /** Read by [FogTraceRecorder.addTracePoint] and stored on every trace
      *  point — null for a vehicle that doesn't track lean at all, rather than
      *  a misleading zero. */
     fun peakLeanSinceLastTracePoint(): Double? = if (leanTracked) segmentPeakLeanDeg else null

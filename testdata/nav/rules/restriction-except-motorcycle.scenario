@@ -1,0 +1,20 @@
+# except=motorcycle: the turn is banned for everyone but motorcycles.
+# Suspected to fail for moto, for the same reason as restriction-motorcycle.
+# Known failure: #1212
+map:
+    a---f
+    |   |
+b---c---d
+    |
+    e
+
+way bc highway=secondary name=Main
+way cd highway=secondary name=Main
+way ca highway=secondary name=North
+way ce highway=secondary name=South
+way af highway=residential name=Back
+way fd highway=residential name=Back
+restriction no_left_turn from=bc via=c to=ca except=motorcycle
+
+route car  b -> a : not via "b c a"
+route moto b -> a : known "#1212" via "b c a"

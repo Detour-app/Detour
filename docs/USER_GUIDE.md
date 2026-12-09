@@ -392,10 +392,13 @@ have opted into sharing it.
 **Convoys** are for riding together, and start with **New convoy** on that same
 screen: everyone in one sees the others move on the map in real time, and can
 share a spin so the group votes on where to go. A convoy is per-ride — it exists
-while you're in it and is gone when the last member leaves. *Push-to-talk is
-currently off* — the relay accepts push-to-talk frames and drops them;
-everything else in a convoy works. The in-app copy still offers push-to-talk
-when you create one; that text is ahead of the server.
+while you're in it and is gone when the last member leaves. While a convoy is
+live on Android, you hear the others when they talk. Talking back is being
+rolled out account by account: where it is switched on, hold the talk button
+on the map to speak to the others; the app asks for the microphone when you
+go live. Phones older than
+Android 10 hear the others but get no talk button, and the iPhone app has no
+push-to-talk yet.
 
 **Circles** are the long-lived counterpart: family or roommates rather than a
 ride. The Circles screen lists each one with its members and a **Sharing**

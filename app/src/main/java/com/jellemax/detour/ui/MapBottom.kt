@@ -333,7 +333,7 @@ internal fun BoxScope.MapBottomSlot(
                 onPickDestination = onPickDestination,
                 savedPlaces = savedPlaces,
                 onPickPlace = onPickPlace,
-                spin = spinChipFor(mode, route),
+                loopDistance = loopDistanceLabel(route),
                 onSpinSettings = onExpand,
                 onOpenRoutes = onOpenRoutes,
                 onOpenSocial = onOpenSocial,

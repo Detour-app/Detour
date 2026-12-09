@@ -26,8 +26,32 @@ fun SyncClient.syncQuietly() {
     syncScope.launch {
         try {
             sync()
+            backfillThenResync()
         } catch (e: Exception) {
             // Offline, server down, or signed out; the next sync catches up.
         }
     }
+}
+
+/**
+ * Fire-and-forget [MunicipalityBackfill] pass, for a sync that ran somewhere
+ * other than [syncQuietly] — the launch sync in MainActivity. In [syncScope]
+ * rather than the caller's, so a rotation doesn't cancel a pass of ~80
+ * lookups. Never throws.
+ */
+fun runBackfillQuietly() {
+    syncScope.launch {
+        try {
+            backfillThenResync()
+        } catch (e: Exception) {
+            // The boundary file write failed; the next sync's trigger retries.
+        }
+    }
+}
+
+/** The sync that triggered the pass already uploaded the old municipality
+ *  count, so a pass that grew it syncs once more. That sync's own pass is a
+ *  no-op: the marker now matches. */
+private suspend fun backfillThenResync() {
+    if (MunicipalityBackfill.run()) SyncClient.syncQuietly()
 }

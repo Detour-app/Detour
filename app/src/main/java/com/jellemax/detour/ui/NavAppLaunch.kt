@@ -124,7 +124,7 @@ private fun handleGoTap(
     }
 }
 
-/** Shared "Go" menu items — in-app when reachable, otherwise the external-app
+/** Shared "Start" menu items — in-app when reachable, otherwise the external-app
  *  chooser. Split out of [NavButton] so the routing logic lives in exactly one
  *  place, and stays there if a second trigger is ever added back. */
 @Composable
@@ -172,8 +172,10 @@ private fun NavMenuItems(
     }
 }
 
-/** "Go" button with a chooser for the navigation app. */
+/** "Start" button with a chooser for the navigation app. */
 @OptIn(ExperimentalFoundationApi::class)
+// The tap needs the target, both hand-offs and the fill; none is one concern's state to hoist (§8.4).
+@Suppress("LongParameterList")
 @Composable
 internal fun NavButton(
     destination: LatLon?,
@@ -184,6 +186,7 @@ internal fun NavButton(
     onNavigateInApp: () -> Unit,
     onNavigate: () -> Unit,
     modifier: Modifier = Modifier,
+    filled: Boolean = true,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
     val context = LocalContext.current
@@ -203,10 +206,13 @@ internal fun NavButton(
                     onLongClick = { menuOpen = true },
                 ),
             shape = ButtonDefaults.shape,
-            color = if (enabled) MaterialTheme.colorScheme.secondaryContainer
-                else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f),
-            contentColor = if (enabled) MaterialTheme.colorScheme.onSecondaryContainer
-                else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
+            color = if (!enabled) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)
+                else if (filled) MaterialTheme.colorScheme.primary
+                else MaterialTheme.colorScheme.secondaryContainer,
+            contentColor = if (enabled) {
+                if (filled) MaterialTheme.colorScheme.onPrimary
+                else MaterialTheme.colorScheme.onSecondaryContainer
+            } else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
         ) {
             Row(
                 Modifier.fillMaxSize(),
@@ -215,7 +221,7 @@ internal fun NavButton(
             ) {
                 Icon(Icons.Outlined.Navigation, contentDescription = null, Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
-                Text(stringResource(R.string.nav_go), maxLines = 1)
+                Text(stringResource(R.string.nav_start), maxLines = 1)
             }
         }
         DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {

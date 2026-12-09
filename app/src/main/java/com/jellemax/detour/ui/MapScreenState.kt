@@ -89,7 +89,7 @@ internal class MapScreenState(seed: SpinResult, riderFocusSeed: RiderFocusReques
     var guidedTo: LatLon? by mutableStateOf(seed.guidedTo)
 
     /** A planned route's stops still to ride through on the way to
-     *  [destination] (#736), dropped as [followPlanned] sees them passed. */
+     *  [destination] (#736), dropped as [followRoute] sees them passed. */
     var vias: List<LatLon> by mutableStateOf(seed.vias)
         private set
     private var routeState: RouteResult? by mutableStateOf(seed.route)
@@ -130,30 +130,28 @@ internal class MapScreenState(seed: SpinResult, riderFocusSeed: RiderFocusReques
      *  "Off route", so it agrees with the reroute decision (#1008). */
     var offRouteShown: Boolean by mutableStateOf(false)
 
-    /** Where the rider is along a line fetched through [vias], for
-     *  [followPlanned]; seeded from [SpinResult.ride], so a rotation picks the
-     *  ride up where it was. Not state: nothing draws it, and only the next
-     *  fix reads it. */
+    /** Where the rider is along the line [followRoute] last placed them on;
+     *  seeded from [SpinResult.ride], so a rotation picks the ride up where it
+     *  was. Not state: nothing draws it, and only the next fix reads it. */
     var viaRide: ViaStops.Ride? = seed.ride
         private set
 
     /**
-     * The rider at [at] moved on along [line], forward only, while [line] is
-     * one fetched through planned stops or one that ends where it starts
-     * ([ViaStops.closes], #921): drops the [vias] they have passed and
-     * returns where they are on it, for [NavEngine.progressAlong]. Null for
-     * any other line, which [NavEngine.progress] places on its own.
+     * The rider at [at] moved on along [line], forward only, on every line
+     * (#1200): drops the [vias] they have passed and returns where they are
+     * on it, for [NavEngine.progressAlong] and the heading check (#1009).
      *
-     * Kept after the last stop is passed, until the line changes: a line
-     * through stops can ride a road twice, and its way back is where the
-     * global snap goes wrong (#736).
+     * Forward only because a line can ride a road twice — through planned
+     * stops (#736), out and back to where it started (#921), or out and back
+     * on an A→B route — and the global nearest-point snap cannot tell the
+     * legs apart: on the way out it can pick the way back and announce its
+     * instructions. A new line (Go, a reroute) starts over from its first
+     * point, which is where the rider is; a rider not near its start, or off
+     * the line and back, is found further on by [ViaStops.follow]'s onward
+     * search, so joining a line part-way still places them.
      */
-    fun followPlanned(line: List<LatLon>, at: LatLon): NavEngine.Along? {
+    fun followRoute(line: List<LatLon>, at: LatLon): NavEngine.Along {
         val ride = viaRide?.takeIf { it.line === line }
-        if (ride == null && vias.isEmpty() && !ViaStops.closes(line)) {
-            viaRide = null
-            return null
-        }
         val next = ViaStops.follow(ride, line, vias, at, NavPolicy.OFF_ROUTE_METERS).also { viaRide = it }
         val left = ViaStops.ahead(next)
         if (left.size < vias.size) vias = left

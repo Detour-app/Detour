@@ -151,6 +151,9 @@ state, one lifetime. Its one piece of real logic already left
 (`Dormancy.dormancyBlocker()`, with its own test). Every test in §8.2 says split;
 the gate in §8.4 passes because each section takes two or three parameters.
 → Same-package sibling files, one per section. Tier 0, no design decision.
+Done (#1104): the sections live in `SettingsAppearanceMap.kt`, `SettingsTracking.kt`,
+`SettingsVehicles.kt`, `SettingsNavigation.kt`, `SettingsFog.kt` and
+`SettingsDisplaysMedia.kt`; `SettingsScreen.kt` is the shell, 175 lines.
 
 **`tracking/TripTrackingService.kt` — 1,712 lines. Ownership is clear.**
 Two concerns in one file: Android service plumbing (bucket 1, must stay) and
@@ -167,6 +170,17 @@ six, and `selectMode()` writes six on one tap.
 → **Do not split first.** Give the concerns an owner — `RetainedMap` is already
 that owner for the camera and the hazard trackers and should grow — and the file
 boundaries then fall out for free.
+
+That is what happened. `MapScreenState` (#228) gave the screen's remembered
+vars one owner, and with it #1103 split the file from 1,482 to 1,038 lines in
+six slices (fog, overlay render, tap listeners, camera gestures, rider focus,
+guidance voice), each a same-package composable under seven parameters. What
+stays — the action closures (`spin`, `selectMode`, `startNavigation`, …), the
+`Scaffold` body and the derived HUD values — writes `s` *and* the five
+`rememberSaveable` spin inputs and closes over `haptics`, `scope`,
+`permissions`, `serverConfig` and `fitTo`: over seven, with no owner yet. So
+the file stays over 1,000 lines, and its KDoc says why; the next step is a
+saveable spin-input holder or a nav-session holder, not another split.
 
 **And the files that should stay long:** `car/CarMapRenderer.kt` (889) and
 `ui/MapLibreMap.kt` (846) are over the target and are correct as they are. Each

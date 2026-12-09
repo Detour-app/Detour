@@ -40,8 +40,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.jellemax.detour.presentation.BadgesPresenter
 import com.jellemax.detour.presentation.BadgesState
@@ -68,7 +68,7 @@ fun BadgesScreen(onBack: () -> Unit, onOpenCoverageMap: () -> Unit) {
                 actions = {
                     Text(
                         state.earnedFractionLabel,
-                        style = MaterialTheme.typography.labelMedium.copy(fontSize = 13.sp),
+                        style = DetourType.label,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.padding(end = 16.dp),
@@ -147,7 +147,7 @@ private fun CoverageSummaryCard(state: BadgesState, onOpenCoverageMap: () -> Uni
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 Text(
                     "Coverage · ${state.coverageSummaryLabel}",
-                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp),
+                    style = DetourType.body,
                     fontWeight = FontWeight.SemiBold,
                 )
                 Box(
@@ -174,12 +174,12 @@ private fun CoverageSummaryCard(state: BadgesState, onOpenCoverageMap: () -> Uni
     }
 }
 
-/** A badge kind's section label — small caps, tracked out. */
+/** A badge kind's section label. */
 @Composable
 private fun SectionLabel(text: String) {
     Text(
         text,
-        style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp, letterSpacing = 1.sp),
+        style = DetourType.badgeCaption,
         fontWeight = FontWeight.SemiBold,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.padding(horizontal = 4.dp),
@@ -199,36 +199,34 @@ private fun BadgeTileCell(tile: BadgeTile, modifier: Modifier = Modifier) {
         MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
     }
     Column(
-        // alpha first so it wraps everything after it — background, border,
-        // and content alike — instead of dimming only the content and
-        // leaving the border and fill at full opacity.
         modifier
-            .alpha(if (tile.earned) 1f else 0.5f)
             .clip(RoundedCornerShape(18.dp))
             .background(MaterialTheme.colorScheme.surfaceContainerLow)
             .border(1.dp, borderColor, RoundedCornerShape(18.dp))
-            .padding(top = 14.dp, bottom = 10.dp),
+            .padding(start = 6.dp, end = 6.dp, top = 14.dp, bottom = 10.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(5.dp),
     ) {
         Icon(
             if (tile.earned) Icons.Rounded.MilitaryTech else Icons.Rounded.Lock,
             contentDescription = null,
-            Modifier.size(26.dp),
+            Modifier.size(26.dp).alpha(if (tile.earned) 1f else 0.5f),
             tint = if (tile.earned) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Text(
             tile.thresholdLabel,
-            style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+            style = DetourType.badgeCaption,
             fontWeight = FontWeight.SemiBold,
         )
         Text(
             tile.title,
-            style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp, letterSpacing = 0.5.sp),
+            style = DetourType.badgeTitle,
             fontWeight = FontWeight.Bold,
-            color = if (tile.earned) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+            color = if (tile.earned) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
             textAlign = TextAlign.Center,
-            maxLines = 1,
+            minLines = 2,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }

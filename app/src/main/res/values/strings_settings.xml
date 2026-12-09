@@ -5,11 +5,11 @@
 <resources>
     <!-- Hub -->
     <string name="settings_title">Settings</string>
-    <string name="settings_section_riding">RIDING</string>
-    <string name="settings_section_map">MAP</string>
-    <string name="settings_section_devices">DEVICES</string>
-    <string name="settings_section_account">ACCOUNT</string>
-    <string name="settings_section_about">ABOUT</string>
+    <string name="settings_section_riding">Riding</string>
+    <string name="settings_section_map">Map</string>
+    <string name="settings_section_devices">Devices</string>
+    <string name="settings_section_account">Account</string>
+    <string name="settings_section_about">About</string>
     <string name="settings_obd2_subtitle">Connect a vehicle\'s OBD2 adapter for accurate speed</string>
     <string name="settings_licences_subtitle">Open-data attribution for cameras, roads and the basemap</string>
     <string name="settings_version" translatable="false">Detour %1$s (%2$d)</string>
@@ -139,7 +139,7 @@
     <string name="settings_calibrate">Calibrate</string>
 
     <!-- Servers & sync -->
-    <string name="settings_status">STATUS</string>
+    <string name="settings_status">Status</string>
     <string name="settings_server">Server</string>
     <string name="settings_backup_sync">Backup sync</string>
     <string name="settings_server_config_file">Server config file</string>
@@ -249,6 +249,7 @@
     <!-- Licences -->
     <string name="settings_licence_osm">Speed cameras, enforcement sections and road data — © OpenStreetMap contributors, Open Database License (ODbL).</string>
     <string name="settings_licence_lufop">Additional speed cameras — data from lufop.net, Open Database License (ODbL).</string>
+    <string name="settings_licence_night_style">Night map style, colours modified. © MapTiler.com &amp; OpenMapTiles contributors, © CartoDB Inc. Code: BSD 3-Clause; design: CC BY 4.0. Derived from CartoDB Basemaps by Stamen and Paul Norman (CC BY 3.0). © OpenMapTiles.</string>
     <string name="settings_no_app_to_open">No app to open %1$s</string>
     <string name="settings_view_licence">View licence</string>
 

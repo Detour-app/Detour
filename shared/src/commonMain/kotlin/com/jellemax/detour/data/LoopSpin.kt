@@ -22,6 +22,12 @@ data class LoopRequest(
     val headingDeg: Double?,
     val preferences: RoutePreferences,
     val highwayRegex: String,
+    /**
+     * Loops spun earlier that this one should not retrace (#1137): a roll that
+     * shares roads with them loses curviness score ([LoopOverlap.penalty]).
+     * Empty = no memory, the pick is unchanged.
+     */
+    val avoid: List<List<LatLon>> = emptyList(),
 )
 
 /**
@@ -68,7 +74,15 @@ object LoopSpin {
      * leaving, not a failure to report.
      */
     @Throws(Exception::class)
-    suspend fun spin(config: ServerConfig, request: LoopRequest): Result = spin(
+    suspend fun spin(config: ServerConfig, request: LoopRequest): Result {
+        // Session memory lives here, not in either app, so Android and iOS both
+        // avoid what they just offered (#1137). `request` stays the parameter
+        // name: it is the Swift argument label SpinModel calls with.
+        val remembering = request.copy(avoid = request.avoid + RecentLoops.snapshot())
+        return spinWithIo(config, remembering).also { RecentLoops.remember(it.route.polyline) }
+    }
+
+    private suspend fun spinWithIo(config: ServerConfig, request: LoopRequest): Result = spin(
         request,
         serverUsable = RoutingServer.routingUsable(config),
         roll = { meters ->
@@ -125,11 +139,11 @@ object LoopSpin {
         ) {
             if (serverUsable) {
                 val report: (String) -> Unit = { serverError = it }
-                val loops = rollLoops(tripMeters, roll, keep, report)
+                val loops = rollLoops(tripMeters, request.avoid, roll, keep, report)
                 val best = when {
                     loops == null -> null
                     minutes == null -> bestOf(loops, minutes = null)
-                    else -> pickTimed(minutes, loops, roll, keep, report)
+                    else -> pickTimed(minutes, request.avoid, loops, roll, keep, report)
                 }
                 if (best != null) return@withSpinTimeout Result(best, warning = null)
             }
@@ -149,18 +163,31 @@ object LoopSpin {
      * ([minutes] null), [LoopDuration.pick]'s choice for a timed one. Null only
      * for an empty list.
      */
-    private fun bestOf(scored: List<Pair<RouteResult, Double>>, minutes: Float?): RouteResult? =
-        if (minutes == null) scored.maxByOrNull { it.second }?.first
-        else LoopDuration.pick(scored, minutes)?.first
+    private fun bestOf(scored: List<Pair<RouteResult, Double>>, minutes: Float?): RouteResult? {
+        val candidates = withoutUTurns(scored)
+        return if (minutes == null) candidates.maxByOrNull { it.second }?.first
+        else LoopDuration.pick(candidates, minutes)?.first
+    }
+
+    /**
+     * [scored] less the loops that still tell the rider to make a U-turn — one
+     * [LoopSpurs] could not trim (#1219) — unless that is every one of them: a
+     * loop with a U-turn is still a loop, and a spin never fails for it.
+     */
+    private fun withoutUTurns(scored: List<Pair<RouteResult, Double>>): List<Pair<RouteResult, Double>> =
+        scored.filterNot { (loop, _) -> loop.instructions.any { LoopSpurs.isUTurn(it.sign) } }
+            .ifEmpty { scored }
 
     /**
      * Rolls [ROLLS] independent round trips, each paired with its curviness
-     * score; which one to ride is the caller's choice. Each loop goes to
+     * score (less [LoopOverlap.penalty] for roads shared with [avoid]); which
+     * one to ride is the caller's choice. Each loop goes to
      * [onLoop] the moment its roll lands, so a spin cut off by its time cap
      * still has it. Null when none came back, having told [onServerError] why.
      */
     private suspend fun rollLoops(
         tripMeters: Double,
+        avoid: List<List<LatLon>>,
         roll: suspend (Double) -> RouteResult,
         onLoop: suspend (Pair<RouteResult, Double>) -> Unit,
         onServerError: (String) -> Unit,
@@ -171,7 +198,10 @@ object LoopSpin {
                     async {
                         runCatching {
                             val loop = roll(tripMeters)
-                            loop to Curviness.routeScore(loop.polyline, loop.instructions)
+                            loop to (
+                                Curviness.routeScore(loop.polyline, loop.instructions) -
+                                    LoopOverlap.penalty(LoopOverlap.share(loop.polyline, avoid))
+                                )
                         }.onSuccess { onLoop(it) }
                     }
                 }.awaitAll()
@@ -208,18 +238,19 @@ object LoopSpin {
      */
     private suspend fun pickTimed(
         minutes: Float,
+        avoid: List<List<LatLon>>,
         firstRolls: List<Pair<RouteResult, Double>>,
         roll: suspend (Double) -> RouteResult,
         onLoop: suspend (Pair<RouteResult, Double>) -> Unit,
         onServerError: (String) -> Unit,
     ): RouteResult? {
-        val first = LoopDuration.pick(firstRolls, minutes)
+        val first = LoopDuration.pick(withoutUTurns(firstRolls), minutes)
         if (first != null && LoopDuration.fits(first.first, minutes)) return first.first
         val retryMeters = LoopDuration.rescaledMeters(
             minutes, LoopDuration.guessMeters(minutes), firstRolls.map { it.first },
         ) ?: return first?.first
-        val retry = rollLoops(retryMeters, roll, onLoop, onServerError).orEmpty()
-        return LoopDuration.pick(firstRolls + retry, minutes)?.first
+        val retry = rollLoops(retryMeters, avoid, roll, onLoop, onServerError).orEmpty()
+        return bestOf(firstRolls + retry, minutes)
     }
 }
 

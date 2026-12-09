@@ -30,6 +30,7 @@
 | [ANDROID_AUTO.md](ANDROID_AUTO.md) | Working on the car screen — including why a sideloaded build never appears in a real head unit. |
 | [WAVESHARE_DISPLAY_SETUP.md](WAVESHARE_DISPLAY_SETUP.md) | Building the handlebar BLE display, or implementing its side of the protocol. |
 | [DEBUG_INTENTS.md](DEBUG_INTENTS.md) | Exercising behaviour that would otherwise mean going for a drive. |
+| [NAVIGATION_TEST_BENCH.md](NAVIGATION_TEST_BENCH.md) | Checking that turn-by-turn navigation obeys road rules, describes junctions accurately and prompts at the right time. A five-tier bench design and what exists today. |
 
 ## Shipping
 
