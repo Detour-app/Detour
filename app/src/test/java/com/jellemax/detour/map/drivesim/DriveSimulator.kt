@@ -34,13 +34,16 @@ internal data class SimRider(
     /** Speed through a corner of 60° or more, and the braking that reaches it. */
     val cornerMps: Double = 6.0,
     val decelMps2: Double = 2.0,
+    /** The speed held at metres along [path] away from corners, when it
+     *  varies: a recorded route's per-instruction speed. [cruiseMps] if null. */
+    val cruiseAt: ((Double) -> Double)? = null,
 ) {
     private val corners = path.corners()
 
     /** The speed the rider holds at [s]: cruise, capped near each corner by
      *  what braking at [decelMps2] allows. */
     fun speedAt(s: Double): Double {
-        var v = cruiseMps
+        var v = cruiseAt?.invoke(s) ?: cruiseMps
         for ((at, deg) in corners) {
             val vTurn = if (deg >= 60.0) cornerMps else (cornerMps + cruiseMps) / 2
             v = min(v, sqrt(vTurn * vTurn + 2 * decelMps2 * abs(s - at)))
@@ -64,6 +67,15 @@ internal sealed interface SimEvent {
         val speedMps: Double,
     ) : SimEvent
 
+    /** The banner turned to [instruction], [metersToTurn] (as the app shows
+     *  it) ahead, with the rider [trueAlongMeters] along their path. */
+    data class Banner(
+        override val t: Long,
+        val instruction: NavInstruction,
+        val metersToTurn: Double,
+        val trueAlongMeters: Double,
+    ) : SimEvent
+
     /** The "Off route" banner came on. */
     data class OffRouteShown(override val t: Long, val trueAlongMeters: Double) : SimEvent
 
@@ -83,6 +95,9 @@ internal data class SimRun(val events: List<SimEvent>, val fixes: Int, val route
      *  and the on-device transcript (T5) are meant to share. */
     fun transcript(): String = events.joinToString("\n") { e ->
         when (e) {
+            is SimEvent.Banner -> "t=${e.t}\tbanner\tsign=${e.instruction.sign}" +
+                (if (e.instruction.exitNumber != 0) " exit=${e.instruction.exitNumber}" else "") +
+                "\t\"${e.instruction.text}\"\tin=${e.metersToTurn.toInt()}m\tat=${e.trueAlongMeters.toInt()}m"
             is SimEvent.Spoken -> "t=${e.t}\tspeak\t\"${e.text}\"" +
                 (e.trueMetersToTurn?.let { "\tturn_in=${it.toInt()}m" } ?: "")
             is SimEvent.OffRouteShown -> "t=${e.t}\toff_route\tat=${e.trueAlongMeters.toInt()}m"
@@ -154,6 +169,7 @@ internal class DriveSimulator(
         private var stoppedSince: Long? = null
         private var attempts = NavPolicy.RerouteAttempts()
         private var shown = false
+        private var banner: NavInstruction? = null
 
         fun run(maxSeconds: Int): SimRun {
             var t = 0
@@ -164,7 +180,12 @@ internal class DriveSimulator(
                 // Where the rider truly is, followed on the route's geometry
                 // even through a dropout, so a jump never loses them.
                 val truth = rider.path.pointAt(s)
-                trip.routePath?.let { routeS = it.nearestS(enu.toLatLon(truth.first, truth.second), near = routeS) }
+                // Forward only: on a route that comes back along the same road
+                // (a U-turn at a stop), the way out is as near as the way back.
+                trip.routePath?.let {
+                    val at = enu.toLatLon(truth.first, truth.second)
+                    routeS = it.nearestS(at, near = routeS, behind = TRUTH_BEHIND_M)
+                }
                 val inDropout = rider.dropouts.any { s in it }
                 arrived = !inDropout && onFix(t, v, truth)
                 t++
@@ -213,10 +234,14 @@ internal class DriveSimulator(
             val nowShown = NavPolicy.offRouteConfirmed(offRoute, now)
             if (nowShown && !shown) events += SimEvent.OffRouteShown(t.toLong(), s)
             shown = nowShown
+            progress.nextInstruction?.takeIf { it != banner }?.let {
+                banner = it
+                events += SimEvent.Banner(t.toLong(), it, progress.distanceToTurnMeters, s)
+            }
             stoppedSince = NavPolicy.trackStopped(stoppedSince, v, now)
             attempts = attempts.afterFix(offRoute)
 
-            announcer.onProgress(progress, v)?.let { text -> spoke(t, text, progress.nextInstruction, v, truth) }
+            announcer.onProgress(progress, v)?.let { text -> spoke(t, text, progress.nextInstruction, v) }
 
             val toDest = NavPolicy.ToDestination(RoadRoulette.distanceMeters(pos, trip.destination), stoppedSince)
             return when (NavPolicy.decide(progress, toDest, false, offRoute, false, attempts, now)) {
@@ -235,11 +260,11 @@ internal class DriveSimulator(
 
         /** Records a prompt, with how far the rider truly was from its turn —
          *  measured on the route's own geometry, since the rider's rounded
-         *  path is a few metres shorter per corner. */
-        private fun spoke(t: Int, text: String, ins: NavInstruction?, v: Double, truth: Pair<Double, Double>) {
+         *  path is a few metres shorter per corner. [routeS] is this fix's. */
+        private fun spoke(t: Int, text: String, ins: NavInstruction?, v: Double) {
             val path = trip.routePath
             val toTurn = if (ins != null && path != null && onPlannedRoute) {
-                path.cum[ins.startIndex] - path.nearestS(enu.toLatLon(truth.first, truth.second), near = routeS)
+                path.cum[ins.startIndex] - routeS
             } else null
             events += SimEvent.Spoken(t.toLong(), text, ins, toTurn, v)
         }
@@ -266,6 +291,10 @@ internal class DriveSimulator(
         /** The drive clock at the first fix: well past zero, as a real one is,
          *  so the first reroute is not held by a cooldown from "time 0". */
         private const val CLOCK_START_MS = 10_000_000L
+
+        /** How far back along the route the rider's true position may be
+         *  found from the last fix's: a rider who obeys rides forward. */
+        private const val TRUTH_BEHIND_M = 5.0
 
         /** A two-instruction route along [path] from [fromMeters] to its end:
          *  what a reroute onto the road the rider is already on comes back as. */

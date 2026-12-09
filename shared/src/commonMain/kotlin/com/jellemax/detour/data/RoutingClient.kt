@@ -482,7 +482,13 @@ object RoutingClient {
         return parseRoute(text)
     }
 
-    internal fun parseRoute(text: String): RouteResult {
+    /**
+     * A GraphHopper `/route` body as the app navigates it. Public, not
+     * `internal`, so the app's drive simulator can ride a recorded response
+     * (testdata/nav/golden/, docs/NAVIGATION_TEST_BENCH.md T1) through the
+     * same parse a live route takes; it reads nothing but [text].
+     */
+    fun parseRoute(text: String): RouteResult {
         val path = jsonObjectOf(text).optArray("paths")?.optObject(0)
             ?: throw NoRouteException("Routing server returned no route")
         val coords = path.optObject("points")?.optArray("coordinates") ?: JsonArrayEmpty

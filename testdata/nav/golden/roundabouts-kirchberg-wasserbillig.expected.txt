@@ -1,0 +1,76 @@
+t=0	banner	sign=-8	"Make a U-turn onto Boulevard Prince Charles"	in=0m	at=0m
+t=0	speak	"Make a U-turn onto Boulevard Prince Charles, then turn left onto Boulevard Konrad Adenauer"	turn_in=0m
+t=1	banner	sign=-2	"Turn left onto Boulevard Konrad Adenauer"	in=14m	at=12m
+t=1	speak	"Turn left onto Boulevard Konrad Adenauer"	turn_in=14m
+t=3	banner	sign=6 exit=1	"At roundabout, take exit 1 onto Boulevard Konrad Adenauer"	in=1034m	at=38m
+t=52	speak	"In 400 meters, At roundabout, take exit 1 onto Boulevard Konrad Adenauer"	turn_in=408m
+t=71	speak	"In 200 meters, At roundabout, take exit 1 onto Boulevard Konrad Adenauer"	turn_in=166m
+t=80	speak	"At roundabout, take exit 1 onto Boulevard Konrad Adenauer"	turn_in=51m
+t=84	banner	sign=6 exit=2	"At roundabout, take exit 2 onto Boulevard Konrad Adenauer"	in=287m	at=1073m
+t=84	speak	"In 300 meters, At roundabout, take exit 2 onto Boulevard Konrad Adenauer"	turn_in=287m
+t=94	speak	"In 200 meters, At roundabout, take exit 2 onto Boulevard Konrad Adenauer, then keep left onto Boulevard Konrad Adenauer"	turn_in=159m
+t=103	speak	"At roundabout, take exit 2 onto Boulevard Konrad Adenauer, then keep left onto Boulevard Konrad Adenauer"	turn_in=44m
+t=107	banner	sign=-7	"Keep left onto Boulevard Konrad Adenauer"	in=81m	at=1367m
+t=107	speak	"In 80 meters, Keep left onto Boulevard Konrad Adenauer"	turn_in=81m
+t=109	speak	"Keep left onto Boulevard Konrad Adenauer"	turn_in=55m
+t=114	banner	sign=6 exit=2	"At roundabout, take exit 2 onto Rue du Kiem"	in=240m	at=1456m
+t=114	speak	"In 200 meters, At roundabout, take exit 2 onto Rue du Kiem"	turn_in=240m
+t=120	speak	"In 200 meters, At roundabout, take exit 2 onto Rue du Kiem, then turn slight right onto Rue du Kiem"	turn_in=163m
+t=129	speak	"At roundabout, take exit 2 onto Rue du Kiem, then turn slight right onto Rue du Kiem"	turn_in=48m
+t=133	banner	sign=1	"Turn slight right onto Rue du Kiem"	in=44m	at=1699m
+t=133	speak	"Turn slight right onto Rue du Kiem"	turn_in=44m
+t=137	banner	sign=-2	"Turn left onto Rue de Neudorf"	in=789m	at=1750m
+t=167	speak	"In 400 meters, Turn left onto Rue de Neudorf"	turn_in=406m
+t=186	speak	"In 200 meters, Turn left onto Rue de Neudorf"	turn_in=163m
+t=195	speak	"Turn left onto Rue de Neudorf"	turn_in=48m
+t=199	banner	sign=-2	"Turn left onto Rue de Trèves"	in=2912m	at=2542m
+t=342	speak	"In 500 meters, Turn left onto Rue de Trèves"	turn_in=452m
+t=357	speak	"In 200 meters, Turn left onto Rue de Trèves"	turn_in=194m
+t=364	speak	"Turn left onto Rue de Trèves"	turn_in=74m
+t=369	banner	sign=6 exit=3	"At roundabout, take exit 3 onto Route de Trèves"	in=1435m	at=5466m
+t=424	speak	"In 500 meters, At roundabout, take exit 3 onto Route de Trèves"	turn_in=457m
+t=439	speak	"In 200 meters, At roundabout, take exit 3 onto Route de Trèves"	turn_in=191m
+t=446	speak	"At roundabout, take exit 3 onto Route de Trèves"	turn_in=66m
+t=450	banner	sign=6 exit=2	"At roundabout, take exit 2 onto Route de Luxembourg"	in=7196m	at=6906m
+t=850	speak	"In 400 meters, At roundabout, take exit 2 onto Route de Luxembourg"	turn_in=437m
+t=865	speak	"In 200 meters, At roundabout, take exit 2 onto Route de Luxembourg"	turn_in=183m
+t=872	speak	"At roundabout, take exit 2 onto Route de Luxembourg"	turn_in=65m
+t=876	banner	sign=-3	"Turn sharp left onto N 14"	in=7690m	at=14107m
+t=1275	speak	"In 500 meters, Turn sharp left onto N 14"	turn_in=473m
+t=1290	speak	"In 200 meters, Turn sharp left onto N 14"	turn_in=201m
+t=1297	speak	"Turn sharp left onto N 14"	turn_in=75m
+t=1302	banner	sign=2	"Turn right onto Haaptstrooss"	in=532m	at=21819m
+t=1303	speak	"In 500 meters, Turn right onto Haaptstrooss"	turn_in=512m
+t=1317	speak	"In 200 meters, Turn right onto Haaptstrooss"	turn_in=225m
+t=1324	speak	"Turn right onto Haaptstrooss"	turn_in=82m
+t=1329	banner	sign=-2	"Turn left onto CR 139"	in=2014m	at=22372m
+t=1413	speak	"In 500 meters, Turn left onto CR 139"	turn_in=482m
+t=1428	speak	"In 200 meters, Turn left onto CR 139"	turn_in=208m
+t=1435	speak	"Turn left onto CR 139"	turn_in=80m
+t=1440	banner	sign=0	"Continue onto Syrdallstrooss"	in=2370m	at=24399m
+t=1530	speak	"In 500 meters, Continue onto Syrdallstrooss"	turn_in=525m
+t=1545	speak	"In 200 meters, Continue onto Syrdallstrooss, then turn right onto Syrdallstrooss"	turn_in=217m
+t=1552	speak	"Continue onto Syrdallstrooss, then turn right onto Syrdallstrooss"	turn_in=73m
+t=1556	banner	sign=2	"Turn right onto Syrdallstrooss"	in=147m	at=26780m
+t=1556	speak	"In 100 meters, Turn right onto Syrdallstrooss"	turn_in=147m
+t=1564	speak	"Turn right onto Syrdallstrooss"	turn_in=45m
+t=1568	banner	sign=2	"Turn right onto N 1, N 10"	in=4566m	at=26933m
+t=1786	speak	"In 500 meters, Turn right onto N 1, N 10"	turn_in=490m
+t=1801	speak	"In 200 meters, Turn right onto N 1, N 10, then at roundabout, take exit 4 toward Trier, Wasserbillig"	turn_in=209m
+t=1808	speak	"Turn right onto N 1, N 10, then at roundabout, take exit 4 toward Trier, Wasserbillig"	turn_in=78m
+t=1813	banner	sign=6 exit=4	"At roundabout, take exit 4 toward Trier, Wasserbillig"	in=97m	at=31520m
+t=1813	speak	"In 100 meters, At roundabout, take exit 4 toward Trier, Wasserbillig"	turn_in=97m
+t=1817	speak	"At roundabout, take exit 4 toward Trier, Wasserbillig"	turn_in=46m
+t=1821	banner	sign=-2	"Turn left onto Rue de Mompach and drive toward Givenich, Mompach"	in=320m	at=31623m
+t=1821	speak	"In 300 meters, Turn left onto Rue de Mompach and drive toward Givenich, Mompach"	turn_in=321m
+t=1833	speak	"In 200 meters, Turn left onto Rue de Mompach and drive toward Givenich, Mompach"	turn_in=167m
+t=1842	speak	"Turn left onto Rue de Mompach and drive toward Givenich, Mompach"	turn_in=52m
+t=1847	banner	sign=2	"Turn right onto CR 141"	in=1623m	at=31955m
+t=1902	speak	"In 500 meters, Turn right onto CR 141"	turn_in=519m
+t=1917	speak	"In 200 meters, Turn right onto CR 141"	turn_in=218m
+t=1924	speak	"Turn right onto CR 141"	turn_in=77m
+t=1928	banner	sign=4	"Arrive at destination"	in=1640m	at=33582m
+t=2003	speak	"In 400 meters, Arrive at destination"	turn_in=417m
+t=2018	speak	"In 200 meters, Arrive at destination"	turn_in=173m
+t=2025	speak	"Arrive at destination"	turn_in=58m
+t=2027	arrive	from_dest=25m
