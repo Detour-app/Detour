@@ -127,7 +127,7 @@ private sealed interface RideEdit {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun HistoryScreen(onBack: () -> Unit, onOpenTrip: (Trip) -> Unit) {
+fun HistoryScreen(onBack: () -> Unit, onOpenTrip: (Trip) -> Unit, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     // Loaded off the main thread: parsing trips, traces and boundaries during
@@ -184,7 +184,7 @@ fun HistoryScreen(onBack: () -> Unit, onOpenTrip: (Trip) -> Unit) {
 
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
     Scaffold(
-        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
+        modifier = modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = { SubScreenTopBar(stringResource(R.string.history_title), onBack, scrollBehavior) },
     ) { padding ->
         val loaded = data
