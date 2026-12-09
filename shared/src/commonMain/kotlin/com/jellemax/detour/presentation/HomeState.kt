@@ -110,17 +110,18 @@ fun obd2FedThisTrip(tripStartMs: Long?, lastDataAtMs: Long?): Boolean =
 /**
  * Whether the hold-to-talk button is on screen.
  *
- * Needs its own feature flag as well as a live relay: the rebuilt relay
- * carries positions and votes but drops voice frames, so a button shown on
- * that alone would transmit into nothing and read as a bug. The connection
- * can also be up for a circle's notify-only join with no convoy at all, hence
+ * Needs its own feature flag as well as a live relay, and a device that can
+ * encode voice ([canTalk]): a button that cannot transmit reads as a bug, and
+ * a rider without the encoder still hears everyone else. The connection can
+ * also be up for a circle's notify-only join with no convoy at all, hence
  * [hasActiveConvoy] on top of [convoyConnected].
  */
 fun pushToTalkShown(
     featureEnabled: Boolean,
+    canTalk: Boolean,
     convoyConnected: Boolean,
     hasActiveConvoy: Boolean,
-): Boolean = featureEnabled && convoyConnected && hasActiveConvoy
+): Boolean = featureEnabled && canTalk && convoyConnected && hasActiveConvoy
 
 /**
  * The saved places the home sheet's shortcut row shows: Home, then Work, then

@@ -4,8 +4,9 @@ What Play needs before Detour can ship with `ACCESS_BACKGROUND_LOCATION`.
 Form lives at: **Play Console → Policy and programmes → App content →
 Sensitive app permissions → Location permissions → Start declaration**.
 
-> **Push-to-talk is currently switched off in the app** — the server relay drops
-> voice frames, so the talk button is not reachable. `RECORD_AUDIO` and
+> **Push-to-talk is currently switched off in the app** — the talk button sits
+> behind the remote flag `convoy-ptt`, off by default, so most accounts cannot
+> reach it (#1185). `RECORD_AUDIO` and
 > `FOREGROUND_SERVICE_MICROPHONE` are still declared in the manifest and
 > `ConvoyLiveService` still declares `location|microphone`, so the microphone
 > half of this declaration is still required and the copy below still applies.
