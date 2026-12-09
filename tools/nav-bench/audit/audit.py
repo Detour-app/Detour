@@ -13,6 +13,7 @@ import collections
 import json
 import math
 import random
+import statistics
 import sys
 import urllib.error
 import urllib.request
@@ -78,7 +79,8 @@ def ring_exits(path, entry):
         return None
     passed = 0
     for index, node in junctions(path).items():
-        if entry < index < end and any(
+        # The entry vertex counts: a road can leave the ring where the route joins it.
+        if entry <= index < end and any(
             ok for i, ok in enumerate(node["entries"]) if i not in (node.get("in"), node.get("out"))
         ):
             passed += 1
@@ -109,12 +111,15 @@ def check(path, vias=0):
     for n, i in enumerate(ins):
         sign, start = i["sign"], i["interval"][0]
         if n and sign in TURNS:
-            angle = turn_angle(line, start)
-            if angle is not None:
-                if angle * sign < 0 and abs(angle) > 20:
-                    fail("sign-side", start, f"'{i['text']}' but the line turns {angle:+.0f} deg")
-                elif abs(sign) >= 2 and abs(angle) < 15:
-                    fail("sign-flat", start, f"'{i['text']}' but the line turns {angle:+.0f} deg")
+            # GraphHopper signs a turn from the first vertex on each side; a rider sees
+            # more road. A hit needs both readings to disagree with the sign.
+            near, far = turn_angle(line, start, 0.1), turn_angle(line, start)
+            if near is not None and far is not None:
+                turns = f"'{i['text']}' but the line turns {near:+.0f} deg, {far:+.0f} over 15 m"
+                if all(a * sign < 0 and abs(a) > 20 for a in (near, far)):
+                    fail("sign-side", start, turns)
+                elif abs(sign) >= 2 and all(abs(a) < 15 for a in (near, far)):
+                    fail("sign-flat", start, turns)
             node = nodes.get(start)
             if node and len(node["bearings"]) < 3:
                 fail("phantom-turn", start, f"'{i['text']}' where only {len(node['bearings'])} edges meet")
@@ -159,6 +164,94 @@ def motorway_share(path):
     return metres / path["distance"] if path["distance"] else 0
 
 
+def decode_polyline6(text):
+    """Valhalla's encoded shape as [lon, lat] points."""
+    values, shift, acc = [], 0, 0
+    for char in text:
+        chunk = ord(char) - 63
+        acc |= (chunk & 0x1F) << shift
+        shift += 5
+        if chunk < 0x20:
+            values.append(~(acc >> 1) if acc & 1 else acc >> 1)
+            shift, acc = 0, 0
+    lat, lon, line = 0, 0, []
+    for dlat, dlon in zip(values[::2], values[1::2]):
+        lat, lon = lat + dlat, lon + dlon
+        line.append([lon / 1e6, lat / 1e6])
+    return line
+
+
+def resample(line, step=100.0):
+    """A point every `step` metres along the line, plus both ends."""
+    out, since = [line[0]], 0.0
+    for a, b in zip(line, line[1:]):
+        size = haversine(a, b)
+        at = step - since
+        while at <= size and size:
+            out.append([a[0] + (b[0] - a[0]) * at / size, a[1] + (b[1] - a[1]) * at / size])
+            at += step
+        since = (since + size) % step
+    return out + [line[-1]]
+
+
+def frechet(a, b):
+    """Discrete Frechet distance in metres between two resampled lines."""
+    a, b = resample(a), resample(b)
+    row = []
+    for i, p in enumerate(a):
+        new = []
+        for j, q in enumerate(b):
+            if i and j:
+                best = min(row[j], row[j - 1], new[j - 1])
+            else:
+                best = row[j] if i else new[j - 1] if j else 0.0
+            new.append(max(best, haversine(p, q)))
+        row = new
+    return row[-1]
+
+
+def reference_route(url, profile, points):
+    """(seconds, line) from a Valhalla for the same [lon, lat] points."""
+    body = {"locations": [{"lon": p[0], "lat": p[1]} for p in points],
+            "costing": "motorcycle" if profile == "moto" else "auto"}
+    req = urllib.request.Request(url + "/route", json.dumps(body).encode(), {"Content-Type": "application/json"})
+    with urllib.request.urlopen(req, timeout=60) as res:
+        trip = json.load(res)["trip"]
+    return trip["summary"]["time"], [p for leg in trip["legs"] for p in decode_polyline6(leg["shape"])]
+
+
+def disagreements(path, seconds, line, scale=1.0):
+    """Differences from the reference route worth a human look; not failures.
+
+    `scale` is the run's usual ours/reference time ratio. The two routers assume
+    different speeds, so only a route far from that ratio says anything.
+    """
+    ours, theirs = path["time"] / 1000, seconds * scale
+    times = f"{ours / 60:.1f} min, reference {seconds / 60:.1f} min (usual ratio {scale:.2f})"
+    found = []
+    if min(ours, theirs) > 0 and max(ours, theirs) / min(ours, theirs) > 1.5:
+        found.append(("ref-time", 0, times))
+    if theirs < ours:
+        apart = frechet(path["points"]["coordinates"], line)
+        if apart > 1000:
+            found.append(("ref-path", 0, f"{apart / 1000:.1f} km apart; {times}"))
+    return found
+
+
+def compare(pending):
+    """Findings for [(profile, path, reference seconds, reference line, route, body)]."""
+    ratios = collections.defaultdict(list)
+    for profile, path, seconds, *_ in pending:
+        if seconds:
+            ratios[profile].append(path["time"] / 1000 / seconds)
+    found = []
+    for profile, path, seconds, line, route, body in pending:
+        scale = statistics.median(ratios[profile]) if ratios[profile] else 1.0
+        found += [(name, detail, path["points"]["coordinates"][index], route, body)
+                  for name, index, detail in disagreements(path, seconds, line, scale)]
+    return found
+
+
 def custom_model(fixture):
     return json.loads((FIXTURES / f"{fixture}.expected.json").read_text())["body"]["custom_model"]
 
@@ -200,7 +293,7 @@ def build_body(rng, bbox, band, profile, model, spin):
     return body
 
 
-def report(args, routes, errors, found):
+def report(args, routes, errors, found, compared=0, uncompared=0):
     counts = collections.Counter(name for name, *_ in found)
     hit = {name: len({f[3] for f in found if f[0] == name}) for name in counts}
     out = [
@@ -208,6 +301,8 @@ def report(args, routes, errors, found):
         "",
         f"Router `{args.router}`, bbox `{args.bbox}`, seed {args.seed}. "
         f"{routes} routes checked, {errors} requests unroutable.",
+        *([f"Reference `{args.reference}`: {compared} routes compared, {uncompared} it did not route. "
+           "`ref-*` rows are disagreements to look at, not failures."] if args.reference else []),
         "",
         "| invariant | violations | routes |",
         "|---|---|---|",
@@ -227,6 +322,7 @@ def report(args, routes, errors, found):
 def main():
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     p.add_argument("--router", default="http://localhost:7510")
+    p.add_argument("--reference", help="a Valhalla on the same extract, to flag large disagreements")
     p.add_argument("--bbox", default="5.80,49.50,6.40,50.10", help="west,south,east,north (default Luxembourg)")
     p.add_argument("--routes", type=int, default=300)
     p.add_argument("--seed", type=int, default=1)
@@ -237,6 +333,7 @@ def main():
     kinds = variants()
 
     found, errors, done = [], 0, 0
+    pending, uncompared = [], 0
     for n in range(args.routes):
         # One generator per route, so route n can be re-run on its own.
         rng = random.Random(f"{args.seed}:{n}")
@@ -263,11 +360,19 @@ def main():
                                      f"takes {other['time'] / path['time']:.2f}x the time"))
             except (urllib.error.URLError, TimeoutError):
                 pass
+        # A spin has no destination to hand the reference.
+        if args.reference and not spin:
+            try:
+                seconds, other_line = reference_route(args.reference, profile, body["points"])
+                pending.append((profile, path, seconds, other_line, route, body))
+            except (urllib.error.URLError, TimeoutError):
+                uncompared += 1
         found += [(name, detail, line[index], route, body) for name, index, detail in problems]
 
     if not done:
         sys.exit(f"no route came back from {args.router}")
-    text = report(args, done, errors, found)
+    found += compare(pending)
+    text = report(args, done, errors, found, len(pending), uncompared)
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(text)
     print(text.split("\n## ")[0])
