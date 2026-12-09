@@ -51,7 +51,7 @@ import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun BadgesScreen(onBack: () -> Unit, onOpenCoverageMap: () -> Unit) {
+fun BadgesScreen(onBack: () -> Unit, onOpenCoverageMap: () -> Unit, modifier: Modifier = Modifier) {
     val presenter = remember { BadgesPresenter() }
     val state by presenter.state.collectAsStateWithLifecycle()
     // BadgesPresenter.refresh() is `suspend` but never actually suspends — it
@@ -61,7 +61,7 @@ fun BadgesScreen(onBack: () -> Unit, onOpenCoverageMap: () -> Unit) {
 
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
     Scaffold(
-        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
+        modifier = modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
             SubScreenTopBar(
                 "Badges", onBack, scrollBehavior,

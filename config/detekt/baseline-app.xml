@@ -10,7 +10,7 @@
     <ID>ComposableParamOrder:TripCardRenderer.kt$MapSnapshotContent</ID>
     <ID>CyclomaticComplexMethod:CarMapRenderer.kt$CarMapRenderer$private fun startCameraLoop()</ID>
     <ID>CyclomaticComplexMethod:CirclesScreen.kt$@Composable private fun CircleDetailSection( circle: Group, riderId: RiderId, state: CirclesState, onLeave: () -&gt; Unit, onToggleSharing: (Boolean) -&gt; Unit, onFocusRider: (RiderId, String) -&gt; Unit, )</ID>
-    <ID>CyclomaticComplexMethod:CoverageMapScreen.kt$@Composable fun CoverageMapScreen(onBack: () -&gt; Unit)</ID>
+    <ID>CyclomaticComplexMethod:CoverageMapScreen.kt$@Composable fun CoverageMapScreen(onBack: () -&gt; Unit, modifier: Modifier = Modifier)</ID>
     <ID>CyclomaticComplexMethod:FriendsScreen.kt$@Composable private fun ConvoysSection()</ID>
     <ID>CyclomaticComplexMethod:MapCamera.kt$@Composable internal fun MapCameraLoops(s: MapScreenState, retained: RetainedMap)</ID>
     <ID>CyclomaticComplexMethod:MapCamera.kt$@Composable internal fun MapPositionMarker(s: MapScreenState, retained: RetainedMap)</ID>
@@ -36,7 +36,7 @@
     <ID>LargeClass:TripTrackingService.kt$TripTrackingService : Service</ID>
     <ID>LongMethod:CandidatesCard.kt$@Composable internal fun CandidatesCard( candidates: List&lt;RouteCandidate&gt;, // Same size/order as [candidates] - the mapper's read-out of exactly the // fields this card renders (name, distance, duration), spinStateFrom'd by // the caller so this card never formats a number itself. [candidates] // itself stays around for what the mapper doesn't carry: the RouteCandidate // identity onPick needs, and the coordinates the map pins are drawn from. rows: List&lt;SpinCandidateRow&gt;, onPick: (Int, RouteCandidate) -&gt; Unit, onReroll: () -&gt; Unit, onCancel: () -&gt; Unit, // Null = a solo spin, not shared with anyone. Non-null (even empty) = // a convoy vote is in progress; the map holds rider id -&gt; chosen index. convoyVotes: Map&lt;RiderId, Int&gt;? = null, // The convoy's own membership, to resolve a voter's id to the handle // drawn under a candidate — this card has no store access of its own and // should not gain one just to look up a name. members: List&lt;GroupMember&gt;, // Non-null only pre-share, in a convoy, with a spin actually on screen. onShare: (() -&gt; Unit)? = null, onGoWithLead: (() -&gt; Unit)? = null, // Keeps a candidate in Routes (#589). Null hides it - a convoy vote is // picking for everyone, not saving for one rider. onSave: ((RouteCandidate) -&gt; Unit)? = null, modifier: Modifier = Modifier, )</ID>
     <ID>LongMethod:CirclesScreen.kt$@Composable private fun CircleDetailSection( circle: Group, riderId: RiderId, state: CirclesState, onLeave: () -&gt; Unit, onToggleSharing: (Boolean) -&gt; Unit, onFocusRider: (RiderId, String) -&gt; Unit, )</ID>
-    <ID>LongMethod:CoverageMapScreen.kt$@Composable fun CoverageMapScreen(onBack: () -&gt; Unit)</ID>
+    <ID>LongMethod:CoverageMapScreen.kt$@Composable fun CoverageMapScreen(onBack: () -&gt; Unit, modifier: Modifier = Modifier)</ID>
     <ID>LongMethod:MainActivity.kt$@Composable private fun AppRoot()</ID>
     <ID>LongMethod:MapBottom.kt$@Composable internal fun BoxScope.MapBottomSlot( stats: TripStats?, onEndTrip: () -&gt; Unit, rideToggle: SheetToggle, savedPlaces: List&lt;SavedPlace&gt;, destination: LatLon?, destinationName: String?, route: RouteResult?, myLocation: LatLon?, serverConfig: ServerConfig, username: String, onOpenHub: () -&gt; Unit, searchOpen: Boolean, onSearchOpenChange: (Boolean) -&gt; Unit, onPickDestination: (GeocodeResult) -&gt; Unit, onPickPlace: (SavedPlace) -&gt; Unit, pin: PinActions, onOpenRoutes: () -&gt; Unit, onOpenSocial: () -&gt; Unit, bottomCard: HomeBottomCard, navState: NavState, onExitNavigation: () -&gt; Unit, displayCandidates: List&lt;RouteCandidate&gt;, convoyVotes: Map&lt;RiderId, Int&gt;?, activeConvoyMembers: List&lt;GroupMember&gt;, onPickCandidate: (Int, RouteCandidate) -&gt; Unit, onReroll: () -&gt; Unit, onCancelCandidates: () -&gt; Unit, onShare: (() -&gt; Unit)?, onGoWithLead: (() -&gt; Unit)?, onSaveCandidate: (RouteCandidate) -&gt; Unit, loop: LoopResultActions, mode: TravelMode, onSelectMode: (TravelMode) -&gt; Unit, radiusKm: Float, onRadiusChange: (Float) -&gt; Unit, minRadiusKm: Float, onMinRadiusChange: (Float) -&gt; Unit, poiKind: PoiKind, onPoiKindChange: (PoiKind) -&gt; Unit, directionDeg: Float?, onDirectionChange: (Float?) -&gt; Unit, spinning: Boolean, error: String?, onSpin: () -&gt; Unit, onExpand: () -&gt; Unit, onCollapse: () -&gt; Unit, onNavigateInApp: () -&gt; Unit, onNavigate: () -&gt; Unit, )</ID>
     <ID>LongMethod:MapScreen.kt$@Composable fun MapScreen( onOpenHub: () -&gt; Unit, onOpenRoutes: () -&gt; Unit, onOpenSocial: () -&gt; Unit, retained: RetainedMap, )</ID>
@@ -68,23 +68,16 @@
     <ID>LoopWithTooManyJumpStatements:CarMapRenderer.kt$CarMapRenderer$while</ID>
     <ID>LoopWithTooManyJumpStatements:PlaceGeofenceReceiver.kt$PlaceGeofenceReceiver$for</ID>
     <ID>MatchingDeclarationName:TripOpen.kt$PendingTripOpen</ID>
-    <ID>ModifierMissing:AppBar.kt$SubScreenTopBar</ID>
-    <ID>ModifierMissing:BadgesScreen.kt$BadgesScreen</ID>
     <ID>ModifierMissing:CirclesScreen.kt$CircleDetailScreen</ID>
     <ID>ModifierMissing:CirclesScreen.kt$CirclesScreen</ID>
-    <ID>ModifierMissing:CoverageMapScreen.kt$CoverageMapScreen</ID>
     <ID>ModifierMissing:FriendsScreen.kt$FriendsScreen</ID>
-    <ID>ModifierMissing:HistoryScreen.kt$HistoryScreen</ID>
     <ID>ModifierMissing:HubScreen.kt$HubScreen</ID>
     <ID>ModifierMissing:MapScreen.kt$MapScreen</ID>
     <ID>ModifierMissing:Obd2PairingScreen.kt$Obd2PairingScreen</ID>
-    <ID>ModifierMissing:ProfileScreen.kt$ProfileScreen</ID>
     <ID>ModifierMissing:RouteEditorScreen.kt$RouteEditorScreen</ID>
     <ID>ModifierMissing:RoutesScreen.kt$RoutesScreen</ID>
-    <ID>ModifierMissing:SavedPlacesScreen.kt$SavedPlacesScreen</ID>
     <ID>ModifierMissing:SettingsDiagnostics.kt$DiagnosticsSection</ID>
     <ID>ModifierMissing:SettingsHub.kt$SettingsScreen</ID>
-    <ID>ModifierMissing:SocialScreen.kt$SocialScreen</ID>
     <ID>ModifierMissing:TripDetailScreen.kt$TripDetailScreen</ID>
     <ID>MultipleEmitters:CirclesScreen.kt$CircleDetailSection</ID>
     <ID>MultipleEmitters:CirclesScreen.kt$CircleListSection</ID>
