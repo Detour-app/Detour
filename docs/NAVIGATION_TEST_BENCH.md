@@ -245,7 +245,8 @@ need the app's custom model, which only a Kotlin runner going through the real
 `routeViaRequest` can build faithfully: an env-gated test in
 `shared/src/androidHostTest`, not written yet. In CI: a job in `compose.yml`
 that runs on changes to `docker/*/config/graphhopper/**`, `RoutingClient.kt`,
-`RoutePreferences.kt` or `testdata/nav/rules/**`. The graph build is small
+`RoutePreferences.kt`, `testdata/nav/rules/**` or `tools/nav-bench/**` (and
+any other `docker/**` change, the workflow's own filter). The graph build is small
 enough not to need caching.
 
 A GraphHopper version bump re-runs this tier. That is the main protection
@@ -408,8 +409,8 @@ a description). The bench grows from the field instead of from guesses.
 ## Build order
 
 1. **T4** — built: simulator, error model, 13 scenarios (2 pending on bugs).
-2. **T2** — tooling and 20 scenarios built; first run against GraphHopper,
-   triage of what fails, and the CI job are next.
+2. **T2** — built: tooling, 20 scenarios, first run triaged (known failures
+   marked), CI job in `compose.yml`.
 3. **T1** — a recorder script against dev-rig, a transcript test, 8–10 golden
    cases. `SimRun.transcript()` is the format to share.
 4. **T5** — the on-device transcript, then glyph parity.
