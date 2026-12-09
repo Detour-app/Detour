@@ -455,6 +455,8 @@ in four groups, each row showing its current state underneath.
 **Navigation**
 - *Spoken guidance* — turn instructions read aloud while navigating, here and on
   the car screen. Mutable mid-drive from the speaker button there.
+  Instructions and distances are always spoken and shown in English, whatever
+  the phone's language; that is on purpose.
 - *Remembered nav app* — reads *"Go currently launches: …"*. Long-press **Go**
   on the map to change it.
 - *Avoid highways* — in-app navigation skips motorways. Car mode only; moto
