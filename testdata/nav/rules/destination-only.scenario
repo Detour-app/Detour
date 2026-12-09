@@ -1,5 +1,4 @@
 # access=destination: no through traffic, but a rider going there may use it.
-# Known failure: #1209
 map:
 a---x---b
 |       |
@@ -11,5 +10,8 @@ way ac highway=residential name=West
 way cd highway=residential name=South
 way db highway=residential name=East
 
-route moto a -> b : known "#1209" exactly "a c d b"
+route moto a -> b : exactly "a c d b"
 route moto a -> x : exactly "a x"
+route car a -> b : exactly "a c d b"
+route car a -> x : exactly "a x"
+route moto x -> d : via "x b d"

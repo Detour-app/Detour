@@ -103,15 +103,13 @@ class DriveSimulationTest {
     }
 
     /**
-     * Measured over 200 drives of this route: 1 with a late or backward
-     * prompt on [GpsErrorModel.GOOD], 15 on [GpsErrorModel.OPEN_SKY], 81 on
-     * [GpsErrorModel.URBAN]. Near
-     * a corner the global snap flips between the road before it and the road
-     * after it, and [NavAnnouncer] restarts its once-per-phase latch on every
-     * change of instruction, so the flip back re-speaks "Turn right onto
-     * Station Street" after the turn, and the next turn's first prompt twice.
+     * Near a corner the global snap flips between the road before it and the
+     * road after it. Before #1199 [NavAnnouncer] restarted its once-per-phase
+     * latch on every change of instruction, so the flip back re-spoke "Turn
+     * right onto Station Street" after the turn, and the next turn's first
+     * prompt twice: 1 of 200 drives on [GpsErrorModel.GOOD], 15 on
+     * [GpsErrorModel.OPEN_SKY], 81 on [GpsErrorModel.URBAN].
      */
-    @Ignore("#1199: a snap flipping at a corner re-speaks a passed turn")
     @Test
     fun withATypicalPhoneNoTurnIsAnnouncedAfterItIsPassed() {
         for (seed in 1L..200L) {
