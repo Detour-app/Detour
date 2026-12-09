@@ -11,7 +11,8 @@ import org.junit.Test
 /**
  * Whole navigation sessions run headless (T4 of docs/NAVIGATION_TEST_BENCH.md):
  * [NavEngine][com.jellemax.detour.data.NavEngine], [NavPolicy] and
- * [NavAnnouncer] together, over a synthetic route, with a rider who obeys or
+ * [NavAnnouncer] together, over a synthetic route or a recorded one
+ * ([GoldenRoute], testdata/nav/golden/), with a rider who obeys or
  * doesn't and a GPS receiver that is perfect or isn't.
  *
  * Each test states a property a rider would notice — a false "Rerouting", a
@@ -39,6 +40,10 @@ class DriveSimulationTest {
         reroute: (LatLon, com.jellemax.detour.data.HeadingHint?) -> com.jellemax.detour.data.RouteResult? =
             { _, _ -> null },
     ): SimRun = DriveSimulator(SimTrip(built.route(), destination, built.path()), rider, gps, seed, reroute).run()
+
+    /** A recorded route, ridden with its corners rounded at the router's speed. */
+    private fun session(golden: GoldenRoute, gps: GpsErrorModel, seed: Long): SimRun =
+        DriveSimulator(golden.trip(), golden.rider(golden.path.rounded()), gps, seed).run(GOLDEN_MAX_SECONDS)
 
     private fun SimRun.describe(seed: Long) = "seed=$seed\n${transcript()}"
 
@@ -115,6 +120,21 @@ class DriveSimulationTest {
         for (seed in 1L..200L) {
             val run = session(town(), gps = GpsErrorModel.OPEN_SKY, seed = seed)
             assertTrue("late: ${latePrompts(run).map { it.text }}\n${run.describe(seed)}", latePrompts(run).isEmpty())
+        }
+    }
+
+    /** The same two properties on real GraphHopper routes: roundabouts,
+     *  motorway exits, forks, a stop with a U-turn, long sparse roads. */
+    @Test
+    fun onEveryRecordedRouteAGoodReceiverNeitherReroutesNorAnnouncesLate() {
+        for (golden in GoldenRoute.all()) {
+            for (seed in GOLDEN_SEEDS) {
+                val run = session(golden, GpsErrorModel.GOOD, seed)
+                val why = "${golden.name} ${run.describe(seed)}"
+                assertTrue("late: ${latePrompts(run).map { it.text }}\n$why", latePrompts(run).isEmpty())
+                assertEquals("false reroute\n$why", 0, run.reroutes.size)
+                assertEquals("never arrived\n$why", 1, run.arrivals.size)
+            }
         }
     }
 
@@ -257,5 +277,7 @@ class DriveSimulationTest {
         const val FAST_MPS = 25.0
         const val MOTORWAY_MPS = 33.3
         val SEEDS = 1L..30L
+        val GOLDEN_SEEDS = 1L..10L
+        const val GOLDEN_MAX_SECONDS = 7_200
     }
 }
