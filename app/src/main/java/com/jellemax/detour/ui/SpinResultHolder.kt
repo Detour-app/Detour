@@ -39,9 +39,9 @@ internal data class SpinResult(
      *  [destination] (#736); empty for everything else. */
     val vias: List<LatLon> = emptyList(),
     /**
-     * Where the rider is along [route]'s line through [vias], forward only
-     * ([ViaStops.Ride]), or along a line that ends where it starts
-     * ([ViaStops.closes], #921); null for any other line.
+     * Where the rider is along [route]'s line, forward only
+     * ([ViaStops.Ride], through [vias] if it has any); null until navigation
+     * places them on it.
      *
      * Here for the reason [navigating] is: kept only in the screen's
      * `remember`, a rotation or a return to the map lost it, and the next fix

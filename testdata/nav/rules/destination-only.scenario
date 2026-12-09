@@ -12,3 +12,6 @@ way db highway=residential name=East
 
 route moto a -> b : exactly "a c d b"
 route moto a -> x : exactly "a x"
+route car a -> b : exactly "a c d b"
+route car a -> x : exactly "a x"
+route moto x -> d : via "x b d"

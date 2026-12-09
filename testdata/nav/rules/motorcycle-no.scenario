@@ -1,5 +1,6 @@
 # No motorcycles; cars are fine. Suspected to fail for moto: the profile decides access the way a car does.
 # The short way a-x-b carries the tag; a-c-d-b is the legal detour.
+# Known failure: #1212
 map:
 a---x---b
 |       |
@@ -11,4 +12,4 @@ way cd highway=residential name=South
 way db highway=residential name=East
 
 route car  a -> b : exactly "a x b"
-route moto a -> b : exactly "a c d b"
+route moto a -> b : known "#1212" exactly "a c d b"

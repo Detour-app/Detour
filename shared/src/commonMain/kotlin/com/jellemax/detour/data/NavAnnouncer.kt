@@ -76,10 +76,14 @@ class NavAnnouncer {
         const val THEN_METERS = 150.0
     }
 
-    // Which instruction is being announced, and how far through its three
-    // prompts we are.
-    private var stepKey = Int.MIN_VALUE
-    private var phase = 0
+    // How far through its three prompts each instruction of this route is,
+    // keyed on startIndex. Per instruction rather than one latch for "the
+    // current" one (#1199): near a corner GPS scatter flips the snap between
+    // the road before the turn and the road after it, and a single latch
+    // re-armed on every change re-spoke the passed turn on each flip back and
+    // the next turn's far prompt on each flip forward. One entry per maneuver
+    // passed, cleared by [routeChanged].
+    private val phases = HashMap<Int, Int>()
     private var startAnnounced = false
 
     /**
@@ -93,8 +97,7 @@ class NavAnnouncer {
      * request comes back (`car/NavScreen.kt:261` versus `:275-277`).
      */
     fun routeChanged() {
-        stepKey = Int.MIN_VALUE
-        phase = 0
+        phases.clear()
         startAnnounced = false
     }
 
@@ -142,10 +145,7 @@ class NavAnnouncer {
         then: String?,
     ): String? {
         instruction ?: return null
-        if (instruction.startIndex != stepKey) {
-            stepKey = instruction.startIndex
-            phase = 0
-        }
+        val phase = phases[instruction.startIndex] ?: 0
         // Inclusive bounds. iOS used a half-open range until convergence 3 and
         // disagreed with the car at exactly 800, 300 and 80 m; register entry
         // 12 chose the car's.
@@ -161,11 +161,11 @@ class NavAnnouncer {
         // voice being broken.
         if (!startAnnounced) {
             startAnnounced = true
-            phase = next
+            phases[instruction.startIndex] = next
             return prompt(next, distanceMeters, cue, then)
         }
         if (next == 0 || next <= phase) return null
-        phase = next
+        phases[instruction.startIndex] = next
         return prompt(next, distanceMeters, cue, then)
     }
 
