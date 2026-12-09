@@ -142,5 +142,21 @@ docker run --rm -p 127.0.0.1:8002:8002 -v "$PWD/valhalla:/custom_files" ghcr.io/
 tools/nav-bench/audit/audit.py --reference http://localhost:8002
 ```
 
-Not built yet: road-name checks against OSM, a check of whether the reference
-refuses a manoeuvre, and a nightly schedule.
+**When to run it (owner decision, #1204):** by hand, on the Belgium extract,
+after a router config change (`graphhopper/` config, `moto.json`, custom
+models) or a GraphHopper or Valhalla version bump. There is no nightly or
+weekly schedule: the config rarely changes and a report nobody reads is noise.
+Point the audit at a GraphHopper and a Valhalla built from the same Belgium
+`.pbf` and pass the Belgium box:
+
+```sh
+tools/nav-bench/audit/audit.py --router <belgium-graphhopper-url> \
+  --reference <belgium-valhalla-url> --bbox 2.50,49.45,6.45,51.55
+```
+
+Compare the counts with the previous run's report; a step up in an invariant
+is what to look into. File a bug for each hit that is a real wrong
+instruction, with its `<seed>:<n>` route.
+
+Not built yet: road-name checks against OSM and a check of whether the
+reference refuses a manoeuvre.
