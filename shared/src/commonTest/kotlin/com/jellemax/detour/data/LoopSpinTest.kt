@@ -104,6 +104,38 @@ class LoopSpinTest {
 
     private val noFallback: suspend (Double) -> List<LatLon> = { error("fallback not expected") }
 
+    /** A loop of [meters] whose instructions carry [sign], to tell rolls apart by length. */
+    private fun loop(meters: Double, sign: Int) = RouteResult(
+        polyline = listOf(home, home),
+        waypoints = emptyList(),
+        distanceMeters = meters,
+        instructions = listOf(NavInstruction("x", 0.0, sign, 0, 1)),
+    )
+
+    @Test
+    fun aRollWithoutAUTurnBeatsOnesThatStillHaveOne() = runBlocking {
+        // #1219: a U-turn LoopSpurs could not trim. The rolls score the same,
+        // so without the preference the first one would win.
+        var n = 0
+        val result = LoopSpin.spin(
+            request(null), serverUsable = true,
+            roll = { n++; if (n < 3) loop(n.toDouble(), -98) else loop(3.0, 2) },
+            fallback = noFallback,
+        )
+        assertEquals(3.0, result.route.distanceMeters)
+    }
+
+    @Test
+    fun whenEveryRollHasAUTurnTheSpinStillRidesOne() = runBlocking {
+        val result = LoopSpin.spin(
+            request(null), serverUsable = true,
+            roll = { loop(7.0, 8) },
+            fallback = noFallback,
+        )
+        assertEquals(7.0, result.route.distanceMeters)
+        assertNull(result.warning)
+    }
+
     @Test
     fun aTimedSpinKeepsAFirstRollThatFitsWithoutRollingAgain() = runBlocking {
         val asked = mutableListOf<Double>()
