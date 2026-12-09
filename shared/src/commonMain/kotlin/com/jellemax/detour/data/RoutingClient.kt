@@ -1,6 +1,7 @@
 package com.jellemax.detour.data
 
 import com.jellemax.detour.data.RoutingServer.routingBase
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.serialization.json.JsonObject
@@ -156,11 +157,13 @@ internal fun roundTripQuery(
 
 /**
  * The GET [RoutingClient.randomRoadDestination] snaps a random spin target
- * with (#1078). GraphHopper snaps to any road class by default, so without
- * `snap_prevention` a destination can land on a motorway, up a ramp
- * (`motorway` covers `motorway_link`) or in a tunnel. Trunks are kept off
- * for moto only, matching [TravelMode]'s Overpass regexes. The GET name is
- * singular: GraphHopper silently ignores `snap_preventions` on a GET.
+ * with (#1078), and [RoutingClient.snapStop] a planned-route stop (#1080).
+ * GraphHopper snaps to any road class by default, so without
+ * `snap_prevention` a point can land on a motorway, up a ramp
+ * (`motorway` covers `motorway_link`), or in a tunnel or on a bridge above or
+ * below the road meant. Trunks are kept off for moto only, matching
+ * [TravelMode]'s Overpass regexes. The GET name is singular: GraphHopper
+ * silently ignores `snap_preventions` on a GET.
  */
 internal fun snapQuery(base: String, from: LatLon, to: LatLon, profile: String): String =
     base +
@@ -170,7 +173,15 @@ internal fun snapQuery(base: String, from: LatLon, to: LatLon, profile: String):
         "&points_encoded=false" +
         "&snap_prevention=motorway" +
         (if (profile == TravelMode.MOTO.ghProfile) "&snap_prevention=trunk" else "") +
-        "&snap_prevention=tunnel&snap_prevention=ferry"
+        "&snap_prevention=tunnel&snap_prevention=bridge&snap_prevention=ferry"
+
+/** The last of a `/route` response's `snapped_waypoints` ([lon, lat] pairs), or null when it has none. */
+internal fun lastSnappedWaypoint(body: String): LatLon? {
+    val snapped = jsonObjectOf(body).optArray("paths")?.optObject(0)
+        ?.optObject("snapped_waypoints")?.optArray("coordinates") ?: return null
+    val last = snapped.optArray(snapped.size - 1) ?: return null
+    return LatLon(last.optDouble(1), last.optDouble(0))
+}
 
 /** One `/route` request: a GET when [body] is null, else a POST of [body]. */
 internal data class RouteRequest(val url: String, val body: String?)
@@ -632,9 +643,24 @@ object RoutingClient {
         } catch (e: HttpStatusException) {
             return null // unroutable target: caller retries
         }
-        val snapped = jsonObjectOf(body).optArray("paths")?.optObject(0)
-            ?.optObject("snapped_waypoints")?.optArray("coordinates") ?: return null
-        val last = snapped.optArray(snapped.size - 1) ?: return null // [lon, lat]
-        return LatLon(last.optDouble(1), last.optDouble(0))
+        return lastSnappedWaypoint(body)
     }
+
+    /**
+     * Snap a planned-route stop once, when it is placed (#1080), off the
+     * road classes [snapQuery] keeps it off. A bare point routed through
+     * [routeVia] snaps to the nearest edge of any class, so a stop beside a
+     * bridge or tunnel could land on the road above or below and send the
+     * route to the next exit and back. Returns [at] unchanged when the snap
+     * cannot be had — no routing server, an HTTP or network error, a body
+     * without a snapped point — so placing a stop never fails.
+     */
+    suspend fun snapStop(config: ServerConfig, at: LatLon, profile: String): LatLon =
+        try {
+            snapToRoad(config, at, at, profile) ?: at
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            at
+        }
 }
