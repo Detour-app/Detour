@@ -116,7 +116,7 @@ cannot.
 ```
  T1 golden responses ─┐   no server, every PR, milliseconds
  T2 rules of the road ├─► tiny synthetic OSM → real GraphHopper, seconds
- T3 instruction audit ┤   real extract, invariants + reference router, nightly
+ T3 instruction audit ┤   real extract, invariants + reference router, by hand
  T4 drive simulation  ┤   headless closed loop with a GPS noise model, every PR
  T5 device replay     ┘   existing replay rig + transcript capture, before release
 ```
@@ -252,7 +252,7 @@ enough not to need caching.
 A GraphHopper version bump re-runs this tier. That is the main protection
 against an upstream change in how tags are read.
 
-### T3 — Instruction audit on the real map (stages 1, 2, 4, 7; nightly)
+### T3 — Instruction audit on the real map (stages 1, 2, 4, 7; by hand)
 
 Synthetic maps prove the rules; they cannot show that real junctions get
 accurate descriptions. T3 runs many real routes and checks them with
@@ -262,7 +262,7 @@ accurate descriptions. T3 runs many real routes and checks them with
 and logged so a failure can be re-run: short urban (1–5 km), regional
 (10–40 km), long (80+ km), `moto` and `car`, each curvy preset, and spins built
 the way the app builds them (`roundTrip`, `randomRoadDestination`). A few
-hundred routes a night on Luxembourg costs minutes.
+hundred routes on Luxembourg cost minutes.
 
 **Invariants per route** — any violation is logged with the route, the index
 and a map link:
@@ -293,8 +293,10 @@ request sends `locale`, so instructions are always English. `spokenDistance`
 hard-codes "meters"/"kilometers". If Dutch or French prompts are wanted, T3 is
 where to check them, per locale, against the same routes.
 
-Output: a nightly report (HTML or markdown) of violation counts per invariant
-over time, so a config or version change shows as a step. Not a CI gate at
+Output: a markdown report of violation counts per invariant, compared with the
+previous run, so a config or version change shows as a step. Run it by hand on
+the Belgium extract after a router config change or a GraphHopper/Valhalla
+version bump (owner decision, #1204); there is no schedule. Not a CI gate at
 first; promote an invariant to a gate once its count is zero.
 
 ### T4 — Drive simulation (stages 5–7; headless, closed loop)
@@ -402,7 +404,7 @@ a description). The bench grows from the field instead of from guesses.
 |---|---|---|
 | T1 golden | every PR, `build.yml` | transcript diff must be reviewed and committed |
 | T2 rules | PRs touching routing config/request code, `compose.yml` | every scenario passes or is listed as a known limit |
-| T3 audit | nightly | report only; invariants promoted to gates once at zero |
+| T3 audit | by hand, Belgium, after router config or version changes | report only; invariants promoted to gates once at zero |
 | T4 simulation | every PR | metric limits above |
 | T5 device | before a release, and for stage 8 changes | transcript matches T4; glyph parity |
 
@@ -439,8 +441,7 @@ shared/src/androidHostTest/…      GoldenTranscriptTest, Kotlin T2 runner (T1, 
   terms. Someone has to decide whether that cost is acceptable.
 - **Instruction language.** English only today (no `locale` sent). Intended or
   not? #1205.
-- **Which extract for T3?** Luxembourg is fast and is what dev-rig uses;
-  Belgium is where the riders are and has the LEZ and denser restrictions.
-  Possibly Luxembourg nightly and Belgium weekly.
+- ~~Which extract for T3?~~ Decided (#1204): Belgium, by hand, after router
+  config or version changes. No nightly or weekly schedule.
 - **Reference router choice.** OSRM is simpler to run; Valhalla has a
   motorcycle costing (`motorcycle`), which is the closer comparison for `moto`.
