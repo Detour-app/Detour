@@ -9,6 +9,12 @@
 // This is a plausible motorcycle route, not a tuned motorcycle profile — same
 // caveat the docker/dev config has carried since it was written.
 //
+// Owner decision (#1212): `moto` deliberately keeps car semantics. Belgium has no
+// motorcycle-specific road rules, so it follows car access and car turn
+// restrictions: it rides a `motorcycle=no` road, avoids `motorcar=no` +
+// `motorcycle=yes`, and ignores `restriction:motorcycle` / `except=motorcycle`.
+// The nav-bench scenarios that show this carry `known "#1212"`.
+//
 // Layering: config.yml lists `custom_model_files: [car.json, destination.json,
 // closures.json, moto.json]` and GraphHopper merges them in order. There is NO `"base"` key in a custom model
 // — CustomModel's only fields are speed, priority, areas, distance_influence,
