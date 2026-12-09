@@ -1,0 +1,32 @@
+t=0	banner	sign=7	"Keep right onto Avenue de la Gare"	in=25m	at=0m
+t=0	speak	"Keep right onto Avenue de la Gare"	turn_in=25m
+t=3	banner	sign=2	"Turn right"	in=1308m	at=38m
+t=73	speak	"In 400 meters, Turn right"	turn_in=413m
+t=93	speak	"In 200 meters, Turn right, then turn left"	turn_in=158m
+t=101	speak	"Turn right, then turn left"	turn_in=56m
+t=106	banner	sign=-2	"Turn left"	in=109m	at=1354m
+t=106	speak	"In 100 meters, Turn left, then turn right onto Route d'Ettelbruck"	turn_in=109m
+t=119	speak	"Turn left, then turn right onto Route d'Ettelbruck"	turn_in=37m
+t=126	banner	sign=2	"Turn right onto Route d'Ettelbruck"	in=83m	at=1465m
+t=126	speak	"In 80 meters, Turn right onto Route d'Ettelbruck"	turn_in=83m
+t=135	speak	"Turn right onto Route d'Ettelbruck"	turn_in=33m
+t=141	banner	sign=6 exit=2	"At roundabout, take exit 2 onto N 7"	in=1794m	at=1548m
+t=226	speak	"In 400 meters, At roundabout, take exit 2 onto N 7"	turn_in=424m
+t=241	speak	"In 200 meters, At roundabout, take exit 2 onto N 7"	turn_in=183m
+t=248	speak	"At roundabout, take exit 2 onto N 7"	turn_in=70m
+t=253	banner	sign=6 exit=2	"At roundabout, take exit 2 onto N 7"	in=718m	at=3353m
+t=268	speak	"In 500 meters, At roundabout, take exit 2 onto N 7"	turn_in=457m
+t=283	speak	"In 200 meters, At roundabout, take exit 2 onto N 7"	turn_in=196m
+t=290	speak	"At roundabout, take exit 2 onto N 7"	turn_in=74m
+t=295	banner	sign=-2	"Turn left onto Rue Prince Henri"	in=990m	at=4083m
+t=335	speak	"In 400 meters, Turn left onto Rue Prince Henri"	turn_in=415m
+t=352	speak	"In 200 meters, Turn left onto Rue Prince Henri, then keep left onto Rue Prince Henri"	turn_in=171m
+t=360	speak	"Turn left onto Rue Prince Henri, then keep left onto Rue Prince Henri"	turn_in=56m
+t=364	banner	sign=-7	"Keep left onto Rue Prince Henri"	in=79m	at=5075m
+t=364	speak	"In 80 meters, Keep left onto Rue Prince Henri"	turn_in=79m
+t=366	speak	"Keep left onto Rue Prince Henri"	turn_in=53m
+t=371	banner	sign=4	"Arrive at destination"	in=182m	at=5165m
+t=371	speak	"In 200 meters, Arrive at destination"	turn_in=182m
+t=373	speak	"In 200 meters, Arrive at destination"	turn_in=156m
+t=381	speak	"Arrive at destination"	turn_in=54m
+t=383	arrive	from_dest=28m
