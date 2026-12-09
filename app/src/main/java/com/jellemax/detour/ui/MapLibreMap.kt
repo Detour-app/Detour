@@ -182,9 +182,9 @@ class MapOverlays(
             .forEach { style.addSource(GeoJsonSource(it)) }
 
         // Whatever the user picked in Settings > Route line; the default,
-        // THEME, is the app accent — amber on the dark basemap, blue on the
-        // light one — so navigation matches the chrome instead of always being
-        // amber. Sampled for the layers this style starts with; [setRouteColor]
+        // THEME, is amber on the dark basemap (the night accent) and blue on
+        // the light one, where the day accent is amber but a route stays blue
+        // (#1158). Sampled for the layers this style starts with; [setRouteColor]
         // carries a later change onto them, the same way [setPositionIcon]
         // does for the marker.
         val routeColor = Settings.routeColor.value

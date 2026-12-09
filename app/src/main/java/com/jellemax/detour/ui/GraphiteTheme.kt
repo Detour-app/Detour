@@ -6,6 +6,7 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
+import com.jellemax.detour.data.RouteColors
 
 /**
  * The Graphite identity: warm graphite grounds with a single amber accent by
@@ -55,7 +56,9 @@ val GraphiteDark = darkColorScheme(
 
 // Day — cool white + deep amber (contrast-checked on white).
 val GraphiteLight = lightColorScheme(
-    primary = Color(0xFFB26A00),
+    // Not the issue's #B26A00: white on that is 4.24:1, under AA's 4.5:1 for
+    // button labels. #A86400 is 4.68:1 and reads as the same amber.
+    primary = Color(0xFFA86400),
     onPrimary = Color(0xFFFFFFFF),
     primaryContainer = Color(0xFFFFE8C7),
     onPrimaryContainer = Color(0xFF4A2B00),
@@ -64,7 +67,7 @@ val GraphiteLight = lightColorScheme(
     // Deep enough to read as a pill against surfaceContainer (0xFFEDF3FA).
     secondaryContainer = Color(0xFFF1DDB8),
     onSecondaryContainer = Color(0xFF3A2A10),
-    tertiary = Color(0xFFB26A00),
+    tertiary = Color(0xFFA86400),
     onTertiary = Color(0xFFFFFFFF),
     tertiaryContainer = Color(0xFFFFE8C7),
     onTertiaryContainer = Color(0xFF4A2B00),
@@ -96,8 +99,9 @@ val NavSlab = Color(0xFF1A1E15)
 val NavSlabContent = Color.White
 
 /** The day route line and location dot: blue by convention, so the amber
- *  primary does not paint the road. Matches `RouteColors.THEME_LIGHT`. */
-val RouteBlue = Color(0xFF2F80ED)
+ *  primary does not paint the road. Parsed from [RouteColors.THEME_LIGHT] so
+ *  the thumbnails and the map's THEME line cannot drift apart. */
+val RouteBlue = Color(RouteColors.THEME_LIGHT.removePrefix("#").toLong(16) or 0xFF000000)
 
 /** Colour for a route line drawn in the UI: amber by night (the primary), blue
  *  by day, where the primary is amber but a route stays blue. */
