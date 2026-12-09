@@ -45,12 +45,24 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.jellemax.detour.R
 import com.jellemax.detour.audio.PushToTalk
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.jellemax.detour.data.FeatureFlags
+import com.jellemax.detour.data.Flag
 import com.jellemax.detour.data.SpeedCameras
+import com.jellemax.detour.data.isOn
 import com.jellemax.detour.drive.CameraWarner
 import com.jellemax.detour.presentation.SpeedHudState
 import com.jellemax.detour.presentation.speedHudStateFrom
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+
+/** Whether [Flag.CONVOY_PTT] is on, following a flags refresh that lands while the screen is
+ *  up. Gates the talk button and both microphone prompts (map and Friends), not playback. */
+@Composable
+internal fun convoyPttOn(): Boolean {
+    val flags by FeatureFlags.readings.collectAsStateWithLifecycle()
+    return flags.isOn(Flag.CONVOY_PTT)
+}
 
 /** Hold to talk; only shown while a convoy's live relay is connected (see
  *  ConvoyLiveService). Solid red while you're pressing it; a primary-colored

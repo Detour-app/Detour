@@ -2,8 +2,10 @@ package com.jellemax.detour.data
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 import okio.IOException
 
 class FeatureFlagsTest {
@@ -106,6 +108,26 @@ class FeatureFlagsTest {
             Flag.all.map { FlagReading(it.key, it.default, FlagSource.DEFAULT) },
             FeatureFlags.overlay(Flag.all, emptyMap()),
         )
+    }
+
+    @Test
+    fun convoyPushToTalkIsRegisteredAndShipsOff() {
+        assertTrue(Flag.CONVOY_PTT in Flag.all)
+        assertEquals("convoy-ptt", Flag.CONVOY_PTT.key)
+        assertFalse(Flag.CONVOY_PTT.default)
+        assertFalse(FeatureFlags.overlay(Flag.all, emptyMap()).isOn(Flag.CONVOY_PTT))
+    }
+
+    @Test
+    fun readingsIsOnFollowsTheServerAndFallsBackToTheDefault() {
+        val switchedOn = FeatureFlags.overlay(
+            Flag.all,
+            mapOf("convoy-ptt" to ServerFlag(true, FlagSource.ACCOUNT)),
+        )
+
+        assertTrue(switchedOn.isOn(Flag.CONVOY_PTT))
+        assertFalse(switchedOn.isOn(Flag.CONVOY_ALERTS))
+        assertTrue(emptyList<FlagReading>().isOn(FlagDef("not-listed", true)))
     }
 
     // --- refresh decision ---------------------------------------------------

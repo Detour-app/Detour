@@ -36,7 +36,10 @@ private const val TAG = "VoicePlayer"
  * until they stop talking ([finish]), go quiet for [IDLE_RELEASE_MS], or the
  * convoy session ends ([interrupt] plus cancelling [scope]). It releases its
  * own codec and track on the way out, always on its own thread, so no release
- * can race an `AudioTrack.write` in flight.
+ * can race an `AudioTrack.write` in flight. [onDone] runs once, after that
+ * release: [PushToTalk] uses it to count the player out of its
+ * [CommsAudioGate]. A session cancelled before the player's coroutine starts
+ * skips it; the gate is closed with the session then.
  */
 internal class VoicePlayer(scope: CoroutineScope, private val onDone: (VoicePlayer) -> Unit) {
 
