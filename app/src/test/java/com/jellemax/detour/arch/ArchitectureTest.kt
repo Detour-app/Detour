@@ -114,7 +114,8 @@ class ArchitectureTest {
             // +2: #1065 heap breadcrumb's trace-point count and its import (logic in shared HeapLog)
             // -240: #1108 per-fix pipeline (resolveSpeed..updateRoadType, cappedFixDtSec) to TripFixPipeline.kt
             // -52: #1109 fog trace to FogTraceRecorder.kt; +20: the class comment on what stays and why
-            "app/src/main/java/com/jellemax/detour/tracking/TripTrackingService.kt" to 1392,
+            // +3: LeanLogger recording start/stop at the trip boundaries (body in ble/LeanLoggerRecorder.kt)
+            "app/src/main/java/com/jellemax/detour/tracking/TripTrackingService.kt" to 1395,
             // +3: #456 stale-destination guard; +1: #485 MapSurface import; -1: #432 route-fetch guard
             // -14: #531 fitTo + SpeedIsland extraction; +11: #532 location recovery; +1: #511 R import
             // +2: #549 camera banner and the island's gap under it

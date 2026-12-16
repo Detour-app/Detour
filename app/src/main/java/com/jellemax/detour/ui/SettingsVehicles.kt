@@ -47,6 +47,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.jellemax.detour.R
+import com.jellemax.detour.ble.LeanLoggerRecorder
 import com.jellemax.detour.data.Settings
 import com.jellemax.detour.data.TravelMode
 import com.jellemax.detour.presentation.formatFixed
@@ -313,6 +314,49 @@ private fun VehicleNameDialog(
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.settings_cancel)) } },
     )
+}
+
+/**
+ * Opt-in for [LeanLoggerRecorder]: a separate IMU board streamed to a file per
+ * trip. The switch is the opt-in for scanning too, so the Bluetooth grants are
+ * asked for here rather than at trip start, where no one is looking.
+ */
+@Composable
+internal fun LeanLoggerSection() {
+    val context = LocalContext.current
+    // Only this switch writes the flag, so plain state mirrors it.
+    var enabled by remember { mutableStateOf(LeanLoggerRecorder.enabled) }
+    fun set(value: Boolean) { LeanLoggerRecorder.enabled = value; enabled = value }
+    val permLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions(),
+    ) { results -> if (results.values.all { it }) set(true) }
+
+    SettingsSection(stringResource(R.string.settings_leanlogger)) {
+        Text(
+            stringResource(R.string.settings_leanlogger_hint),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(stringResource(R.string.settings_leanlogger_record), style = MaterialTheme.typography.bodyLarge)
+            Switch(
+                checked = enabled,
+                onCheckedChange = {
+                    when {
+                        !it -> set(false)
+                        LeanLoggerRecorder.hasPermission(context) -> set(true)
+                        Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> permLauncher.launch(
+                            arrayOf(Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT),
+                        )
+                    }
+                },
+            )
+        }
+    }
 }
 
 /**

@@ -67,6 +67,7 @@
     <!-- TripDetailScreen.kt -->
     <string name="trip_share_card">Ritkaart delen</string>
     <string name="trip_export_gpx">GPX exporteren</string>
+    <string name="trip_export_leanlogger">LeanLogger-data exporteren</string>
     <string name="trip_no_gpx_app">Geen app om een GPX-bestand te ontvangen</string>
     <string name="trip_gpx_not_saved">Exporteren mislukt: het GPX-bestand kon niet worden opgeslagen. Maak wat opslagruimte vrij en probeer het opnieuw.</string>
     <string name="trip_no_route">Geen route geregistreerd</string>

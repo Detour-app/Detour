@@ -37,6 +37,12 @@
     <!-- Advertise the phone as a BLE peripheral for an external display
          (e.g. a handlebar-mounted screen) to connect to. -->
     <uses-permission android:name="android.permission.BLUETOOTH_ADVERTISE" />
+    <!-- Find a LeanLogger IMU sensor during a trip (ble/LeanLoggerRecorder.kt),
+         filtered by its service UUID. neverForLocation: the scan result is
+         never used to derive position. ADMIN is what scanning needed before 12. -->
+    <uses-permission android:name="android.permission.BLUETOOTH_SCAN"
+        android:usesPermissionFlags="neverForLocation" />
+    <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30" />
 
     <!-- Package visibility (Android 11+) so the Go menu can tell whether Waze
          is installed before offering it. -->
