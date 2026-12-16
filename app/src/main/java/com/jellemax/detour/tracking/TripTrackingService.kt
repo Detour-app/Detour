@@ -39,6 +39,7 @@ import com.jellemax.detour.data.TripStore
 import com.jellemax.detour.drive.GravityFrame
 import com.jellemax.detour.drive.HardEventDetector
 import com.jellemax.detour.drive.TripFixMath
+import com.jellemax.detour.ble.LeanLoggerRecorder
 import com.jellemax.detour.obd2.Obd2Connection
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -817,6 +818,7 @@ class TripTrackingService : Service() {
         resetStartDetector()
         motionSensors.resetLean()
         session.begin(startTimeMs, startedBy)
+        LeanLoggerRecorder.start(this, startTimeMs)
         endDetector.onTripBegan()
         // Re-check what's actually linked: the set may have gone stale since the
         // last trip. Answers async, retagging through VehicleLinks.refreshTripMode.
@@ -847,6 +849,7 @@ class TripTrackingService : Service() {
         session.cancelFetchJobs()
         trace.flushTrace()
         val saveJob = session.end(stats, wasAuto, destLat, destLon, spinRouteId)
+        LeanLoggerRecorder.stop(this, keep = saveJob != null)  // an unsaved trip leaves no orphan file
         _stats.value = null
         vehicleLinks.reconcileObd2Connections()
         destLat = null

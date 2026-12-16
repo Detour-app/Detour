@@ -130,6 +130,9 @@
     <string name="settings_calibrated">Gekalibreerd: correctie %1$s°</string>
     <string name="settings_no_readings">Geen metingen — probeer opnieuw</string>
     <string name="settings_vehicle_mounting">Montage op het voertuig</string>
+    <string name="settings_leanlogger">LeanLogger-sensor</string>
+    <string name="settings_leanlogger_hint">Neem tijdens elke rit de ruwe bewegingsdata van een LeanLogger-sensor op, om de hellingshoek achteraf te analyseren. Exporteer ze via het menu van de rit. Ongeveer 20 MB per uur, alleen op deze telefoon bewaard.</string>
+    <string name="settings_leanlogger_record">Opnemen tijdens ritten</string>
     <string name="settings_mounting_hint">Corrigeert een houder die niet helemaal recht op het stuur staat, zodat rechtdoor rijden 0° helling toont. Zet de moto rechtop op zijn wielen, motor uit, gsm in zijn gewone houder, en kalibreer dan.</string>
     <string name="settings_current_offset">Huidige correctie: %1$s°</string>
     <string name="settings_calibrating">Kalibreren…</string>
