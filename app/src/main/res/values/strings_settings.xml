@@ -134,8 +134,13 @@
     <string name="settings_no_readings">No readings — try again</string>
     <string name="settings_vehicle_mounting">Vehicle mounting</string>
     <string name="settings_leanlogger">LeanLogger sensor</string>
-    <string name="settings_leanlogger_hint">Record the raw motion data of a LeanLogger sensor during every trip, for lean analysis afterwards. Export it from the trip\'s menu. About 20 MB an hour, kept on this phone only.</string>
-    <string name="settings_leanlogger_record">Record during trips</string>
+    <string name="settings_leanlogger_hint">Shows your lean live on moto trips and uses the sensor for recorded lean. Set upright needs a trip running with the sensor connected. Changes apply from the next trip.</string>
+    <string name="settings_leanlogger_record">Use LeanLogger sensor</string>
+    <string name="settings_leanlogger_raw">Also record raw data</string>
+    <string name="settings_leanlogger_raw_hint">About 20 MB an hour, kept on this phone only. Export it from the trip\'s menu.</string>
+    <string name="settings_leanlogger_usb_rear">USB end faces rear</string>
+    <string name="settings_leanlogger_usb_forward">USB end faces forward</string>
+    <string name="settings_leanlogger_upright">Set upright</string>
     <string name="settings_mounting_hint">Corrects for a mount that isn\'t perfectly upright on the handlebar, so straight-line riding reads as 0° lean. Sit the bike upright on its wheels, engine off, phone in its normal mount, then calibrate.</string>
     <string name="settings_current_offset">Current offset: %1$s°</string>
     <string name="settings_calibrating">Calibrating…</string>

@@ -10,6 +10,7 @@ import android.hardware.SensorManager
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -50,6 +51,7 @@ import com.jellemax.detour.R
 import com.jellemax.detour.ble.LeanLoggerRecorder
 import com.jellemax.detour.data.Settings
 import com.jellemax.detour.data.TravelMode
+import com.jellemax.detour.drive.LeanLoggerMount
 import com.jellemax.detour.presentation.formatFixed
 import com.jellemax.detour.tracking.TripTrackingService
 import kotlin.math.atan2
@@ -331,12 +333,45 @@ internal fun LeanLoggerSection() {
         ActivityResultContracts.RequestMultiplePermissions(),
     ) { results -> if (results.values.all { it }) set(true) }
 
+    var recordRaw by remember { mutableStateOf(LeanLoggerRecorder.recordRaw) }
+    var mount by remember { mutableStateOf(LeanLoggerRecorder.mount) }
+    val messages = LocalAppMessages.current
+    var settingUpright by remember { mutableStateOf(false) }
+    // Prefs-backed, so poll while visible and on: the sensor comes and goes with the trip.
+    var hasReading by remember { mutableStateOf(false) }
+    LaunchedEffect(enabled) {
+        hasReading = false
+        while (enabled) {
+            hasReading = LeanLoggerRecorder.freshLeanDeg() != null
+            delay(500)
+        }
+    }
+    if (settingUpright) {
+        LaunchedEffect(Unit) {
+            // The live reading already has the old offset subtracted, so add the mean to it.
+            val samples = mutableListOf<Double>()
+            repeat(40) {
+                LeanLoggerRecorder.freshLeanDeg()?.let { samples += it }
+                delay(50) // cancelled when leaving Settings (#897)
+            }
+            if (samples.isNotEmpty()) {
+                val offset = LeanLoggerRecorder.uprightOffsetDeg + samples.average()
+                LeanLoggerRecorder.uprightOffsetDeg = offset
+                messages.showNotice(
+                    context.getString(
+                        R.string.settings_calibrated,
+                        formatFixed(offset, 1, Settings.decimalSeparatorChar()),
+                    ),
+                )
+            } else {
+                messages.showError(context.getString(R.string.settings_no_readings))
+            }
+            settingUpright = false
+        }
+    }
+
     SettingsSection(stringResource(R.string.settings_leanlogger)) {
-        Text(
-            stringResource(R.string.settings_leanlogger_hint),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        LeanLoggerHint(R.string.settings_leanlogger_hint)
         Row(
             Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -356,8 +391,45 @@ internal fun LeanLoggerSection() {
                 },
             )
         }
+        if (enabled) {
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(stringResource(R.string.settings_leanlogger_raw), style = MaterialTheme.typography.bodyLarge)
+                Switch(
+                    checked = recordRaw,
+                    onCheckedChange = { LeanLoggerRecorder.recordRaw = it; recordRaw = it },
+                )
+            }
+            LeanLoggerHint(R.string.settings_leanlogger_raw_hint)
+            ChoiceRow(
+                options = listOf(
+                    stringResource(R.string.settings_leanlogger_usb_rear),
+                    stringResource(R.string.settings_leanlogger_usb_forward),
+                ),
+                selectedIndex = mount.ordinal,
+                onSelect = {
+                    val m = LeanLoggerMount.entries[it]
+                    LeanLoggerRecorder.mount = m
+                    mount = m
+                },
+            )
+            TextButton(
+                enabled = hasReading && !settingUpright,
+                onClick = { settingUpright = true },
+            ) { Text(stringResource(R.string.settings_leanlogger_upright)) }
+        }
     }
 }
+
+@Composable
+private fun LeanLoggerHint(@StringRes id: Int) = Text(
+    stringResource(id),
+    style = MaterialTheme.typography.bodySmall,
+    color = MaterialTheme.colorScheme.onSurfaceVariant,
+)
 
 /**
  * Corrects for a handlebar mount that isn't perfectly plumb with the bike:
