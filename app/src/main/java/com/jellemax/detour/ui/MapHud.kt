@@ -126,7 +126,7 @@ internal fun PushToTalkButton(talking: Boolean, modifier: Modifier = Modifier) {
 
 /** The island's width: room for a three-digit speed at 36 sp bold (about
  *  61 dp) and for [ISLAND_SIGN_SIZE] with a margin either side of it. */
-private val ISLAND_WIDTH = 72.dp
+internal val ISLAND_WIDTH = 72.dp
 
 /** The posted-limit sign inside the island: smaller than the island so the
  *  speed digits (36 sp) outrank the sign's number (0.38 x 56 = 21 dp) in the
@@ -235,7 +235,8 @@ internal fun SpeedHud(state: SpeedHudState, modifier: Modifier = Modifier) {
 }
 
 /** The speed island as the map draws it: [SpeedHud] over the OBD2 signal-lost
- *  label. [state]'s over-limit threshold is left at its default on purpose: it
+ *  label and the lean gauge ([LeanGaugeSlot], which draws nothing unless a
+ *  LeanLogger is feeding a lean-tracking trip). [state]'s over-limit threshold is left at its default on purpose: it
  *  is SpeedLimitTracker.OVER_LIMIT_TOLERANCE_KMH, the one the car dial and the
  *  trip recorder compare against too, so naming it at the call site would only
  *  be a second place for it to drift. [obd2Lost] is an adapter that fed this
@@ -246,6 +247,8 @@ internal fun SpeedIsland(state: SpeedHudState, obd2Lost: Boolean, modifier: Modi
     Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         SpeedHud(state)
         Obd2SignalLostLabel(lost = obd2Lost)
+        // Reads the gauge flow itself, so its ticks recompose only the slot (#900).
+        LeanGaugeSlot()
     }
 }
 

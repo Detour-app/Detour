@@ -202,4 +202,14 @@
     <string name="place_kind_shop">Shop</string>
     <string name="place_kind_station">Station</string>
     <string name="place_kind_place">Place</string>
+    <!-- Lean gauge under the speed island (LeanLogger). %1$d is whole degrees. -->
+    <string name="lean_gauge_right">%1$d° R</string>
+    <string name="lean_gauge_left">%1$d° L</string>
+    <string name="lean_gauge_level">0°</string>
+    <string name="lean_gauge_sensor">sensor</string>
+    <string name="lean_gauge_lost">sensor lost</string>
+    <!-- %1$d: current lean, %2$d / %3$d: deepest left / right this trip, all in degrees. -->
+    <string name="lean_gauge_description_right">Lean %1$d degrees right, deepest left %2$d, right %3$d</string>
+    <string name="lean_gauge_description_left">Lean %1$d degrees left, deepest left %2$d, right %3$d</string>
+    <string name="lean_gauge_description_level">Upright, deepest left %1$d, right %2$d</string>
 </resources>

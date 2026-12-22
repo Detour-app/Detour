@@ -130,6 +130,7 @@ fun SettingsSpokeScreen(
                 TrackingSection(autoDetect, context)
                 VehicleSection()
                 LeanCalibrationSection()
+                LeanLoggerSection()
             }
             Destination.SettingsNavigation -> NavigationSpoke()
             Destination.SettingsFog -> FogSection(context)
