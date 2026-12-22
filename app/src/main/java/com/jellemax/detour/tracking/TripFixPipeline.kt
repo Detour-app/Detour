@@ -10,7 +10,9 @@ import com.jellemax.detour.drive.TripFixMath
 import com.jellemax.detour.obd2.ObdTelemetry
 import com.jellemax.detour.tracking.TripTrackingService.Companion.WIDE_OPEN_THROTTLE_PCT
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * The per-fix trip pipeline: the steps [TripTrackingService]'s
@@ -176,9 +178,11 @@ internal class TripFixPipeline(
             session.tripLimitFetchJob?.isActive != true
         ) {
             session.tripLimitState = SpeedLimitTracker.fetchStarted(session.tripLimitState, now)
-            // serviceScope is already Dispatchers.IO, so no withContext needed here.
-            session.tripLimitFetchJob = serviceScope.launch {
-                val ways = runCatching { RoadRoulette.speedLimitWays(here) }
+            // Fetch on IO, write back on Main: onFix runs on the location
+            // thread (main looper), so both read-modify-writes of tripLimitState
+            // stay on one thread and neither drops the other's update (#1238).
+            session.tripLimitFetchJob = serviceScope.launch(Dispatchers.Main.immediate) {
+                val ways = runCatching { withContext(Dispatchers.IO) { RoadRoulette.speedLimitWays(here) } }
                     .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
                     .getOrNull()
                 session.tripLimitState = SpeedLimitTracker.withWays(session.tripLimitState, ways, here)
@@ -228,14 +232,14 @@ internal class TripFixPipeline(
             session.roadTypeFetchJob?.isActive != true
         ) {
             session.roadTypeState = RoadTypeTracker.fetchStarted(session.roadTypeState, now)
-            // serviceScope is already Dispatchers.IO, so no withContext needed here.
+            // Fetch on IO, write back on Main — same reason as updateSpeedLimit (#1238).
             // Rethrow cancellation rather than let runCatching swallow it (same pattern
             // Task 4 established for SpeedLimitTracker's fetch) — RoadTypeTracker.fetchWays
             // is nullable with the identical null-vs-empty contract, so getOrNull, not
             // getOrDefault(emptyList()): collapsing a cancelled/failed fetch to emptyList()
             // would make withWays treat it as "confirmed no roads here."
-            session.roadTypeFetchJob = serviceScope.launch {
-                val ways = runCatching { RoadTypeTracker.fetchWays(here) }
+            session.roadTypeFetchJob = serviceScope.launch(Dispatchers.Main.immediate) {
+                val ways = runCatching { withContext(Dispatchers.IO) { RoadTypeTracker.fetchWays(here) } }
                     .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
                     .getOrNull()
                 session.roadTypeState = RoadTypeTracker.withWays(session.roadTypeState, ways, here)
