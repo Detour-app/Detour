@@ -64,7 +64,7 @@ import kotlinx.coroutines.withContext
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ProfileScreen(onBack: () -> Unit, onSignedOut: () -> Unit) {
+fun ProfileScreen(onBack: () -> Unit, onSignedOut: () -> Unit, modifier: Modifier = Modifier) {
     val username by Account.username.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     var signingOut by remember { mutableStateOf(false) }
@@ -72,7 +72,7 @@ fun ProfileScreen(onBack: () -> Unit, onSignedOut: () -> Unit) {
     var confirmDelete by remember { mutableStateOf(false) }
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
     Scaffold(
-        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
+        modifier = modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = { SubScreenTopBar("Profile & account", onBack, scrollBehavior) },
     ) { pad ->
         Column(
