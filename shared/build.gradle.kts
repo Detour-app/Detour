@@ -40,10 +40,10 @@ kotlin {
         commonMain.dependencies {
             implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.11.0")
             implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.13.0")
-            implementation("io.ktor:ktor-client-core:3.6.2")
+            implementation("io.ktor:ktor-client-core:3.6.3")
             // ContentEncoding (transparent gzip on responses) ships separately
             // from core.
-            implementation("io.ktor:ktor-client-encoding:3.6.2")
+            implementation("io.ktor:ktor-client-encoding:3.6.3")
             implementation("com.squareup.okio:okio:3.18.2")
             // The auto-theme's local clock hour and the nav ETA's zone;
             // java.util.Calendar has no common equivalent. `implementation` is
@@ -52,13 +52,13 @@ kotlin {
             // called function whether or not the caller passes it, so one such
             // parameter would force this back to `api`. navStateFrom keeps its
             // zone-taking form `internal` for exactly that reason.
-            implementation("org.jetbrains.kotlinx:kotlinx-datetime:0.8.0")
+            implementation("org.jetbrains.kotlinx:kotlinx-datetime:0.9.0")
         }
         androidMain.dependencies {
-            implementation("io.ktor:ktor-client-okhttp:3.6.2")
+            implementation("io.ktor:ktor-client-okhttp:3.6.3")
         }
         iosMain.dependencies {
-            implementation("io.ktor:ktor-client-darwin:3.6.2")
+            implementation("io.ktor:ktor-client-darwin:3.6.3")
         }
         commonTest.dependencies {
             implementation(kotlin("test"))
