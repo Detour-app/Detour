@@ -634,7 +634,9 @@ class TripTrackingService : Service() {
             }
         }
 
-        override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) { /* accuracy does not affect sampling */ }
+        override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {
+            // Accuracy changes do not affect lean/g-force sampling.
+        }
     }
 
     /** Registers only the sensors this vehicle has a meaningful reading for, so
