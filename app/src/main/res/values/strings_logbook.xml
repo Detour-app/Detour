@@ -68,6 +68,7 @@
     <!-- TripDetailScreen.kt -->
     <string name="trip_share_card">Share trip card</string>
     <string name="trip_export_gpx">Export GPX</string>
+    <string name="trip_export_leanlogger">Export LeanLogger data</string>
     <string name="trip_no_gpx_app">No app to receive a GPX file</string>
     <string name="trip_gpx_not_saved">Export failed: the GPX file could not be saved. Free up some storage and try again.</string>
     <string name="trip_no_route">No route recorded</string>

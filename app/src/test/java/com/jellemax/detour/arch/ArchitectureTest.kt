@@ -114,7 +114,12 @@ class ArchitectureTest {
             // +2: #1065 heap breadcrumb's trace-point count and its import (logic in shared HeapLog)
             // -240: #1108 per-fix pipeline (resolveSpeed..updateRoadType, cappedFixDtSec) to TripFixPipeline.kt
             // -52: #1109 fog trace to FogTraceRecorder.kt; +20: the class comment on what stays and why
-            "app/src/main/java/com/jellemax/detour/tracking/TripTrackingService.kt" to 1392,
+            // +3: LeanLogger recording start/stop at the trip boundaries (body in ble/LeanLoggerRecorder.kt)
+            // +3: LeanLogger start moved to startMotionSensors (tracksLean gate) with its speed lambda
+            // +2: LeanLogger stop when the trip's mode stops tracking lean, and its comment line
+            // +1: LeanLoggerRecorder::freshLeanDeg arg to RideMotionSensors (wraps the call to a second line)
+            // -4: lean speed gate uses the shared LeanGaugeTracker.MIN_PEAK_SPEED_MPS (its KDoc says why)
+            "app/src/main/java/com/jellemax/detour/tracking/TripTrackingService.kt" to 1397,
             // +3: #456 stale-destination guard; +1: #485 MapSurface import; -1: #432 route-fetch guard
             // -14: #531 fitTo + SpeedIsland extraction; +11: #532 location recovery; +1: #511 R import
             // +2: #549 camera banner and the island's gap under it
@@ -179,7 +184,7 @@ class ArchitectureTest {
     @Test
     fun `detekt baselines only shrink`() {
         val pinned = mapOf(
-            "config/detekt/baseline-app.xml" to 103,
+            "config/detekt/baseline-app.xml" to 96,
             "config/detekt/baseline-shared.xml" to 50,
         )
         val errors = pinned.mapNotNull { (path, ceiling) ->

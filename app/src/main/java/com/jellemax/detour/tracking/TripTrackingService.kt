@@ -19,6 +19,7 @@ import android.os.SystemClock
 import android.util.Log
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
+import com.jellemax.detour.ble.LeanLoggerRecorder
 import com.jellemax.detour.data.syncQuietly
 import com.jellemax.detour.data.BadgeDef
 import com.jellemax.detour.data.BadgeStore
@@ -40,6 +41,7 @@ import com.jellemax.detour.drive.GravityFrame
 import com.jellemax.detour.drive.HardEventDetector
 import com.jellemax.detour.drive.TripFixMath
 import com.jellemax.detour.obd2.Obd2Connection
+import com.jellemax.detour.presentation.LeanGaugeTracker
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -203,11 +205,6 @@ class TripTrackingService : Service() {
          *  fast between two ~60ms samples. Rejected before it ever reaches the
          *  EMA, since the EMA only damps a glitch, it doesn't remove one. */
         private const val MAX_LEAN_SLEW_DEG = 20.0
-        /** Below this, "lean" is steering-head geometry, not the bike leaning —
-         *  turning the bars while stopped or walking the bike tips a bar-mounted
-         *  phone via the fork's rake angle alone. Lean is only recorded at or
-         *  above real riding speed. */
-        private const val MIN_LEAN_SPEED_MPS = 3.0           // ~11 km/h
         private const val G_EMA_ALPHA = 0.15
         /** A single accelerometer sample implying more than this much change
          *  since the last one is a pothole or the mount resonating, not a real
@@ -426,7 +423,8 @@ class TripTrackingService : Service() {
     // The raw GPS speed of the last fix, kept for the OBD2 speed-refresh loop:
     // between GPS callbacks it has no other way to re-run resolveDisplaySpeedMps'
     // GPS-contradiction guard.
-    private var lastGpsSpeedMps = 0.0
+    // Volatile: also read by LeanLoggerRecorder on the BLE binder thread.
+    @Volatile private var lastGpsSpeedMps = 0.0
     private var destLat: Double? = null
     private var destLon: Double? = null
     private var spinRouteId: Long? = null
@@ -585,14 +583,14 @@ class TripTrackingService : Service() {
         session.lastLeanDeg = deg
         if (abs(deg) > MAX_PLAUSIBLE_LEAN_DEG) return
         // Below riding speed, "lean" is steering-head rake, not the bike
-        // actually leaning — see MIN_LEAN_SPEED_MPS. Skip the sample, but if the
+        // actually leaning — see LeanGaugeTracker.MIN_PEAK_SPEED_MPS. Skip the sample, but if the
         // bike is also upright, drop the corner latch: onLeanSample never runs
         // here to clear it, so a hard corner that bled off speed while leaned
         // (slow hairpin, braking to a stop mid-lean) would otherwise leave
         // leanCorneringNow stuck true and swallow the next corner. Still leaned
         // past the threshold → keep the latch, same as onHeadingFix holds it
         // through an unmeasurable fix rather than re-firing on a brief dip.
-        if ((_stats.value?.currentSpeedMps ?: 0.0) < MIN_LEAN_SPEED_MPS) {
+        if ((_stats.value?.currentSpeedMps ?: 0.0) < LeanGaugeTracker.MIN_PEAK_SPEED_MPS) {
             if (abs(deg) < HardEventDetector.HARD_CORNER_LEAN_DEG) session.leanCorneringNow = false
             return
         }
@@ -650,6 +648,11 @@ class TripTrackingService : Service() {
                 .mapNotNull { sensorManager.getDefaultSensor(it) }
                 .forEach { sensorManager.registerListener(gForceListener, it, SensorManager.SENSOR_DELAY_UI) }
         }
+        // Here, not in beginTrip: a trip reclassified to Moto mid-way connects then, and
+        // one reclassified away disconnects (its file kept, appended to if it comes back).
+        val tripStartMs = _stats.value?.startTimeMs ?: return
+        if (mode.tracksLean) LeanLoggerRecorder.start(this, tripStartMs) { lastGpsSpeedMps }
+        else LeanLoggerRecorder.stop(this, keep = true, tripStartMs)
     }
 
     private fun stopMotionSensors() {
@@ -721,7 +724,8 @@ class TripTrackingService : Service() {
         }
         if (!::motionSensors.isInitialized) {
             motionSensors = RideMotionSensors(
-                this, LEAN_EMA_ALPHA, MAX_LEAN_SLEW_DEG, SENSOR_EMIT_INTERVAL_MS, ::freshBoardTelemetry,
+                this, LEAN_EMA_ALPHA, MAX_LEAN_SLEW_DEG, SENSOR_EMIT_INTERVAL_MS,
+                LeanLoggerRecorder::freshLeanDeg, ::freshBoardTelemetry,
             ) { deg -> recordLean(deg) }
         }
 
@@ -847,6 +851,7 @@ class TripTrackingService : Service() {
         session.cancelFetchJobs()
         trace.flushTrace()
         val saveJob = session.end(stats, wasAuto, destLat, destLon, spinRouteId)
+        LeanLoggerRecorder.stop(this, keep = saveJob != null, stats.startTimeMs)  // unsaved: no orphan file
         _stats.value = null
         vehicleLinks.reconcileObd2Connections()
         destLat = null

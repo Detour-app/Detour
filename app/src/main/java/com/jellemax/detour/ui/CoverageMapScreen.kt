@@ -86,7 +86,7 @@ private const val LAYER_LINE = "coverage-map-line"
  * directly, same as before.
  */
 @Composable
-fun CoverageMapScreen(onBack: () -> Unit) {
+fun CoverageMapScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
     val context = LocalContext.current
 
     val presenter = remember { CoveragePresenter() }
@@ -186,7 +186,7 @@ fun CoverageMapScreen(onBack: () -> Unit) {
         }
     }
 
-    Box(Modifier.fillMaxSize()) {
+    Box(modifier.fillMaxSize()) {
         AndroidView(factory = { mapView }, modifier = Modifier.fillMaxSize())
 
         when {

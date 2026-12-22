@@ -64,7 +64,7 @@ import kotlinx.coroutines.withContext
 /** Manage shortcut locations: add by searching an address, rename, delete. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SavedPlacesScreen(onBack: () -> Unit) {
+fun SavedPlacesScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
     val presenter = remember { PlacesPresenter() }
     val state by presenter.state.collectAsStateWithLifecycle()
     // PlacesPresenter.refresh() is `suspend` but never actually suspends — it
@@ -102,7 +102,7 @@ fun SavedPlacesScreen(onBack: () -> Unit) {
 
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
     Scaffold(
-        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
+        modifier = modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
             SubScreenTopBar(stringResource(R.string.places_title), onBack, scrollBehavior) {
                 IconButton(onClick = { addOpen = true }, modifier = Modifier.padding(end = 8.dp)) {

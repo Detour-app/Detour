@@ -27,6 +27,9 @@ internal object DetourType {
     /** A number the screen is about, next to its words. Tabular like [hud]. */
     val stat = material.titleLarge.copy(fontSize = 20.sp, lineHeight = 24.sp, fontFeatureSettings = TABULAR)
 
+    /** [stat] shrunk to fit at a large font scale. */
+    val statAutoSize = TextAutoSize.StepBased(minFontSize = 12.sp, maxFontSize = stat.fontSize)
+
     /** Row names and running text. */
     val body = material.bodyMedium
 
