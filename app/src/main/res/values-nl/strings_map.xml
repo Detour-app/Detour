@@ -198,4 +198,12 @@
     <string name="place_kind_shop">Winkel</string>
     <string name="place_kind_station">Station</string>
     <string name="place_kind_place">Plek</string>
+    <string name="lean_gauge_right">%1$d° R</string>
+    <string name="lean_gauge_left">%1$d° L</string>
+    <string name="lean_gauge_level">0°</string>
+    <string name="lean_gauge_sensor">sensor</string>
+    <string name="lean_gauge_lost">sensor kwijt</string>
+    <string name="lean_gauge_description_right">Hellingshoek %1$d graden rechts, diepst links %2$d, rechts %3$d</string>
+    <string name="lean_gauge_description_left">Hellingshoek %1$d graden links, diepst links %2$d, rechts %3$d</string>
+    <string name="lean_gauge_description_level">Rechtop, diepst links %1$d, rechts %2$d</string>
 </resources>

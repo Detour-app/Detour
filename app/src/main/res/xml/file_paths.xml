@@ -9,4 +9,7 @@
 <paths>
     <cache-path name="shared" path="shared/" />
     <files-path name="updates" path="updates/" />
+    <!-- LeanLogger IMU recordings, shared from the trip detail menu as they are:
+         copying ~20 MB an hour into the cache first would double the disk use. -->
+    <files-path name="leanlogger" path="leanlogger/" />
 </paths>

@@ -29,7 +29,8 @@
          events.log (the #819 event log) is there too: it describes one device
          and would mislead on another.
          pending-crash.json (#821) is there for the same reason: a crash belongs
-         to the phone it happened on. These
+         to the phone it happened on. leanlogger/ (raw IMU recordings) is there
+         too: ~20 MB an hour, and the sensor's bias belongs to that sensor. These
          manifests are include-only allowlists, so never being named here is
          what excludes them — an <exclude> element would be a no-op. -->
     <include domain="file" path="accounts" />
