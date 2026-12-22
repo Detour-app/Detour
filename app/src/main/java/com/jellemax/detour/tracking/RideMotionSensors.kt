@@ -108,7 +108,9 @@ class RideMotionSensors(
             }
         }
 
-        override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
+        override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {
+            // Accuracy changes do not affect lean/g-force sampling.
+        }
     }
 
     /** Polls the board independently of any phone sensor: the board updates

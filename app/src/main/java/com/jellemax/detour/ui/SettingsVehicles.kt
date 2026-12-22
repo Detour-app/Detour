@@ -465,7 +465,9 @@ internal fun LeanCalibrationSection() {
                     val upY = rotationMatrix[7]
                     samples += Math.toDegrees(atan2(upX, upY).toDouble())
                 }
-                override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
+                override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {
+                    // Accuracy changes do not affect the lean average.
+                }
             }
             sensorManager.registerListener(listener, sensor, SensorManager.SENSOR_DELAY_UI)
             // finally: leaving Settings cancels the effect at the delay (#897).

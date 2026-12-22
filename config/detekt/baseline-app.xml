@@ -27,10 +27,6 @@
     <ID>CyclomaticComplexMethod:SpinCards.kt$@Composable internal fun SpinSheet( mode: TravelMode, onSelectMode: (TravelMode) -&gt; Unit, radiusKm: Float, onRadiusChange: (Float) -&gt; Unit, minRadiusKm: Float, onMinRadiusChange: (Float) -&gt; Unit, poiKind: PoiKind, onPoiKindChange: (PoiKind) -&gt; Unit, directionDeg: Float?, onDirectionChange: (Float?) -&gt; Unit, spinning: Boolean, error: String?, route: RouteResult?, destinationName: String?, destination: LatLon?, origin: LatLon?, inAppAvailable: Boolean, onSpin: () -&gt; Unit, onCollapse: () -&gt; Unit, onNavigateInApp: () -&gt; Unit, onNavigate: () -&gt; Unit, loop: LoopResultActions, modifier: Modifier = Modifier, )</ID>
     <ID>CyclomaticComplexMethod:TripDetailScreen.kt$@OptIn(ExperimentalMaterial3Api::class) @Composable fun TripDetailScreen(trip: Trip, onBack: () -&gt; Unit)</ID>
     <ID>CyclomaticComplexMethod:TripTrackingService.kt$TripTrackingService$override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int</ID>
-    <ID>EmptyFunctionBlock:MediaListenerService.kt$MediaListenerService${}</ID>
-    <ID>EmptyFunctionBlock:RideMotionSensors.kt$RideMotionSensors.&lt;no name provided&gt;${}</ID>
-    <ID>EmptyFunctionBlock:SettingsVehicles.kt$&lt;no name provided&gt;${}</ID>
-    <ID>EmptyFunctionBlock:TripTrackingService.kt$TripTrackingService.&lt;no name provided&gt;${}</ID>
     <ID>ImplicitDefaultLocale:MapLibreMap.kt$MapOverlays$String.format("#%06X", 0xFFFFFF and c.colorArgb)</ID>
     <ID>LambdaParameterInRestartableEffect:CirclesScreen.kt$onBack</ID>
     <ID>LargeClass:TripTrackingService.kt$TripTrackingService : Service</ID>
