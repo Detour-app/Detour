@@ -1,7 +1,8 @@
 package com.jellemax.detour.drive
 
-import kotlinx.datetime.Instant
+import kotlin.time.Instant
 import kotlinx.datetime.TimeZone
+import kotlinx.datetime.number
 import kotlinx.datetime.toLocalDateTime
 
 /**
@@ -23,7 +24,7 @@ object TrafficBudget {
 
     fun monthOf(nowMs: Long): Int {
         val d = Instant.fromEpochMilliseconds(nowMs).toLocalDateTime(TimeZone.UTC)
-        return d.year * 12 + (d.monthNumber - 1)
+        return d.year * 12 + (d.month.number - 1)
     }
 
     /**
