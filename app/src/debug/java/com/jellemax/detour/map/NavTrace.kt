@@ -1,0 +1,216 @@
+package com.jellemax.detour.map
+
+import android.util.Log
+import com.jellemax.detour.data.LatLon
+import com.jellemax.detour.data.NavEngine
+import com.jellemax.detour.data.NavInstruction
+import com.jellemax.detour.data.RoadRoulette
+import com.jellemax.detour.data.RouteResult
+import com.jellemax.detour.tracking.DriveClocks
+import kotlinx.serialization.json.add
+import kotlinx.serialization.json.addJsonArray
+import kotlinx.serialization.json.addJsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
+import java.io.File
+import java.util.concurrent.Executors
+
+/**
+ * What navigation showed and said, one line per event (#1202, T5 of
+ * docs/NAVIGATION_TEST_BENCH.md), in the format of the drive simulator's
+ * `SimRun.transcript()`: `t=<s>\t<event>\t…`. `tools/nav-bench/replay_trace.py`
+ * compares the two.
+ *
+ * Debug build only, by source set: the release twin does nothing.
+ *
+ * Each surface has its own recorder, since both can navigate at once. A line
+ * goes to logcat, and to `files/nav-trace-<surface>.txt`, which the script
+ * reads: logcat over Wi-Fi adb drops lines, and caps their length well below
+ * a route's. The file holds the last session only.
+ *
+ * Main thread only, like everything that calls it.
+ */
+internal object NavTrace {
+    private const val TAG = "DetourNavTrace"
+
+    private val time = NavTraceTime { DriveClocks.current.nowMs() }
+    private val writer = Executors.newSingleThreadExecutor()
+
+    @Volatile
+    private var dir: File? = null
+
+    val phone = NavTraceRecorder(time) { write("phone", it) }
+    val car = NavTraceRecorder(time) { write("car", it) }
+
+    /** Where the trace files go, set once the tracking service exists. */
+    fun writeTo(filesDir: File) {
+        dir = filesDir
+    }
+
+    /** [com.jellemax.detour.audio.NavVoice] handed [text] to the speech engine. */
+    fun spoken(text: String) = both { it.spoken(text) }
+
+    /** The replay is about to deliver its fix number [index]. */
+    fun replayFix(index: Int, intervalMs: Long) {
+        time.replayFix(index, intervalMs)
+        if (index == 0) both { it.mark("replay") }
+    }
+
+    /** The replay delivered its last fix, or was stopped. */
+    fun replayEnded() {
+        both { it.mark("replay_end") }
+        time.replayEnded()
+    }
+
+    private inline fun both(action: (NavTraceRecorder) -> Unit) {
+        action(phone)
+        action(car)
+    }
+
+    private fun write(surface: String, line: NavTraceLine) {
+        Log.i(TAG, "${line.summary}\tsrc=$surface")
+        val file = File(dir ?: return, "nav-trace-$surface.txt")
+        writer.execute {
+            runCatching { if (line.first) file.writeText(line.full + "\n") else file.appendText(line.full + "\n") }
+                .onFailure { Log.w(TAG, "could not write ${file.name}", it) }
+        }
+    }
+}
+
+/** A trace line: [full] for the file, [summary] for logcat, [first] of its session. */
+internal class NavTraceLine(val full: String, val summary: String = full, val first: Boolean = false)
+
+/**
+ * The drive time of a trace. While a replay runs, it is the replayed fix's
+ * place in the route plus the drive clock since that fix, so a pacing loop
+ * that runs a few ms slow per fix does not drift away from the route over an
+ * hour. Null with no replay; the recorder then counts from its first fix.
+ */
+internal class NavTraceTime(private val clockMs: () -> Long) {
+    private var fixAtMs = 0L
+    private var fixClockMs: Long? = null
+
+    fun nowMs(): Long = clockMs()
+
+    fun replayFix(index: Int, intervalMs: Long) {
+        fixAtMs = index * intervalMs
+        fixClockMs = clockMs()
+    }
+
+    fun replayEnded() {
+        fixClockMs = null
+    }
+
+    fun replayMs(): Long? = fixClockMs?.let { fixAtMs + clockMs() - it }
+}
+
+/** One surface's trace. [fix] opens a session, [end] closes it. */
+internal class NavTraceRecorder(private val time: NavTraceTime, private val sink: (NavTraceLine) -> Unit) {
+
+    private class Session(val startMs: Long, val destination: LatLon?) {
+        var route: RouteResult? = null
+        var banner: NavInstruction? = null
+        var offRoute = false
+        var alongMeters = 0
+        /** Handed to the voice and not yet heard back from. One slot, as the
+         *  voice has: a newer prompt replaces the older. */
+        var prompt: String? = null
+    }
+
+    private var session: Session? = null
+
+    /** What the surface shows for one fix: [progress] on [route], and whether
+     *  its "Off route" is up. */
+    fun fix(route: RouteResult, destination: LatLon?, progress: NavEngine.Progress, offRouteShown: Boolean) {
+        val s = session ?: Session(time.nowMs(), destination).also {
+            session = it
+            val dest = destination?.let { d -> "\tdest=${d.lat},${d.lon}" }.orEmpty()
+            sink(NavTraceLine("t=${seconds(it)}\tstart$dest", "t=${seconds(it)}\tstart", first = true))
+        }
+        s.alongMeters = (progress.routeMeters - progress.remainingMeters).toInt()
+        if (route !== s.route) {
+            s.route = route
+            sink(NavTraceLine(
+                "t=${seconds(s)}\troute\t${routeJson(route)}",
+                "t=${seconds(s)}\troute\tpoints=${route.polyline.size}\tinstructions=${route.instructions.size}",
+            ))
+        }
+        if (offRouteShown != s.offRoute) {
+            s.offRoute = offRouteShown
+            line(s, (if (offRouteShown) "off_route" else "on_route") + "\tat=${s.alongMeters}m")
+        }
+        progress.nextInstruction?.takeIf { it != s.banner }?.let {
+            s.banner = it
+            val exit = if (it.exitNumber != 0) " exit=${it.exitNumber}" else ""
+            line(s, "banner\tsign=${it.sign}$exit\t\"${it.text}\"" +
+                "\tin=${progress.distanceToTurnMeters.toInt()}m\tat=${s.alongMeters}m")
+        }
+    }
+
+    /** A turn prompt is due. Written by [spoken], once the voice takes it, so
+     *  a prompt that is muted or refused audio focus is missing from the trace. */
+    fun prompt(text: String) {
+        session?.prompt = text
+    }
+
+    /** The voice said [text]; ignored unless it is this session's [prompt]
+     *  (camera and convoy alerts use the same voice). */
+    fun spoken(text: String) {
+        val s = session ?: return
+        if (s.prompt != text) return
+        s.prompt = null
+        line(s, "speak\t\"$text\"")
+    }
+
+    fun rerouteRequested() = mark("reroute_request")
+
+    fun rerouted(ok: Boolean) {
+        session?.let { line(it, "reroute\tat=${it.alongMeters}m\tok=$ok") }
+    }
+
+    fun arrived(at: LatLon) {
+        val s = session ?: return
+        val left = s.destination?.let { "\tfrom_dest=${RoadRoulette.distanceMeters(at, it).toInt()}m" }.orEmpty()
+        line(s, "arrive$left")
+    }
+
+    /** Guidance is off, by arrival or by the rider. Safe to repeat. */
+    fun end() {
+        mark("end")
+        session = null
+    }
+
+    /** A line of only [event]; nothing outside a session. */
+    fun mark(event: String) {
+        session?.let { line(it, event) }
+    }
+
+    private fun line(s: Session, text: String) = sink(NavTraceLine("t=${seconds(s)}\t$text"))
+
+    private fun seconds(s: Session): Long = (time.replayMs() ?: (time.nowMs() - s.startMs)) / MS_PER_S
+
+    /** The parts of [route] the navigation rules read, for the simulator to
+     *  ride the same line (`DeviceTrace.kt` in the drivesim tests). */
+    private fun routeJson(route: RouteResult): String = buildJsonObject {
+        putJsonArray("points") {
+            route.polyline.forEach { p -> addJsonArray { add(p.lat); add(p.lon) } }
+        }
+        putJsonArray("instructions") {
+            route.instructions.forEach { ins ->
+                addJsonObject {
+                    put("text", ins.text)
+                    put("distance", ins.distanceMeters)
+                    put("sign", ins.sign)
+                    put("start", ins.startIndex)
+                    put("end", ins.endIndex)
+                    put("exit", ins.exitNumber)
+                }
+            }
+        }
+    }.toString()
+
+    private companion object {
+        const val MS_PER_S = 1_000L
+    }
+}

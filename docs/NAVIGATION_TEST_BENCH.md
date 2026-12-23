@@ -7,7 +7,9 @@ and a research write-up. It records what exists today, what is missing, and the
 order to build the missing parts in.
 
 **Status.** T4 (drive simulation), T1 (golden routes) and the T2 tooling are
-built; see "Built so far" below. T3 and T5 are still to do, and T2 has not yet
+built; see "Built so far" below. T5's transcript and its comparison are built,
+but have not been run on a phone yet, and its glyph parity check is still to do.
+T3 is still to do, and T2 has not yet
 been run against a GraphHopper. Tracking issue: #1198 (T2 run #1201, T5 #1202,
 T1 #1203, T3 #1204).
 
@@ -69,6 +71,7 @@ What did **not** exist before this bench:
 | T2 scenarios | `testdata/nav/rules/*.scenario` (20 rules, 52 expectations) | `tools/nav-bench/run.sh`, needs Docker |
 | T2 tooling | `tools/nav-bench/rules.py`, `run.sh`, `compose.yml` | offline tests: `python3 -m unittest discover -s tools/nav-bench` |
 | T5 noisy replay | `tools/nav-bench/noisify.py` | feeds the existing replay rig |
+| T5 device transcript | `NavTrace` (debug build), `tools/nav-bench/replay_trace.py` | by hand, needs a phone; see `tools/nav-bench/README.md` |
 
 ### What the simulator measured
 
@@ -398,7 +401,8 @@ and `OFF_ROUTE_METERS` from the curve instead of from one drive.
 The existing rig covers delivery. Two additions make it a bench rather than a
 demo:
 
-1. **A navigation transcript on the device.** Log the same events as T1/T4
+1. **A navigation transcript on the device** (built: `NavTrace` and
+   `tools/nav-bench/replay_trace.py`). Log the same events as T1/T4
    (instruction shown, prompt spoken, reroute, arrive) with the drive clock,
    behind the debug build, and pull it after the run like `replay-run.txt`. Then
    a replay of route R on the device must produce the T4 transcript for R,
@@ -435,7 +439,8 @@ a description). The bench grows from the field instead of from guesses.
 2. **T2** — built: tooling, 20 scenarios, first run triaged (known failures
    marked), CI job in `compose.yml`.
 3. **T1** — built: recorder script, transcript test, 8 golden cases.
-4. **T5** — the on-device transcript, then glyph parity.
+4. **T5** — the on-device transcript (built, first phone run pending), then
+   glyph parity.
 5. **T3** — route generation and invariants, then the reference router.
 
 Layout (✓ = exists):
@@ -447,6 +452,7 @@ testdata/nav/
 tools/nav-bench/
   rules.py, run.sh, compose.yml   scenarios → .osm → check  ✓ (T2)
   noisify.py                      GPS error on a replay route ✓ (T5)
+  replay_trace.py                 device run vs simulator    ✓ (T5)
   record-golden.sh                router → golden response   ✓ (T1)
   audit/                          route generator, invariants, report (T3)
 app/src/test/…/map/drivesim/      simulator, GoldenRouteTest ✓ (T4, T1)

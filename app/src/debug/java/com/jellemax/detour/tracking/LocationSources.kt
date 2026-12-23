@@ -2,6 +2,7 @@ package com.jellemax.detour.tracking
 
 import android.content.Context
 import com.jellemax.detour.data.LatLon
+import com.jellemax.detour.map.NavTrace
 import kotlinx.coroutines.CoroutineScope
 
 /**
@@ -41,6 +42,7 @@ internal object LocationSources {
         scope: CoroutineScope,
         onPermissionRevoked: () -> Unit,
     ): LocationSource {
+        NavTrace.writeTo(context.filesDir)
         val fused = FusedLocationSource(context, listener, onPermissionRevoked)
         return ReplayLocationSource(
             context = context,

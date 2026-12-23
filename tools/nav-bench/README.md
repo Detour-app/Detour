@@ -10,6 +10,7 @@ here.
 | `run.sh`, `compose.yml` | T2 | Starts a throwaway GraphHopper on that `.osm` with the repo's dev config, runs the check, stops it |
 | `record-golden.sh` | T1 | Records a GraphHopper route with the app's request into [`testdata/nav/golden/`](../../testdata/nav/golden/), with a sidecar naming the router and extract |
 | `noisify.py` | T5 | Adds GPS error to a replay route, so a device replay sees the scatter a receiver produces |
+| `replay_trace.py` | T5 | Replays a route on a device with guidance on, and compares what the app showed and said with the simulator |
 | `test_*.py` | | Offline tests for the above; no router needed |
 
 The headless drive simulation (T4) is Kotlin, in
@@ -108,6 +109,62 @@ result with the `detour-gps-replay` skill. On a device, `MockService` derives
 course from position, so course is as noisy as position. That makes heading
 rules harsher than in the field, and leaves prompt timing and the snap as they
 would be.
+
+## Device replay against the simulator (T5)
+
+```sh
+./gradlew :app:assembleDebug
+adb -s <serial> install -r app/build/outputs/apk/debug/app-debug.apk
+tools/nav-bench/replay_trace.py tools/mocklocation/routes/public-stop-start.txt --serial <serial>
+tools/nav-bench/noisify.py tools/mocklocation/routes/public-stop-start.txt /tmp/public-stop-start-noisy.txt --model open-sky --seed 1
+tools/nav-bench/replay_trace.py /tmp/public-stop-start-noisy.txt --serial <serial>
+```
+
+Needs the debug build, a routing server the phone can reach, and precise
+location allowed. No mock-location app: fixes go in through the location port.
+
+**Getting the app navigating to the route's end.** The script does all of it
+except one tap:
+
+1. It sets the route's last point as the destination (`nav_to` on
+   `DebugReplayReceiver`) and reopens the app, so the map comes up with the
+   navigation dock for "Replay end".
+2. It holds the rider at the route's first point and prints "Press Start on the
+   phone". Press **Start** in the dock. The hold lasts 15 minutes, so
+   the route is fetched from the right place however long that takes.
+3. Once the trace shows guidance running, it starts the route by itself, plus
+   30 s stood at the end so a parked arrival can happen.
+
+Before pressing Start: voice guidance on in Settings, and not in a convoy
+(both silence the prompts, which then count as missing). Until it finishes,
+keep the screen on and the app on the map: the phone's navigation loop stops
+in the background. The trip is recorded on the signed-in account like any other.
+
+`--speedup` defaults to 5 (50 minutes of route in 10). The 2 s tolerance is
+drive time, so 400 ms of wall time at 5x; rerun a doubtful difference at
+`--speedup 1` before calling it a bug.
+
+`--surface car` records Android Auto instead. The script holds the rider at the
+start and waits for you to start navigation on the head unit; no destination is
+set there. Any destination works, since the trace says which one it was, but
+only one at the route's end arrives.
+
+**Reading the result.** `out/<route>-<surface>/` keeps `device.txt`,
+`fixes.txt`, `simulated.txt` and `diff.txt`. In the diff, `-` is an event only
+the simulator has and `+` one only the device has; an event more than 2 s off
+shows as both. Exit status is 0 for the same, 1 for different, 2 when the run
+itself failed. `replay_trace.py --compare <dir>` repeats the simulation and the
+comparison without a device.
+
+The simulator rides the routes the device got, including each reroute's answer
+and how long it took, so the router is not under test. `device.txt` holds those
+routes, so don't post it for a personal drive; `diff.txt` still names streets.
+
+The app writes the trace on every navigation in a debug build:
+`adb logcat -s DetourNavTrace` to watch, `files/nav-trace-phone.txt` and
+`files/nav-trace-car.txt` for the last session of each surface. A `speak` line
+means the speech engine took the prompt. A `banner` line is what the navigation
+loop handed to the screen, not a reading of the pixels.
 
 ## Instruction audit (T3)
 

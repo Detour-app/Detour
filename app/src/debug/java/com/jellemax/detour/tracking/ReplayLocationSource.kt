@@ -5,6 +5,7 @@ import android.os.SystemClock
 import android.util.Log
 import com.jellemax.detour.data.LatLon
 import com.jellemax.detour.data.RoadRoulette
+import com.jellemax.detour.map.NavTrace
 import com.jellemax.detour.tracking.TripTrackingService.LocationMode
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -114,6 +115,7 @@ internal class ReplayLocationSource(
 
     /** Stop replaying and hand the app back to the platform. */
     fun disarm() {
+        if (armed) NavTrace.replayEnded()
         run?.cancel()
         run = null
         lastEmitted = null
@@ -131,6 +133,7 @@ internal class ReplayLocationSource(
             val next = points[(i + 1).coerceAtMost(points.lastIndex)]
             val meters = RoadRoulette.distanceMeters(here, next)
             lastEmitted = here
+            NavTrace.replayFix(i, intervalMs)
             listener.onFixes(listOf(fixAt(here, meters / nominalSec, next)))
             delay(stepMs)
         }
@@ -143,6 +146,7 @@ internal class ReplayLocationSource(
         Log.i(TAG, "port replay finished at point ${points.size}/${points.size}, $line")
         // A route that runs to its end leaves the app exactly as a disarm would,
         // so a finished run cannot strand a scaled clock or a flipped setting.
+        NavTrace.replayEnded()
         clock.setScale(1)
         ReplayAutoDetect.restore()
     }

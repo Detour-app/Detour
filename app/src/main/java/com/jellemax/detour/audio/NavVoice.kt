@@ -9,6 +9,7 @@ import android.os.Looper
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import android.util.Log
+import com.jellemax.detour.map.NavTrace
 import java.util.Locale
 
 private const val UTTERANCE_ID = "detour-nav"
@@ -140,7 +141,10 @@ class NavVoice(context: Context) {
         // which prompt was spoken is the thing under test, and deliberately
         // sits after the call so it records what happened rather than what was
         // attempted.
-        if (result == TextToSpeech.SUCCESS) Log.d(TAG, "spoke: $text")
+        if (result == TextToSpeech.SUCCESS) {
+            Log.d(TAG, "spoke: $text")
+            NavTrace.spoken(text)
+        }
         // No utterance means no onDone, so nothing would hand the focus back.
         if (result != TextToSpeech.SUCCESS) abandonFocus()
     }

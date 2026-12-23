@@ -55,6 +55,7 @@ import com.jellemax.detour.drive.TrafficCorridor
 import com.jellemax.detour.drive.TrafficRound
 import com.jellemax.detour.drive.cameraWarnerOptions
 import com.jellemax.detour.map.NavPolicy
+import com.jellemax.detour.map.NavTrace
 import com.jellemax.detour.map.RouteTileCache
 import com.jellemax.detour.presentation.TrafficOnRoute
 import com.jellemax.detour.presentation.rerouteFailureText
@@ -274,6 +275,7 @@ class NavScreen(
                 renderer.setTraffic(null)
             }
             override fun onDestroy(owner: LifecycleOwner) {
+                NavTrace.car.end()
                 // Not renderer.destroy(): the session owns it.
                 toneGen?.release()
                 voice.shutdown()
@@ -335,6 +337,7 @@ class NavScreen(
         offRoute = NavPolicy.trackOffRoute(
             offRoute, p.offRouteMeters, accuracyMeters, headingOff, fixElapsedMs, now)
         offRouteShown = NavPolicy.offRouteConfirmed(offRoute, now)
+        NavTrace.car.fix(route, destination, p, offRouteShown)
         stoppedSinceMs = NavPolicy.trackStopped(stoppedSinceMs, speedMps, now)
         rerouteAttempts = rerouteAttempts.afterFix(offRoute)
 
@@ -393,13 +396,15 @@ class NavScreen(
         )) {
             NavPolicy.Decision.Arrived -> if (!arrived) {
                 arrived = true
+                NavTrace.car.arrived(pos)
                 screenManager.pop()
             }
             NavPolicy.Decision.Reroute -> {
                 rerouting = true
                 // Spoken once per off-route episode: offline, every retry
                 // saying it was the bug (#1010). The trip card says why instead.
-                if (rerouteAttempts.announce) speak(announcer.rerouting())
+                if (rerouteAttempts.announce) prompt(announcer.rerouting())
+                NavTrace.car.rerouteRequested()
                 rerouteAttempts = rerouteAttempts.started(now)
                 // Continue in the direction of travel: the fresh line does not
                 // open with a U-turn, and the penalty scales with speed so a
@@ -412,6 +417,7 @@ class NavScreen(
                             RoutingClient.route(serverConfig, pos, destination, TravelMode.CAR.ghProfile,
                                 Settings.routePreferences(), heading)
                         }
+                        NavTrace.car.rerouted(ok = true)
                         route = fresh
                         rerouteAttempts = rerouteAttempts.succeeded()
                         // The line on the map is only pushed when it changes, so a
@@ -430,6 +436,7 @@ class NavScreen(
                         // Stay on the old line; retried after a cooldown that
                         // grows per failure (NavPolicy.rerouteCooldownMs).
                         Log.w(TAG, "reroute failed", e)
+                        NavTrace.car.rerouted(ok = false)
                         rerouteAttempts = rerouteAttempts.failed(rerouteFailureText(e))
                     } finally {
                         rerouting = false
@@ -531,7 +538,13 @@ class NavScreen(
      *  and the words are the core's; this screen only decides that speech is
      *  how the head unit delivers them. */
     private fun announce(p: NavEngine.Progress, speedMps: Double) {
-        announcer.onProgress(p, speedMps)?.let { speak(it) }
+        announcer.onProgress(p, speedMps)?.let { prompt(it) }
+    }
+
+    /** [speak] for a navigation prompt, which the trace expects to hear. */
+    private fun prompt(text: String) {
+        NavTrace.car.prompt(text)
+        speak(text)
     }
 
     // ---- host state -------------------------------------------------------

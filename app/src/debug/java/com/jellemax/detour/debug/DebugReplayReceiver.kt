@@ -4,10 +4,13 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.util.Log
+import com.jellemax.detour.data.LatLon
 import com.jellemax.detour.tracking.DriveClocks
 import com.jellemax.detour.tracking.LocationSources
 import com.jellemax.detour.tracking.ReplayFixGate
 import com.jellemax.detour.tracking.ReplayMode
+import com.jellemax.detour.ui.SpinResult
+import com.jellemax.detour.ui.SpinResultHolder
 import java.io.File
 
 /**
@@ -47,6 +50,7 @@ import java.io.File
 class DebugReplayReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
+        intent.getStringExtra(EXTRA_NAV_TO)?.let { seedDestination(it) }
         if (intent.hasExtra(EXTRA_MOCK_ONLY)) {
             if (intent.getBooleanExtra(EXTRA_MOCK_ONLY, false)) {
                 // Reset on the way in rather than on the way out: the count
@@ -79,6 +83,9 @@ class DebugReplayReceiver : BroadcastReceiver() {
                     speedup = intent.getIntExtra(EXTRA_SPEEDUP, 1),
                 )
             }
+            // What `am broadcast` prints, so a script can retry until the
+            // tracking service is up instead of guessing at a delay.
+            if (isOrderedBroadcast) resultData = if (source?.armed == true) "armed" else "not armed"
             return
         }
         if (intent.hasExtra(EXTRA_SPEEDUP)) {
@@ -86,6 +93,19 @@ class DebugReplayReceiver : BroadcastReceiver() {
             DriveClocks.current.setScale(speedup)
             Log.i(TAG, "asked for ${speedup}x, clock is now ${DriveClocks.current.scale()}x")
         }
+    }
+
+    /**
+     * Picks [latLon] ("lat,lon") as the destination, as a tap on the map would,
+     * for the next MapScreen to open with (#1202). The route's last point is
+     * hard to hit by hand, and arrival depends on it. The rider still presses
+     * Start, so guidance begins the way it does on a ride.
+     */
+    private fun seedDestination(latLon: String) {
+        val (lat, lon) = latLon.split(',').mapNotNull { it.trim().toDoubleOrNull() }.takeIf { it.size == 2 }
+            ?: return Unit.also { Log.w(TAG, "$EXTRA_NAV_TO needs lat,lon") }
+        SpinResultHolder.publish(SpinResult(destination = LatLon(lat, lon), destinationName = "Replay end"))
+        Log.i(TAG, "destination set; open the map and press Start")
     }
 
     /**
@@ -110,6 +130,8 @@ class DebugReplayReceiver : BroadcastReceiver() {
         const val EXTRA_MOCK_ONLY = "mock_only"
         /** A route file in *this* app's filesDir; empty string disarms. */
         const val EXTRA_PORT_ROUTE = "port_route"
+        /** "lat,lon": the destination the map opens with. */
+        const val EXTRA_NAV_TO = "nav_to"
         const val EXTRA_INTERVAL_MS = "interval_ms"
         const val EXTRA_SPEEDUP = "speedup"
         const val TAG = "DebugReplay"
