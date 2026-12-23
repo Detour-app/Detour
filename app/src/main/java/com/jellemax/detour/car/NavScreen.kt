@@ -261,9 +261,9 @@ class NavScreen(
                 }
                 runCatching { navigationManager.clearNavigationManagerCallback() }
                 voice.stop()
-                // Drops [ride] with the walk, as [toggleSimulation] does: a host
-                // that brings this screen back resumes it on real fixes.
-                if (simulation != null) ride = null
+                // A host that brings this screen back resumes it on real fixes.
+                // Only after a walk: a real drive would hear its prompts again.
+                if (simulation != null) forgetWalk()
                 simulation?.cancel()
                 simulation = null
                 // Navigation is leaving the front of the stack — end the trip
@@ -747,13 +747,9 @@ class NavScreen(
      * carries on from the new line's start, which is where a reroute begins.
      * At the end of the line it stands still, so [NavPolicy] sees a stop near
      * the destination and arrives.
-     *
-     * Starting and stopping both drop [ride]: it only moves forward, so one left
-     * at the walk's position would hold the turn card, voice and ETA there when
-     * a real fix, or a fresh walk from the start, comes in behind it.
      */
     private fun toggleSimulation() {
-        ride = null
+        forgetWalk()
         if (simulation?.isActive == true) {
             simulation?.cancel()
             simulation = null
@@ -786,6 +782,18 @@ class NavScreen(
             }
         }
         invalidate()
+    }
+
+    /**
+     * Drops what starting or stopping the test drive makes stale.
+     * [ride] only moves forward, so one left at the walk's position would hold
+     * the turn card, voice and ETA there when a real fix, or a fresh walk from
+     * the start, comes in behind it. [announcer] says each prompt once per
+     * instruction, so turns the walk passed would stay silent.
+     */
+    private fun forgetWalk() {
+        ride = null
+        announcer.routeChanged()
     }
 
     private fun showToast(text: Int) {
