@@ -598,7 +598,7 @@ fun MapScreen(
             stopNavigation()
             TripTrackingService.navigationEnded(context, endNow = true)
         },
-        retained = retained, // the off-route sign's limit, the display's minimap
+        retained = retained, // the off-route sign's limit
     )
 
     // The banner, its "then" chip, the bottom bar and the HUD's limit source all

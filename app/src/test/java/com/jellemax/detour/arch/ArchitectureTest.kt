@@ -119,7 +119,8 @@ class ArchitectureTest {
             // +2: LeanLogger stop when the trip's mode stops tracking lean, and its comment line
             // +1: LeanLoggerRecorder::freshLeanDeg arg to RideMotionSensors (wraps the call to a second line)
             // -4: lean speed gate uses the shared LeanGaugeTracker.MIN_PEAK_SPEED_MPS (its KDoc says why)
-            "app/src/main/java/com/jellemax/detour/tracking/TripTrackingService.kt" to 1397,
+            // +2: #1230 MinimapFeed call in onLocation and its import (body in ble/MinimapFeed.kt)
+            "app/src/main/java/com/jellemax/detour/tracking/TripTrackingService.kt" to 1399,
             // +3: #456 stale-destination guard; +1: #485 MapSurface import; -1: #432 route-fetch guard
             // -14: #531 fitTo + SpeedIsland extraction; +11: #532 location recovery; +1: #511 R import
             // +2: #549 camera banner and the island's gap under it
