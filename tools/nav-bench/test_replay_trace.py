@@ -126,7 +126,8 @@ class RecordTest(unittest.TestCase):
         self.assertEqual({"4.1 50.1"}, set(device.files["nav-hold.txt"].splitlines()))
         sent = "\n".join(device.commands)
         self.assertIn("--es nav_to 50.2,4.2", sent)
-        self.assertLess(sent.index("nav_to"), sent.index("am start"))
+        self.assertLess(sent.index("nav-hold.txt --el"), sent.index("nav_to"))
+        self.assertLess(sent.index("nav_to"), sent.rindex("am start"))
         self.assertLess(sent.index("port_route nav-hold.txt"), sent.index("port_route nav-route.txt"))
         self.assertIn("port_route ''", device.commands[-1])
 

@@ -252,15 +252,17 @@ def record(device, points, surface, speedup):
     name = f"nav-trace-{surface}.txt"
     device.push("nav-hold.txt", points[:1] * HOLD_S)
     device.push("nav-route.txt", points)
-    if surface == "phone":
-        lon, lat = points[-1].split()
-        device.broadcast(f"--es nav_to {lat},{lon}")
-        # NEW_TASK | CLEAR_TASK: a new MapScreen, which opens with that destination.
-        device.shell(f"am start -f 0x10008000 -n {ACTIVITY}")
-    else:
-        device.shell(f"am start -n {ACTIVITY}")
+    device.shell(f"am start -n {ACTIVITY}")
     try:
         device.arm("nav-hold.txt", 1)
+        if surface == "phone":
+            # Only now set the destination, so the app routes from the route's start
+            # and not from wherever it last was.
+            time.sleep(POLL_S)
+            lon, lat = points[-1].split()
+            device.broadcast(f"--es nav_to {lat},{lon}")
+            # NEW_TASK | CLEAR_TASK: a new MapScreen, which opens with that destination.
+            device.shell(f"am start -f 0x10008000 -n {ACTIVITY}")
         device.app(f"rm -f files/{name}")
         print(f"The {surface} is standing at the route's start. "
               + ("Press Start on the phone" if surface == "phone" else "Start navigation on the head unit")
