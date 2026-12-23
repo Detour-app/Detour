@@ -1,5 +1,6 @@
 package com.jellemax.detour.data
 
+import okio.BufferedSink
 import okio.FileSystem
 import okio.IOException
 import okio.Path
@@ -12,9 +13,10 @@ import kotlin.random.Random
  * The handful of whole-file operations the stores actually perform, over okio.
  *
  * java.io.File carried these as methods; okio splits them across FileSystem,
- * so they are gathered here rather than at ~40 call sites. Nothing streams:
- * every store here is read and written whole already, and the largest of them
- * (traces.jsonl) is a few MB after a year of riding.
+ * so they are gathered here rather than at ~40 call sites. Most stores are
+ * small enough to pass through one String. traces.jsonl is not: at ~420k points
+ * it is over 20 MB, and holding the text beside its lines ran the heap out
+ * (#1244), so [readLines] and [writeLines] go line by line.
  */
 
 /**
@@ -65,31 +67,49 @@ internal fun Path.exists(): Boolean = fileSystem.exists(this)
 
 internal fun Path.readText(): String = fileSystem.read(this) { readUtf8() }
 
-/** Blank-line-free, matching java.io.File.readLines on these stores. */
-internal fun Path.readLines(): List<String> =
-    if (!exists()) emptyList() else readText().lineSequence().toList()
+internal fun Path.readLines(): List<String> = fileSystem.readLines(this)
+
+/** The lines of [file], empty when it is missing. Blank lines are kept; the
+ *  newline ending the last line does not add one. Decoded one line at a time,
+ *  so the whole text is never held beside the lines (#1244). */
+internal fun FileSystem.readLines(file: Path): List<String> =
+    if (!exists(file)) emptyList() else read(file) { generateSequence { readUtf8Line() }.toList() }
 
 internal fun Path.writeText(text: String) = fileSystem.writeAtomically(this, text)
 
+internal fun Path.writeLines(lines: List<String>) = fileSystem.writeLinesAtomically(this, lines)
+
+/** Writes the bytes of `lines.joinToString("\n", postfix = "\n")`, so an empty
+ *  list is a single newline, without building that String (#1244). */
+internal fun FileSystem.writeLinesAtomically(target: Path, lines: List<String>) = writeAtomically(target) {
+    lines.forEachIndexed { i, line ->
+        if (i > 0) writeUtf8("\n")
+        writeUtf8(line)
+    }
+    writeUtf8("\n")
+}
+
+internal fun FileSystem.writeAtomically(target: Path, text: String) = writeAtomically(target) { writeUtf8(text) }
+
 /**
- * Replace [target] with [text] so a reader only ever sees the old file or the
- * new one, never a prefix of the new one (#694).
+ * Replace [target] with what [write] emits so a reader only ever sees the old
+ * file or the new one, never a prefix of the new one (#694).
  *
  * A plain `write` truncates first, so a process kill mid-write left a cut-off
- * trips.json that `load()` read as no trips at all. Here the text goes to a
- * sibling temp file, is flushed (an fsync on the JVM), and only then renamed
+ * trips.json that `load()` read as no trips at all. Here the bytes go to a
+ * sibling temp file, are flushed (an fsync on the JVM), and only then renamed
  * over the target. The temp name is unique per call, so two writers racing on
  * one store each rename a whole file and the last one wins; a kill between
  * write and rename leaves a stray `.tmp` behind, never a broken target.
  */
-internal fun FileSystem.writeAtomically(target: Path, text: String) {
+internal fun FileSystem.writeAtomically(target: Path, write: BufferedSink.() -> Unit) {
     val dir = target.parent
     dir?.let { createDirectories(it) }
     val tmpName = "${target.name}.${Random.nextLong().toULong()}.tmp"
     val tmp = dir?.div(tmpName) ?: tmpName.toPath()
     try {
         openReadWrite(tmp, mustCreate = true).use { handle ->
-            handle.sink().buffer().use { it.writeUtf8(text) }
+            handle.sink().buffer().use { it.write() }
             handle.flush()
         }
         atomicMove(tmp, target)
