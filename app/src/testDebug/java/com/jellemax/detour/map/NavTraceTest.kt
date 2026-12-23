@@ -5,6 +5,7 @@ import com.jellemax.detour.data.NavAnnouncer
 import com.jellemax.detour.data.RouteResult
 import com.jellemax.detour.map.drivesim.DeviceTrace
 import com.jellemax.detour.map.drivesim.GoldenRoute
+import com.jellemax.detour.map.drivesim.SimRun
 import com.jellemax.detour.ui.MapScreenState
 import com.jellemax.detour.ui.SpinResult
 import com.jellemax.detour.ui.progressOn
@@ -113,6 +114,58 @@ class NavTraceTest {
         assertEquals(27L, requestGap(away.indices.map { "t=$it\tfix\t$it\t${CLOCK_MS + it * 1_150L}" }))
     }
 
+    /** A drive off the route from its first fix, on [between]'s answers; "route" there is another route. */
+    private fun driveAway(vararg between: String, held: Boolean = true): SimRun {
+        fixAt(route.polyline.first())
+        val opening = lines.map { it.full }
+        val other = route.copy(instructions = route.instructions.map { it.copy(text = OTHER) })
+        fixAt(route.polyline.first(), onRoute = other)
+        val otherLine = lines.map { it.full }.last { "\troute\t" in it }
+        val hold = if (held) listOf("t=9\tfix\t9\t${CLOCK_MS - 1_000L}") else emptyList()
+        val replayed = listOf("t=0\treplay", "t=0\tfix\t0\t$CLOCK_MS") +
+            between.map { if (it == "route") otherLine else it }
+        val away = LatLon(route.polyline.first().lat + 0.01, route.polyline.first().lon)
+        return DeviceTrace.parse((opening + hold + replayed).joinToString("\n")).simulate(List(AWAY_FIXES) { away })
+    }
+
+    private fun SimRun.secondOf(event: String): Long =
+        transcript().lines().first { event in it }.substringBefore('\t').removePrefix("t=").toLong()
+
+    /** The router may give the same route again. The map doesn't change for it, so
+     *  the trace has no `route` line, and the next answer's route isn't this one's. */
+    @Test
+    fun anAnswerWithoutARouteLineIsTheSameRouteAgain() {
+        val run = driveAway(
+            "t=2\treroute_request", "t=2\treroute\tat=0m\tok=true", "t=3\tfix\t3\t${CLOCK_MS + 3_000L}",
+            "t=20\treroute_request", "t=20\treroute\tat=0m\tok=true", "route", "t=20\tbanner",
+        )
+        assertEquals(route.instructions.first().text, run.routes[1].instructions.first().text)
+        assertEquals(OTHER, run.routes[2].instructions.first().text)
+    }
+
+    /** A `fix` right behind the `route`: the map took both in one frame, so the
+     *  new route's banner waits for that fix. */
+    @Test
+    fun aRouteThatCameWithTheNextFixIsNotReadAgainstTheOldOne() {
+        val asked = arrayOf("t=2\treroute_request", "t=2\treroute\tat=0m\tok=true", "route")
+        val reread = driveAway(*asked, "t=2\tbanner")
+        assertEquals(reread.secondOf("\treroute\t"), reread.secondOf(OTHER))
+        trace.end()
+        lines.clear()
+        val together = driveAway(*asked, "t=3\tfix\t3\t${CLOCK_MS + 3_000L}")
+        assertEquals(together.secondOf("\treroute\t") + 1, together.secondOf(OTHER))
+    }
+
+    /** Guidance that began before any replayed fix began where its route does,
+     *  so the rider is only off it once the replay moves them. */
+    @Test
+    fun guidanceStartedAwayFromTheReplayIsOnItsRouteUntilTheFirstFix() {
+        assertEquals(-1L, driveAway().secondOf("\toff_route"))
+        trace.end()
+        lines.clear()
+        assertEquals(2L, driveAway(held = false).secondOf("\toff_route"))
+    }
+
     /** The two transcripts must be comparable line by line, so a session with
      *  nothing lost on the way comes out the same from both. */
     @Test
@@ -146,6 +199,8 @@ class NavTraceTest {
     private companion object {
         const val STEP_M = 15
         const val OFFLINE_FIXES = 60
+        const val AWAY_FIXES = 90
+        const val OTHER = "Another way"
         const val CLOCK_MS = 1_800_000_000_000L
         const val MIN_EVENTS = 20
     }

@@ -263,6 +263,9 @@ def record(device, points, surface, speedup):
             device.broadcast(f"--es nav_to {lat},{lon}")
             # NEW_TASK | CLEAR_TASK: a new MapScreen, which opens with that destination.
             device.shell(f"am start -f 0x10008000 -n {ACTIVITY}")
+            # Closing the old one can stop the tracking service, and the hold with it.
+            time.sleep(POLL_S)
+            device.arm("nav-hold.txt", 1)
         device.app(f"rm -f files/{name}")
         print(f"The {surface} is standing at the route's start. "
               + ("Press Start on the phone" if surface == "phone" else "Start navigation on the head unit")

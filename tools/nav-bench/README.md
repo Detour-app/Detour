@@ -159,7 +159,9 @@ itself failed. `replay_trace.py --compare <dir>` repeats the simulation and the
 comparison without a device.
 
 The simulator rides the routes the device got, including each reroute's answer
-and how long it took, so the router is not under test. `device.txt` holds those
+and how long it took, so the router is not under test. It also follows the trace
+on whether a new route was first read against the fix in hand or the next one,
+which at 5x is down to which came first within a frame. `device.txt` holds those
 routes, so don't post it for a personal drive; `diff.txt` still names streets.
 
 The app writes the trace on every navigation in a debug build:

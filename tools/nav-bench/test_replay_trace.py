@@ -132,6 +132,8 @@ class RecordTest(unittest.TestCase):
         self.assertIn("--es nav_to 50.2,4.2", sent)
         self.assertLess(sent.index("nav-hold.txt --el"), sent.index("nav_to"))
         self.assertLess(sent.index("nav_to"), sent.rindex("am start"))
+        # Reopening the app can stop the hold, so it is armed again after that.
+        self.assertLess(sent.rindex("am start"), sent.rindex("port_route nav-hold.txt"))
         self.assertLess(sent.index("port_route nav-hold.txt"), sent.index("port_route nav-route.txt"))
         self.assertIn("port_route ''", device.commands[-1])
 
