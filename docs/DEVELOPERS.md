@@ -27,7 +27,7 @@ for landing a change (branches, PRs, versioning, review, style) are
 
 | For | You need |
 | --- | --- |
-| The Android app and the shared core | JDK 17 or newer (CI builds on 21), Android SDK 35 (compile/target), min SDK 26 |
+| The Android app and the shared core | JDK 17 or newer (CI builds on 21), Android SDK 37.1 (compile), target SDK 36, min SDK 26 |
 | The backend | .NET 10 SDK, and Docker — for the dev stack and for the integration tests, which start a real Postgres |
 | The iOS app | A Mac with Xcode 16, plus `xcodegen` |
 

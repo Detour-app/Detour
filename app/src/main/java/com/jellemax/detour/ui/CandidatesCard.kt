@@ -57,20 +57,20 @@ internal fun CandidatesCard(
     onPick: (Int, RouteCandidate) -> Unit,
     onReroll: () -> Unit,
     onCancel: () -> Unit,
-    // Null = a solo spin, not shared with anyone. Non-null (even empty) =
-    // a convoy vote is in progress; the map holds rider id -> chosen index.
-    convoyVotes: Map<RiderId, Int>? = null,
     // The convoy's own membership, to resolve a voter's id to the handle
     // drawn under a candidate — this card has no store access of its own and
     // should not gain one just to look up a name.
     members: List<GroupMember>,
+    modifier: Modifier = Modifier,
+    // Null = a solo spin, not shared with anyone. Non-null (even empty) =
+    // a convoy vote is in progress; the map holds rider id -> chosen index.
+    convoyVotes: Map<RiderId, Int>? = null,
     // Non-null only pre-share, in a convoy, with a spin actually on screen.
     onShare: (() -> Unit)? = null,
     onGoWithLead: (() -> Unit)? = null,
     // Keeps a candidate in Routes (#589). Null hides it - a convoy vote is
     // picking for everyone, not saving for one rider.
     onSave: ((RouteCandidate) -> Unit)? = null,
-    modifier: Modifier = Modifier,
 ) {
     Card(
         modifier = modifier.glassBorder(MaterialTheme.shapes.extraLarge),

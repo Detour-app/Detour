@@ -139,7 +139,8 @@ class ArchitectureTest {
             // +35: #648 break/regroup flows and sends (the state itself is in ConvoyBreakRegroup.kt)
             "shared/src/commonMain/kotlin/com/jellemax/detour/drive/ConvoyRelay.kt" to 1243,
             // +10: #653 traffic layers held and refilled on a replacement surface, as cameras are
-            "app/src/main/java/com/jellemax/detour/car/CarMapRenderer.kt" to 1015,
+            // +12: night mode, setDarkTheme restyles the live map on a head-unit day/night flip
+            "app/src/main/java/com/jellemax/detour/car/CarMapRenderer.kt" to 1027,
             // +11: #902 dimMapWhenIdle (flow, load, setter), 9 over the limit; one bag of
             // independent prefs with no second owner to hand a slice to yet
             // +11: #977 notificationsEnabled (flow, load, setter), same bag; the
@@ -184,7 +185,7 @@ class ArchitectureTest {
     @Test
     fun `detekt baselines only shrink`() {
         val pinned = mapOf(
-            "config/detekt/baseline-app.xml" to 92,
+            "config/detekt/baseline-app.xml" to 86,
             "config/detekt/baseline-shared.xml" to 50,
         )
         val errors = pinned.mapNotNull { (path, ceiling) ->
