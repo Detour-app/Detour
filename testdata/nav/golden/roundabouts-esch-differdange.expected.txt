@@ -1,0 +1,42 @@
+t=0	banner	sign=6 exit=1	"At roundabout, take exit 1 onto Boulevard Charles de Gaulle"	in=590m	at=0m
+t=0	speak	"In 600 meters, At roundabout, take exit 1 onto Boulevard Charles de Gaulle"	turn_in=590m
+t=14	speak	"In 400 meters, At roundabout, take exit 1 onto Boulevard Charles de Gaulle"	turn_in=411m
+t=33	speak	"In 200 meters, At roundabout, take exit 1 onto Boulevard Charles de Gaulle"	turn_in=168m
+t=42	speak	"At roundabout, take exit 1 onto Boulevard Charles de Gaulle"	turn_in=53m
+t=47	banner	sign=6 exit=4	"At roundabout, take exit 4 onto N 31"	in=1209m	at=600m
+t=109	speak	"In 400 meters, At roundabout, take exit 4 onto N 31"	turn_in=417m
+t=129	speak	"In 200 meters, At roundabout, take exit 4 onto N 31"	turn_in=161m
+t=138	speak	"At roundabout, take exit 4 onto N 31"	turn_in=46m
+t=142	banner	sign=6 exit=2	"At roundabout, take exit 2 onto N 31"	in=2177m	at=1814m
+t=280	speak	"In 400 meters, At roundabout, take exit 2 onto N 31"	turn_in=414m
+t=300	speak	"In 200 meters, At roundabout, take exit 2 onto N 31"	turn_in=159m
+t=308	speak	"At roundabout, take exit 2 onto N 31"	turn_in=57m
+t=313	banner	sign=2	"Turn right onto Rue Jean Anen"	in=315m	at=3999m
+t=313	speak	"In 300 meters, Turn right onto Rue Jean Anen"	turn_in=315m
+t=325	speak	"In 200 meters, Turn right onto Rue Jean Anen"	turn_in=162m
+t=334	speak	"Turn right onto Rue Jean Anen"	turn_in=47m
+t=338	banner	sign=-2	"Turn left onto Rue Kallekerbësch"	in=1169m	at=4318m
+t=397	speak	"In 400 meters, Turn left onto Rue Kallekerbësch"	turn_in=415m
+t=417	speak	"In 200 meters, Turn left onto Rue Kallekerbësch"	turn_in=159m
+t=426	speak	"Turn left onto Rue Kallekerbësch"	turn_in=44m
+t=430	banner	sign=6 exit=2	"At roundabout, take exit 2 onto Rocade de Differdange"	in=334m	at=5494m
+t=430	speak	"In 300 meters, At roundabout, take exit 2 onto Rocade de Differdange"	turn_in=335m
+t=440	speak	"In 200 meters, At roundabout, take exit 2 onto Rocade de Differdange"	turn_in=176m
+t=447	speak	"At roundabout, take exit 2 onto Rocade de Differdange"	turn_in=65m
+t=452	banner	sign=6 exit=1	"At roundabout, take exit 1 onto Rocade de Differdange"	in=1058m	at=5843m
+t=489	speak	"In 400 meters, At roundabout, take exit 1 onto Rocade de Differdange"	turn_in=438m
+t=504	speak	"In 200 meters, At roundabout, take exit 1 onto Rocade de Differdange"	turn_in=187m
+t=511	speak	"At roundabout, take exit 1 onto Rocade de Differdange"	turn_in=69m
+t=516	banner	sign=0	"Continue onto Rue Émile Mark"	in=835m	at=6916m
+t=549	speak	"In 400 meters, Continue onto Rue Émile Mark"	turn_in=408m
+t=568	speak	"In 200 meters, Continue onto Rue Émile Mark"	turn_in=162m
+t=577	speak	"Continue onto Rue Émile Mark"	turn_in=45m
+t=581	banner	sign=2	"Turn right onto Boulevard Nicolas Eickmann"	in=319m	at=7757m
+t=581	speak	"In 300 meters, Turn right onto Boulevard Nicolas Eickmann"	turn_in=319m
+t=593	speak	"In 200 meters, Turn right onto Boulevard Nicolas Eickmann"	turn_in=165m
+t=602	speak	"Turn right onto Boulevard Nicolas Eickmann"	turn_in=50m
+t=606	banner	sign=4	"Arrive at destination"	in=688m	at=8077m
+t=628	speak	"In 400 meters, Arrive at destination"	turn_in=407m
+t=647	speak	"In 200 meters, Arrive at destination"	turn_in=165m
+t=656	speak	"Arrive at destination"	turn_in=50m
+t=657	arrive	from_dest=37m

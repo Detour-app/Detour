@@ -1,6 +1,6 @@
 # except=motorcycle: the turn is banned for everyone but motorcycles.
 # Suspected to fail for moto, for the same reason as restriction-motorcycle.
-# Known failure: #1212
+# Known failure: #1212, accepted: moto keeps car semantics (owner decision).
 map:
     a---f
     |   |

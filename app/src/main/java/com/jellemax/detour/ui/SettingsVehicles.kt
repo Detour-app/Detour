@@ -10,6 +10,7 @@ import android.hardware.SensorManager
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -47,8 +48,10 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.jellemax.detour.R
+import com.jellemax.detour.ble.LeanLoggerRecorder
 import com.jellemax.detour.data.Settings
 import com.jellemax.detour.data.TravelMode
+import com.jellemax.detour.drive.LeanLoggerMount
 import com.jellemax.detour.presentation.formatFixed
 import com.jellemax.detour.tracking.TripTrackingService
 import kotlin.math.atan2
@@ -316,6 +319,119 @@ private fun VehicleNameDialog(
 }
 
 /**
+ * Opt-in for [LeanLoggerRecorder]: a separate IMU board streamed to a file per
+ * trip. The switch is the opt-in for scanning too, so the Bluetooth grants are
+ * asked for here rather than at trip start, where no one is looking.
+ */
+@Composable
+internal fun LeanLoggerSection() {
+    val context = LocalContext.current
+    // Only this switch writes the flag, so plain state mirrors it.
+    var enabled by remember { mutableStateOf(LeanLoggerRecorder.enabled) }
+    fun set(value: Boolean) { LeanLoggerRecorder.enabled = value; enabled = value }
+    val permLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions(),
+    ) { results -> if (results.values.all { it }) set(true) }
+
+    var recordRaw by remember { mutableStateOf(LeanLoggerRecorder.recordRaw) }
+    var mount by remember { mutableStateOf(LeanLoggerRecorder.mount) }
+    val messages = LocalAppMessages.current
+    var settingUpright by remember { mutableStateOf(false) }
+    // Prefs-backed, so poll while visible and on: the sensor comes and goes with the trip.
+    var hasReading by remember { mutableStateOf(false) }
+    LaunchedEffect(enabled) {
+        hasReading = false
+        while (enabled) {
+            hasReading = LeanLoggerRecorder.freshLeanDeg() != null
+            delay(500)
+        }
+    }
+    if (settingUpright) {
+        LaunchedEffect(Unit) {
+            // The live reading already has the old offset subtracted, so add the mean to it.
+            val samples = mutableListOf<Double>()
+            repeat(40) {
+                LeanLoggerRecorder.freshLeanDeg()?.let { samples += it }
+                delay(50) // cancelled when leaving Settings (#897)
+            }
+            if (samples.isNotEmpty()) {
+                val offset = LeanLoggerRecorder.uprightOffsetDeg + samples.average()
+                LeanLoggerRecorder.uprightOffsetDeg = offset
+                messages.showNotice(
+                    context.getString(
+                        R.string.settings_calibrated,
+                        formatFixed(offset, 1, Settings.decimalSeparatorChar()),
+                    ),
+                )
+            } else {
+                messages.showError(context.getString(R.string.settings_no_readings))
+            }
+            settingUpright = false
+        }
+    }
+
+    SettingsSection(stringResource(R.string.settings_leanlogger)) {
+        LeanLoggerHint(R.string.settings_leanlogger_hint)
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(stringResource(R.string.settings_leanlogger_record), style = MaterialTheme.typography.bodyLarge)
+            Switch(
+                checked = enabled,
+                onCheckedChange = {
+                    when {
+                        !it -> set(false)
+                        LeanLoggerRecorder.hasPermission(context) -> set(true)
+                        Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> permLauncher.launch(
+                            arrayOf(Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT),
+                        )
+                    }
+                },
+            )
+        }
+        if (enabled) {
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(stringResource(R.string.settings_leanlogger_raw), style = MaterialTheme.typography.bodyLarge)
+                Switch(
+                    checked = recordRaw,
+                    onCheckedChange = { LeanLoggerRecorder.recordRaw = it; recordRaw = it },
+                )
+            }
+            LeanLoggerHint(R.string.settings_leanlogger_raw_hint)
+            ChoiceRow(
+                options = listOf(
+                    stringResource(R.string.settings_leanlogger_usb_rear),
+                    stringResource(R.string.settings_leanlogger_usb_forward),
+                ),
+                selectedIndex = mount.ordinal,
+                onSelect = {
+                    val m = LeanLoggerMount.entries[it]
+                    LeanLoggerRecorder.mount = m
+                    mount = m
+                },
+            )
+            TextButton(
+                enabled = hasReading && !settingUpright,
+                onClick = { settingUpright = true },
+            ) { Text(stringResource(R.string.settings_leanlogger_upright)) }
+        }
+    }
+}
+
+@Composable
+private fun LeanLoggerHint(@StringRes id: Int) = Text(
+    stringResource(id),
+    style = MaterialTheme.typography.bodySmall,
+    color = MaterialTheme.colorScheme.onSurfaceVariant,
+)
+
+/**
  * Corrects for a handlebar mount that isn't perfectly plumb with the bike:
  * left uncalibrated, that tilt adds a constant offset to every lean reading
  * (a rider going dead straight would see a nonzero lean). Sampled with the
@@ -349,7 +465,9 @@ internal fun LeanCalibrationSection() {
                     val upY = rotationMatrix[7]
                     samples += Math.toDegrees(atan2(upX, upY).toDouble())
                 }
-                override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
+                override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {
+                    // Accuracy changes do not affect the lean average.
+                }
             }
             sensorManager.registerListener(listener, sensor, SensorManager.SENSOR_DELAY_UI)
             // finally: leaving Settings cancels the effect at the delay (#897).

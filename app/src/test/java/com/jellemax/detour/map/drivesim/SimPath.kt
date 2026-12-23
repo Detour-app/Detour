@@ -143,15 +143,16 @@ internal class SimPath(val enu: Enu, val xy: List<Pair<Double, Double>>) {
      * Metres along the path of the point nearest [p]. With [near], only
      * segments within [window] metres of that distance are searched: on a
      * path that rides the same road twice, the nearest point overall can be
-     * on the other leg.
+     * on the other leg. [behind] narrows the window's back half, for a caller
+     * that knows the answer can only have moved forward.
      */
-    fun nearestS(p: LatLon, near: Double? = null, window: Double = 60.0): Double {
+    fun nearestS(p: LatLon, near: Double? = null, window: Double = 60.0, behind: Double = window): Double {
         val px = enu.east(p)
         val py = enu.north(p)
         var best = 0.0
         var bestD = Double.MAX_VALUE
         for (i in 0 until xy.size - 1) {
-            if (near != null && (cum[i + 1] < near - window || cum[i] > near + window)) continue
+            if (near != null && (cum[i + 1] < near - behind || cum[i] > near + window)) continue
             val (ax, ay) = xy[i]
             val dx = xy[i + 1].first - ax
             val dy = xy[i + 1].second - ay

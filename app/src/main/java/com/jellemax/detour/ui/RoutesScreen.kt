@@ -556,7 +556,7 @@ private fun RouteActionPill(opensExternally: Boolean, onClick: () -> Unit) {
  */
 @Composable
 private fun RouteThumbnail(polyline: List<LatLon>, modifier: Modifier = Modifier) {
-    val routeColor = MaterialTheme.colorScheme.primary
+    val routeColor = routeInk()
     Box(modifier.background(MaterialTheme.colorScheme.surface)) {
         if (polyline.isNotEmpty()) {
             Canvas(Modifier.fillMaxSize()) {

@@ -5,6 +5,7 @@ import com.jellemax.detour.data.Coverage
 import com.jellemax.detour.data.MunicipalityStore
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
 
 /**
  * Holds the coverage screen's chrome state. The MapLibre layers are the
@@ -37,19 +38,23 @@ class CoveragePresenter {
                 percent = e.percent,
             )
         }
-        _state.value = coverageStateFrom(
-            entries = views,
-            knownMunicipalities = knownCount,
-            selectedId = _state.value.selected?.municipalityId,
-        )
+        _state.update { current ->
+            coverageStateFrom(
+                entries = views,
+                knownMunicipalities = knownCount,
+                selectedId = current.selected?.municipalityId,
+            )
+        }
     }
 
     /** Tapping a municipality on the map, or tapping away to clear it. */
     fun select(municipalityId: Long?) {
-        _state.value = _state.value.copy(
-            selected = municipalityId?.let { id ->
-                _state.value.entries.firstOrNull { it.municipalityId == id }
-            },
-        )
+        _state.update { current ->
+            current.copy(
+                selected = municipalityId?.let { id ->
+                    current.entries.firstOrNull { it.municipalityId == id }
+                },
+            )
+        }
     }
 }

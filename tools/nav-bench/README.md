@@ -8,6 +8,7 @@ here.
 | --- | --- | --- |
 | `rules.py` | T2 | Turns the scenarios in [`testdata/nav/rules/`](../../testdata/nav/rules/) into one `.osm` and checks a GraphHopper's answers against them |
 | `run.sh`, `compose.yml` | T2 | Starts a throwaway GraphHopper on that `.osm` with the repo's dev config, runs the check, stops it |
+| `record-golden.sh` | T1 | Records a GraphHopper route with the app's request into [`testdata/nav/golden/`](../../testdata/nav/golden/), with a sidecar naming the router and extract |
 | `noisify.py` | T5 | Adds GPS error to a replay route, so a device replay sees the scatter a receiver produces |
 | `test_*.py` | | Offline tests for the above; no router needed |
 
@@ -75,6 +76,26 @@ route moto b -> a : not via "b c a"
   model, which only a Kotlin runner can build faithfully; that runner is not
   written yet.
 
+## Golden routes (T1)
+
+```sh
+GH_URL=http://localhost:7510 tools/nav-bench/record-golden.sh roundabouts-esch-differdange 49.50319,5.97335 49.52875,5.89161 moto
+tools/nav-bench/record-golden.sh --via 49.85601,6.13583 uturn-at-stop-ettelbruck 49.84767,6.10637 49.74861,6.10418
+DETOUR_GOLDEN_UPDATE=1 ./gradlew :app:testDebugUnitTest --tests '*GoldenRouteTest*'
+```
+
+The script saves the response byte for byte and writes `<case>.meta.json`:
+GraphHopper version, `import_date` and `data_date` from `/info` (a `.pbf`
+without a timestamp reports 1970 there, so `import_date` is the one to read),
+`GOLDEN_EXTRACT`, the points and the request. `GoldenRouteTest` then rides every
+case and compares with `<case>.expected.txt`; `DETOUR_GOLDEN_UPDATE=1` rewrites
+them. Re-record all cases together when GraphHopper or the extract changes, and
+review the transcript diff. Put points on public roads or squares, never at a
+home: the files are public.
+
+The current set was recorded on GraphHopper 12.0 with a Benelux graph, all in
+Luxembourg so the dev rig's extract can reproduce them.
+
 ## Noisy replay routes (T5)
 
 ```sh
@@ -121,5 +142,21 @@ docker run --rm -p 127.0.0.1:8002:8002 -v "$PWD/valhalla:/custom_files" ghcr.io/
 tools/nav-bench/audit/audit.py --reference http://localhost:8002
 ```
 
-Not built yet: road-name checks against OSM, a check of whether the reference
-refuses a manoeuvre, and a nightly schedule.
+**When to run it (owner decision, #1204):** by hand, on the Belgium extract,
+after a router config change (`graphhopper/` config, `moto.json`, custom
+models) or a GraphHopper or Valhalla version bump. There is no nightly or
+weekly schedule: the config rarely changes and a report nobody reads is noise.
+Point the audit at a GraphHopper and a Valhalla built from the same Belgium
+`.pbf` and pass the Belgium box:
+
+```sh
+tools/nav-bench/audit/audit.py --router <belgium-graphhopper-url> \
+  --reference <belgium-valhalla-url> --bbox 2.50,49.45,6.45,51.55
+```
+
+Compare the counts with the previous run's report; a step up in an invariant
+is what to look into. File a bug for each hit that is a real wrong
+instruction, with its `<seed>:<n>` route.
+
+Not built yet: road-name checks against OSM and a check of whether the
+reference refuses a manoeuvre.

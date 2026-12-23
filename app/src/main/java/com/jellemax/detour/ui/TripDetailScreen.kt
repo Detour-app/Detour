@@ -17,6 +17,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import com.jellemax.detour.R
+import com.jellemax.detour.ble.LeanLoggerRecorder
 import com.jellemax.detour.data.Logbook
 import com.jellemax.detour.data.TripTitleStore
 import java.text.SimpleDateFormat
@@ -275,7 +276,7 @@ fun TripDetailScreen(trip: Trip, onBack: () -> Unit, onOpenRoute: (Long) -> Unit
     var mapStyle by remember { mutableStateOf<Style?>(null) }
     // The route's own colours (#834), read here because the style callback
     // below isn't composable; they follow darkTheme, which keys that effect.
-    val routeInk = MaterialTheme.colorScheme.primary.toHex()
+    val routeInk = routeInk().toHex()
     val routeCasing = MaterialTheme.colorScheme.surface.toHex()
     val routeDot = MaterialTheme.colorScheme.onSurface.toHex()
     // Which style load is the current one — see the setStyle effect below.
@@ -637,7 +638,16 @@ fun TripDetailScreen(trip: Trip, onBack: () -> Unit, onOpenRoute: (Long) -> Unit
                 IconButton(enabled = points.isNotEmpty(), onClick = { cardDialogOpen = true }) {
                     Icon(Icons.Filled.Share, contentDescription = stringResource(R.string.trip_share_card))
                 }
-                TripOverflowMenu(enabled = points.isNotEmpty(), onExportGpx = {
+                // Checked once per trip opened: the file is final once the trip is in the Logbook.
+                val leanLoggerShare = remember(trip.startTimeMs) {
+                    LeanLoggerRecorder.shareIntent(context, trip.startTimeMs)
+                }
+                TripOverflowMenu(enabled = points.isNotEmpty(), onExportLeanLogger = leanLoggerShare?.let {
+                    {
+                        val title = context.getString(R.string.trip_export_leanlogger)
+                        context.startActivity(Intent.createChooser(it, title))
+                    }
+                }, onExportGpx = {
                     scope.launch {
                         val failure = try {
                             val uri = withContext(Dispatchers.IO) { Gpx.writeForShare(context, trip, points) }
@@ -816,7 +826,7 @@ private val storyDateFormat = SimpleDateFormat("EEE d MMM · HH:mm", Locale.getD
 /** GPX export lives here: it's for the rider moving a track into another
  *  app, not the everyday share, which is the card. */
 @Composable
-private fun TripOverflowMenu(enabled: Boolean, onExportGpx: () -> Unit) {
+private fun TripOverflowMenu(enabled: Boolean, onExportLeanLogger: (() -> Unit)?, onExportGpx: () -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
         IconButton(enabled = enabled, onClick = { open = true }) {
@@ -827,6 +837,13 @@ private fun TripOverflowMenu(enabled: Boolean, onExportGpx: () -> Unit) {
                 open = false
                 onExportGpx()
             })
+            // Only for a trip recorded with a LeanLogger sensor connected.
+            if (onExportLeanLogger != null) {
+                DropdownMenuItem(text = { Text(stringResource(R.string.trip_export_leanlogger)) }, onClick = {
+                    open = false
+                    onExportLeanLogger()
+                })
+            }
         }
     }
 }

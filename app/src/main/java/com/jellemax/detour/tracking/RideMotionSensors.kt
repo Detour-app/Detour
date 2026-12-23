@@ -15,8 +15,9 @@ import kotlin.math.atan2
 
 /**
  * The phone's own lean sensor: reads the rotation-vector sensor, smooths it,
- * and arbitrates against the board's own lean telemetry when that's fresher
- * (see [freshBoardLeanDeg]) — plus the deepest-lean-since-last-trace-point
+ * and arbitrates against external lean sources when they're fresher (see
+ * [externalLeanDeg]): LeanLogger first, then the board's own telemetry, then
+ * this phone sensor — plus the deepest-lean-since-last-trace-point
  * bookkeeping [FogTraceRecorder.addTracePoint] reads through
  * [peakLeanSinceLastTracePoint].
  *
@@ -41,11 +42,13 @@ import kotlin.math.atan2
  * trip stats — [TripTrackingService] still registers and reads that one
  * itself.
  */
+@Suppress("LongParameterList")  // 7: context, 3 tunings, 2 lean sources, 1 callback; §8.4 gates at more than 7
 class RideMotionSensors(
     context: Context,
     private val leanEmaAlpha: Double,
     private val maxLeanSlewDeg: Double,
     private val sensorEmitIntervalMs: Long,
+    private val freshSensorLeanDeg: () -> Double?,
     private val freshBoardTelemetry: () -> BoardTelemetry?,
     private val onLean: (Double) -> Unit,
 ) {
@@ -63,7 +66,8 @@ class RideMotionSensors(
      *  [peakLeanSinceLastTracePoint]. */
     @Volatile private var segmentPeakLeanDeg = 0.0
     /** Whether this vehicle's lean is being measured at all — a car's points
-     *  record no lean rather than a misleading zero. */
+     *  record no lean rather than a misleading zero. True once the phone sensor
+     *  registers or an external source delivers (a phone without the sensor). */
     @Volatile private var leanTracked = false
 
     /**
@@ -98,13 +102,15 @@ class RideMotionSensors(
             // contribution, it can't remove it outright.
             if (abs(rawLeanDeg - currentLeanDeg) <= maxLeanSlewDeg) {
                 currentLeanDeg += leanEmaAlpha * (rawLeanDeg - currentLeanDeg)
-                // Only this sensor's own reading feeds onLean while the board
-                // isn't supplying a fresher one — see [boardPoll].
-                if (freshBoardLeanDeg() == null) onLean(currentLeanDeg)
+                // Only this sensor's own reading feeds onLean while no
+                // external source is supplying a fresher one — see [boardPoll].
+                if (externalLeanDeg() == null) onLean(currentLeanDeg)
             }
         }
 
-        override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
+        override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {
+            // Accuracy changes do not affect lean/g-force sampling.
+        }
     }
 
     /** Polls the board independently of any phone sensor: the board updates
@@ -113,16 +119,22 @@ class RideMotionSensors(
      *  rotation-vector event that a gyro-less phone will never produce. */
     private val boardPoll = object : Runnable {
         override fun run() {
-            freshBoardLeanDeg()?.let(onLean)
+            externalLeanDeg()?.let {
+                leanTracked = true
+                onLean(it)
+            }
             boardPollHandler.postDelayed(this, sensorEmitIntervalMs)
         }
     }
 
-    /** Board lean is only trusted for a vehicle whose mode tracks lean at all
-     *  — the same rule [start] applies to the phone's own sensor, so a car
-     *  trip with a board still connected doesn't suddenly grow one. */
-    private fun freshBoardLeanDeg(): Double? {
+    /** LeanLogger, else board lean. Both bypass the phone EMA and slew limit
+     *  (already filtered upstream), and are only trusted for a vehicle whose
+     *  mode tracks lean at all — the same rule [start] applies to the phone's
+     *  own sensor, so a car trip with one still connected doesn't suddenly
+     *  grow lean. */
+    private fun externalLeanDeg(): Double? {
         if (mode?.tracksLean != true) return null
+        freshSensorLeanDeg()?.let { return it }
         val telemetry = freshBoardTelemetry() ?: return null
         return if (telemetry.hasLean) telemetry.leanDeg else null
     }

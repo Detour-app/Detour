@@ -1,7 +1,7 @@
 # restriction:motorcycle applies to motorcycles only.
 # Suspected to fail for moto: the profile reads turn restrictions for
 # motorcar/motor_vehicle only (config.yml turn_costs.vehicle_types).
-# Known failure: #1212
+# Known failure: #1212, accepted: moto keeps car semantics (owner decision).
 map:
     a---f
     |   |
