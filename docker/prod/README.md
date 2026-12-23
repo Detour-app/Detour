@@ -88,7 +88,7 @@ again.
 | --- | --- | --- |
 | `docker-compose.yml` | `api`, `db` | always — this is the base |
 | `:docker-compose.idp.yml` | `keycloak`, `keycloak-db` | you are not running your own identity provider. Without it, nobody can sign in |
-| `:docker-compose.routing.yml` | `osm-extract` (one-shot), `graphhopper` | you want in-app turn-by-turn and routed spin distances/ETAs. Without it, "Navigate in app" is absent and spins fall back to crow-flies |
+| `:docker-compose.routing.yml` | `osm-extract` and `osm-maxspeed` (one-shot), `graphhopper` | you want in-app turn-by-turn and routed spin distances/ETAs. Without it, "Navigate in app" is absent and spins fall back to crow-flies |
 | `:docker-compose.search.yml` | `photon` | you want address search on your own hardware. Without it, the app uses the public `photon.komoot.io` (Settings can forbid that) |
 | `:docker-compose.cloudflare.yml` | `cloudflared` | you expose the stack through a Cloudflare tunnel — see [CLOUDFLARE.md](CLOUDFLARE.md) |
 | `:docker-compose.proxy.yml` | `proxy` (nginx) | you want one public hostname path-routed to API + GraphHopper + Photon instead of one address per service. Without `+routing` or `+search` in the list, nginx still boots and only `/route` or `/api/` answers 502. With `+routing`, needs `ROUTING_BASE_URL` set to that hostname as a full `https://` URL (`https://detour.example`, not `detour.example` or `http://`: the app refuses those without telling anyone), or riders get no in-app navigation (see below) |
@@ -546,9 +546,10 @@ Back up a third, with the same care as your secrets:
   with no key encryptor, so anyone who can read this volume can decrypt every
   stored HERE key: treat it, and any backup of it, as sensitive as the keys.
 
-`keycloak-data`, `redis-data`, `osm-data`, `graphhopper-data` and `photon-data`
-are caches and downloads — safe to drop. GraphHopper and Photon rebuild them on
-the next `up` (the long first boot again), so snapshot them if that wait matters.
+`keycloak-data`, `redis-data`, `osm-data`, `graphhopper-data`, `photon-data` and
+`maxspeed-pip-cache` are caches and downloads — safe to drop. GraphHopper and
+Photon rebuild theirs on the next `up` (the long first boot again), so snapshot
+them if that wait matters.
 
 ## What is still missing
 
