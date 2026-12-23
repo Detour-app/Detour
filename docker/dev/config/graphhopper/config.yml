@@ -12,7 +12,16 @@
 
 graphhopper:
   # Manually downloaded; see services/graphhopper.yml for the curl. Prod points
-  # this at /osm/region.osm.pbf, which its osm-extract init container writes.
+  # this at /osm/region.resolved.osm.pbf, which its osm-maxspeed init container writes.
+  #
+  # Dev imports the raw extract, so Belgian roads tagged only maxspeed:type get
+  # no limit. To resolve them (#1211), from the repo root, then point
+  # datareader.file at /osm/belgium-latest.resolved.osm.pbf:
+  #
+  #   docker run --rm -v "$PWD/docker/prod/scripts:/scripts:ro" \
+  #     -v "$PWD/docker/dev/data/graphhopper:/osm" python:3.12-bookworm sh -c \
+  #     'pip install -r /scripts/requirements-maxspeed.txt && python3 -I /scripts/resolve_maxspeed.py \
+  #      /osm/belgium-latest.osm.pbf /osm/belgium-latest.resolved.osm.pbf'
   datareader.file: /osm/belgium-latest.osm.pbf
   graph.location: /graph
 

@@ -388,6 +388,9 @@ non-zero. A failed download or build leaves the served graph as it was. The last
 line it prints is the new graph's `data_date`, the OSM timestamp your routes now
 reflect; `curl localhost:7510/info` shows it any time.
 
+The `osm-maxspeed` service writes a second copy of the extract on `osm-data`
+(`region.resolved.osm.pbf`), so the extract takes about twice the space there.
+
 What it needs beyond the stack's own:
 
 - **Disk** for a second graph on the `graphhopper-data` volume while it builds
@@ -406,6 +409,13 @@ so more often buys nothing worth a build.
 ```
 
 ### Rebuilding after a config change
+
+The graph is now built from `region.resolved.osm.pbf`, a copy of the extract in
+which Belgian roads tagged only `maxspeed:type` have their limit filled in
+(#1211). A graph built earlier keeps loading and lacks those limits, so run
+`./scripts/rebuild-graph.sh` after pulling to get them. For the speed sign when
+not navigating, which comes from `/api/speedlimits`, run
+`tools/speedlimit-importer` on that file too.
 
 `config/graphhopper/closures.json` and the `car_temporal_access` encoded value
 (#1210) make both profiles avoid roads closed by a `*:conditional=no` tag. They
