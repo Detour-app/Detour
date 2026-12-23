@@ -1,6 +1,5 @@
 package com.jellemax.detour.car
 
-import android.net.Uri
 import androidx.car.app.CarContext
 import androidx.car.app.Screen
 import androidx.car.app.model.Action
@@ -13,7 +12,6 @@ import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.lifecycleScope
 import com.google.android.gms.location.LocationServices
 import com.jellemax.detour.R
-import com.jellemax.detour.data.GeoTarget
 import com.jellemax.detour.data.GeocodeResult
 import com.jellemax.detour.data.LatLon
 import com.jellemax.detour.data.RecentSearchStore
@@ -22,7 +20,6 @@ import com.jellemax.detour.data.RoutingServer
 import com.jellemax.detour.data.SavedPlaces
 import com.jellemax.detour.data.Settings
 import com.jellemax.detour.data.TravelMode
-import com.jellemax.detour.data.parseGeoUri
 import com.jellemax.detour.map.startHeading
 import com.jellemax.detour.presentation.failureText
 import com.jellemax.detour.presentation.SearchSession
@@ -57,14 +54,13 @@ class SearchScreen(
      *  that screen, not duplicated here, since it already holds the location,
      *  radius and preview state a spin needs. */
     private val onSpin: () -> Unit,
-    /** A `geo:` URI the head unit handed us ("Navigate to X"): coordinates
-     *  start routing straight away, a `q=` text runs as a search. */
-    private val geoUri: Uri? = null,
+    /** What a navigation intent asked for, searched on arrival. */
+    initialQuery: String = "",
 ) : Screen(carContext) {
 
     private val session = androidSearchSession()
-    private val queries = MutableStateFlow("")
-    private var query = ""
+    private val queries = MutableStateFlow(initialQuery)
+    private var query = initialQuery
     /** Routing to a picked result is in flight. */
     private var routing = false
     /** Why routing to a pick failed, or that there is no location to route from yet. */
@@ -72,8 +68,6 @@ class SearchScreen(
     private var myLocation: LatLon? = null
     /** Picked before there was a location to route from; routes when one comes in. */
     private var pendingDestination: GeocodeResult? = null
-    /** [geoUri] acted on already: onStart runs again each time the screen comes back. */
-    private var geoTaken = false
 
     init {
         // Created once per screen: the session answers every keystroke until the screen goes.
@@ -98,7 +92,6 @@ class SearchScreen(
         lifecycle.addObserver(object : DefaultLifecycleObserver {
             override fun onStart(owner: LifecycleOwner) {
                 fetchLocation()
-                takeGeoUri()
                 lifecycleScope.launch {
                     session.setRecents(withContext(Dispatchers.IO) { RecentSearchStore.load() })
                 }
@@ -125,8 +118,8 @@ class SearchScreen(
         if (routing) return builder.setLoading(true).build()
 
         val list = ItemList.Builder()
-        // First, whatever the query: a "Navigate to X" pick has no query, and its
-        // wait for a location or routing failure has to show all the same.
+        // First, whatever the query: a saved place or recent is picked with no
+        // query, and its wait for a location or routing failure has to show all the same.
         if (routeError != null) {
             list.setNoItemsMessage(routeError!!)
         } else if (query.isBlank()) {
@@ -210,9 +203,9 @@ class SearchScreen(
                 if (route.instructions.isEmpty()) {
                     // No turn data to drive our own nav screen with — hand off
                     // the same way SpinScreen does. Should that land back in
-                    // Detour, the session stops it (CarNavHandOff.isEcho).
+                    // Detour, the session stops it (CarNavIntent.isOwnEcho).
                     invalidate()
-                    CarNavHandOff.start(carContext, result.location)
+                    CarNavIntent.handOff(carContext, result.location)
                 } else {
                     screenManager.push(
                         NavScreen(carContext, renderer, from, result.location, route, config, result.name),
@@ -242,20 +235,5 @@ class SearchScreen(
     private fun onLocation(at: LatLon) {
         myLocation = at
         pendingDestination?.let { pendingDestination = null; navigateTo(it) }
-    }
-
-    private fun takeGeoUri() {
-        val uri = geoUri ?: return
-        if (geoTaken) return
-        geoTaken = true
-        when (val target = parseGeoUri(uri.schemeSpecificPart.orEmpty())) {
-            is GeoTarget.Point ->
-                navigateTo(GeocodeResult(target.label ?: carContext.getString(R.string.car_nav_destination), target.at))
-            is GeoTarget.Query -> onQuery(target.text)
-            null -> {
-                routeError = carContext.getString(R.string.car_search_nothing_found)
-                invalidate()
-            }
-        }
     }
 }

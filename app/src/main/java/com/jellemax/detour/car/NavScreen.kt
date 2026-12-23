@@ -4,6 +4,7 @@ import android.media.AudioManager
 import android.media.ToneGenerator
 import android.os.SystemClock
 import android.util.Log
+import androidx.annotation.DrawableRes
 import androidx.car.app.AppManager
 import androidx.car.app.CarContext
 import androidx.car.app.CarToast
@@ -47,7 +48,6 @@ import com.jellemax.detour.data.Settings
 import com.jellemax.detour.data.SpeedCameras
 import com.jellemax.detour.data.TravelMode
 import com.jellemax.detour.data.ViaStops
-import com.jellemax.detour.data.walkRoute
 import com.jellemax.detour.drive.CameraPrefetch
 import com.jellemax.detour.drive.CameraWarner
 import com.jellemax.detour.drive.SectionAverageTracker
@@ -81,12 +81,6 @@ private const val TAG = "DetourNav"
 /** Fallback pace for the "time to the next turn" estimate when the router gave
  *  no travel time, ~50 km/h. Only feeds the cluster's step ETA. */
 private const val FALLBACK_MPS = 14.0
-
-/** Test-drive pace, ~50 km/h: metres walked per [SIM_TICK_MS]. */
-private const val SIM_SPEED_MPS = 14.0
-private const val SIM_TICK_MS = 1000L
-/** What a good real fix reports, so the test drive passes the accuracy gates. */
-private const val SIM_ACCURACY_M = 5.0
 
 /**
  * The actual turn-by-turn screen, pushed from [SpinScreen] once a candidate
@@ -205,6 +199,11 @@ class NavScreen(
      *  key, before the first answer, and once this screen stops. */
     private var traffic: TrafficOnRoute? = null
 
+    /** The test drive feeding [onFix] in place of GPS, while it runs. Google's
+     *  Android Auto review asks for one: a reviewer at a desk has to be able to
+     *  watch turn-by-turn work. Real fixes are ignored while it is active. */
+    private var simulation: Job? = null
+
     init {
         lifecycle.addObserver(object : DefaultLifecycleObserver {
             override fun onStart(owner: LifecycleOwner) {
@@ -262,6 +261,8 @@ class NavScreen(
                 }
                 runCatching { navigationManager.clearNavigationManagerCallback() }
                 voice.stop()
+                simulation?.cancel()
+                simulation = null
                 // Navigation is leaving the front of the stack — end the trip
                 // it started so it does not outlive its guidance (#271). The
                 // service keeps it running if the rider is still driving on.
@@ -284,7 +285,7 @@ class NavScreen(
         lifecycleScope.launch {
             TripTrackingService.lastFix.collect { fix ->
                 fix ?: return@collect
-                if (simulating) return@collect
+                if (simulation?.isActive == true) return@collect
                 // One bad fix must not take the app with it. Everything below
                 // runs against live network and host state — a reroute, an
                 // Overpass call, a template the host rejects — and an exception
@@ -315,38 +316,6 @@ class NavScreen(
         }
     }
 
-    private var simulating = false
-    private var simJob: Job? = null
-
-    /** Test drive: walks the route at ~50 km/h through the same [onFix] real
-     *  GPS feeds, so reviewers (and anyone at a desk) see turn cards, voice
-     *  and arrival without moving. Toggled from the action strip. Every start
-     *  and end drops [ride]: it only moves forward, so a ride left at the sim's
-     *  position would hold turn cards, voice and ETA there when a real fix (or
-     *  a fresh walk from the start) comes in behind it, on the line. */
-    private fun toggleSimulation() {
-        ride = null
-        if (simulating) {
-            simJob?.cancel(); simulating = false; invalidate(); return
-        }
-        simulating = true
-        invalidate()
-        simJob = lifecycleScope.launch {
-            for (step in walkRoute(route.polyline, SIM_SPEED_MPS)) {
-                runCatching {
-                    onFix(
-                        step.at, step.bearingDeg.toFloat(), SIM_SPEED_MPS, SIM_ACCURACY_M,
-                        SystemClock.elapsedRealtime(),
-                    )
-                }.onFailure { Log.w(TAG, "sim fix failed", it) }
-                delay(SIM_TICK_MS)
-            }
-            ride = null
-            simulating = false
-            invalidate()
-        }
-    }
-
     private fun onFix(
         pos: LatLon,
         bearingDeg: Float?,
@@ -361,7 +330,10 @@ class NavScreen(
         // reroute, so a 5x replay must not get five times the reroutes. Read
         // before the redraw below, so the trip card's "Off route" is this fix's.
         val now = clock.nowMs()
-        offRoute = NavPolicy.trackOffRoute(offRoute, p.offRouteMeters, accuracyMeters, fixElapsedMs, now)
+        // The course against [ride]'s windowed bearing, not p's global one (#1009).
+        val headingOff = NavPolicy.headingOffRoute(bearingDeg, speedMps, route.polyline, pos, ride?.along)
+        offRoute = NavPolicy.trackOffRoute(
+            offRoute, p.offRouteMeters, accuracyMeters, headingOff, fixElapsedMs, now)
         offRouteShown = NavPolicy.offRouteConfirmed(offRoute, now)
         stoppedSinceMs = NavPolicy.trackStopped(stoppedSinceMs, speedMps, now)
         rerouteAttempts = rerouteAttempts.afterFix(offRoute)
@@ -473,8 +445,8 @@ class NavScreen(
      * rather than at the nearest point on the whole route, which on a line that
      * uses the same road twice can be the other leg (#1014). How far off the
      * line they are stays the global answer, as on the phone's `progressOn` in
-     * ui/MapNavigation.kt. The car rides no planned stops, so no vias; unlike the
-     * phone it snaps on every line (divergence register entry 45).
+     * ui/MapNavigation.kt. The car rides no planned stops, so no vias; like the
+     * phone it snaps on every line (#1200, divergence register entry 45).
      */
     private fun progressOn(pos: LatLon): NavEngine.Progress? {
         val global = NavEngine.progress(route, pos) ?: return null
@@ -572,7 +544,7 @@ class NavScreen(
      */
     private fun pushTrip(p: NavEngine.Progress) {
         if (!navigating) return
-        val step = stepFor(p.nextInstruction, continueCue) ?: return
+        val step = stepFor(carContext, p.nextInstruction, continueCue) ?: return
         // The destination's time carries the traffic delay, as the phone's ETA
         // does; the steps keep the router's pace, since the delay is spread
         // over the next 20 km and not over the next turn.
@@ -585,7 +557,7 @@ class NavScreen(
                     travelEstimate(p.remainingMeters, remainingSec),
                 )
                 .addStep(step, travelEstimate(p.distanceToTurnMeters, stepSec))
-            val nextStep = stepFor(p.nextNextInstruction, continueCue)
+            val nextStep = stepFor(carContext, p.nextNextInstruction, continueCue)
             val nextDistance = p.distanceToNextNextMeters
             if (nextStep != null && nextDistance != null) {
                 builder.addStep(nextStep, travelEstimate(nextDistance, secondsFor(p, nextDistance)))
@@ -697,7 +669,7 @@ class NavScreen(
             builder.setNavigationInfo(RoutingInfo.Builder().setLoading(true).build())
             return builder.build()
         }
-        val step = stepFor(p.nextInstruction, continueCue)
+        val step = stepFor(carContext, p.nextInstruction, continueCue)
         if (step == null) {
             // No instruction left, or a cue the host wouldn't build a Step from.
             // Leaving navigationInfo unset drops the entire turn card, so the
@@ -706,7 +678,7 @@ class NavScreen(
             builder.setNavigationInfo(RoutingInfo.Builder().setLoading(true).build())
         } else {
             val info = RoutingInfo.Builder().setCurrentStep(step, carDistance(p.distanceToTurnMeters))
-            stepFor(p.nextNextInstruction, continueCue)?.let { info.setNextStep(it) }
+            stepFor(carContext, p.nextNextInstruction, continueCue)?.let { info.setNextStep(it) }
             builder.setNavigationInfo(info.build())
         }
         builder.setDestinationTravelEstimate(
@@ -740,24 +712,84 @@ class NavScreen(
                     }
                     .build(),
             )
-            // The strip caps at four actions; the convoy Break button would be a fifth.
-            .apply {
-                if (CarBreakRegroup.breakAction(carContext) == null) addAction(
-                    Action.Builder()
-                        .setIcon(CarIcon.Builder(IconCompat.createWithResource(carContext,
-                            if (simulating) R.drawable.ic_car_sim_stop else R.drawable.ic_car_sim_start)).build())
-                        .setOnClickListener { toggleSimulation() }
-                        .build(),
-                )
-            }
             // The strip allows a single action with a custom title, and that
             // one is Exit; anything else added here has to be an icon.
             .addAction(
                 Action.Builder().setTitle(carContext.getString(R.string.car_nav_exit))
                     .setOnClickListener { screenManager.pop() }.build(),
             )
+            .addAction(
+                Action.Builder()
+                    .setIcon(
+                        CarIcon.Builder(
+                            IconCompat.createWithResource(
+                                carContext,
+                                if (simulation?.isActive == true) R.drawable.ic_car_simulate_stop
+                                else R.drawable.ic_car_simulate,
+                            ),
+                        ).build(),
+                    )
+                    .setOnClickListener { toggleSimulation() }
+                    .build(),
+            )
             .apply { CarBreakRegroup.breakAction(carContext)?.let { addAction(it) } }
             .build()
+    }
+
+    /**
+     * Starts or stops the test drive: a walk along the current [route] at its
+     * own average pace, one fix a second, through the same [onFix] GPS goes
+     * through — so the turn card, the voice, the cluster and arrival all
+     * behave as on a real drive. A reroute swaps [route]; the walk notices and
+     * carries on from the new line's start, which is where a reroute begins.
+     * At the end of the line it stands still, so [NavPolicy] sees a stop near
+     * the destination and arrives.
+     *
+     * Starting and stopping both drop [ride]: it only moves forward, so one left
+     * at the walk's position would hold the turn card, voice and ETA there when
+     * a real fix, or a fresh walk from the start, comes in behind it.
+     */
+    private fun toggleSimulation() {
+        ride = null
+        if (simulation?.isActive == true) {
+            simulation?.cancel()
+            simulation = null
+            invalidate()
+            return
+        }
+        showToast(R.string.car_nav_simulation_started)
+        simulation = lifecycleScope.launch {
+            var line = route
+            var sim = RouteSimulator(line.polyline)
+            var pace = RouteSimulator.paceMps(line.distanceMeters, line.timeMs)
+            var driven = 0.0
+            while (true) {
+                if (route !== line) {
+                    line = route
+                    sim = RouteSimulator(line.polyline)
+                    pace = RouteSimulator.paceMps(line.distanceMeters, line.timeMs)
+                    driven = 0.0
+                }
+                val pose = sim.at(driven) ?: break
+                try {
+                    onFix(pose.at, pose.bearingDeg, if (pose.ended) 0.0 else pace, 5.0, SystemClock.elapsedRealtime())
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.w(TAG, "simulated nav update failed", e)
+                }
+                driven += pace * SIMULATION_TICK_MS / 1000.0
+                delay(SIMULATION_TICK_MS)
+            }
+        }
+        invalidate()
+    }
+
+    private fun showToast(text: Int) {
+        runCatching {
+            carContext.getCarService(AppManager::class.java)
+                .showToast(carContext.getString(text), CarToast.LENGTH_SHORT)
+        }
     }
 
     private val continueCue: String get() = carContext.getString(R.string.car_nav_continue)
@@ -830,6 +862,8 @@ class NavScreen(
     }
 
     companion object {
+        private const val SIMULATION_TICK_MS = 1000L
+
         /** Builds a [NavScreen] for [candidate], or null if it has no turn
          *  data to navigate with — caller falls back to the external handoff. */
         fun forCandidate(
@@ -844,10 +878,13 @@ class NavScreen(
     }
 }
 
-private fun carDistance(meters: Double): Distance {
+/** [meters] as the car shows it, rounded the way [displayMeters] rounds —
+ *  the host prints a metre value as given, so an unrounded one read "431,9 m". */
+internal fun carDistance(meters: Double): Distance {
     val safe = if (meters.isNaN()) 0.0 else max(0.0, meters)
-    return if (safe >= 1000.0) Distance.create(safe / 1000.0, Distance.UNIT_KILOMETERS_P1)
-    else Distance.create(safe, Distance.UNIT_METERS)
+    val shown = displayMeters(safe)
+    return if (shown >= 1000) Distance.create(shown / 1000.0, Distance.UNIT_KILOMETERS_P1)
+    else Distance.create(shown.toDouble(), Distance.UNIT_METERS)
 }
 
 /** Distance as the template shows it — to 10 m up close, 100 m further out.
@@ -859,12 +896,12 @@ private fun displayMeters(meters: Double): Long =
 /** A car [Step] for [instruction]: the spoken/written cue plus a maneuver icon,
  *  [fallbackCue] when the router gave no text. Null when there is no
  *  instruction to show. */
-private fun stepFor(instruction: NavInstruction?, fallbackCue: String): Step? {
+private fun stepFor(context: CarContext, instruction: NavInstruction?, fallbackCue: String): Step? {
     instruction ?: return null
     val cue = instruction.text.ifBlank { fallbackCue }
     return runCatching {
         Step.Builder(cue)
-            .apply { maneuverFor(instruction)?.let { setManeuver(it) } }
+            .apply { maneuverFor(context, instruction)?.let { setManeuver(it) } }
             .build()
     }.getOrNull()
 }
@@ -881,12 +918,16 @@ private fun stepFor(instruction: NavInstruction?, fallbackCue: String): Step? {
  * GraphHopper *does* send the exit number (`NavInstruction.exitNumber`), it was
  * simply never passed on, and where it is missing (0, or negative when the
  * router can't tell) the plain enter type is used instead.
+ *
+ * The icon is not optional either, though nothing says so: the host accepts a
+ * maneuver without one and then draws no turn card at all (#1082).
  */
-private fun maneuverFor(instruction: NavInstruction): Maneuver? {
+private fun maneuverFor(context: CarContext, instruction: NavInstruction): Maneuver? {
     val exit = instruction.exitNumber
     val type = maneuverType(instruction.sign, exit)
     return runCatching {
         Maneuver.Builder(type)
+            .setIcon(CarIcon.Builder(IconCompat.createWithResource(context, maneuverIcon(type))).build())
             .apply {
                 if (type == Maneuver.TYPE_ROUNDABOUT_ENTER_AND_EXIT_CW ||
                     type == Maneuver.TYPE_ROUNDABOUT_ENTER_AND_EXIT_CCW
@@ -919,4 +960,28 @@ private fun maneuverType(sign: Int, exitNumber: Int): Int = when (sign) {
         else Maneuver.TYPE_ROUNDABOUT_ENTER_CCW
     }
     else -> Maneuver.TYPE_STRAIGHT
+}
+
+/** The turn-card glyph for a car maneuver [type] — the arrow ui/Navigation.kt's
+ *  signIcon() draws for the same GraphHopper sign, so the car and the phone
+ *  point the same way. One roundabout glyph for every roundabout type: the
+ *  phone draws its own to the exit angle, which a fixed drawable cannot. */
+@DrawableRes
+internal fun maneuverIcon(type: Int): Int = when (type) {
+    Maneuver.TYPE_U_TURN_LEFT -> R.drawable.ic_car_maneuver_u_turn_left
+    Maneuver.TYPE_U_TURN_RIGHT -> R.drawable.ic_car_maneuver_u_turn_right
+    Maneuver.TYPE_KEEP_LEFT -> R.drawable.ic_car_maneuver_keep_left
+    Maneuver.TYPE_KEEP_RIGHT -> R.drawable.ic_car_maneuver_keep_right
+    Maneuver.TYPE_TURN_SHARP_LEFT -> R.drawable.ic_car_maneuver_turn_sharp_left
+    Maneuver.TYPE_TURN_NORMAL_LEFT -> R.drawable.ic_car_maneuver_turn_left
+    Maneuver.TYPE_TURN_SLIGHT_LEFT -> R.drawable.ic_car_maneuver_turn_slight_left
+    Maneuver.TYPE_TURN_SLIGHT_RIGHT -> R.drawable.ic_car_maneuver_turn_slight_right
+    Maneuver.TYPE_TURN_NORMAL_RIGHT -> R.drawable.ic_car_maneuver_turn_right
+    Maneuver.TYPE_TURN_SHARP_RIGHT -> R.drawable.ic_car_maneuver_turn_sharp_right
+    Maneuver.TYPE_DESTINATION -> R.drawable.ic_car_maneuver_destination
+    Maneuver.TYPE_ROUNDABOUT_ENTER_CCW,
+    Maneuver.TYPE_ROUNDABOUT_ENTER_AND_EXIT_CCW,
+    Maneuver.TYPE_ROUNDABOUT_EXIT_CCW,
+    -> R.drawable.ic_car_maneuver_roundabout
+    else -> R.drawable.ic_car_maneuver_straight
 }

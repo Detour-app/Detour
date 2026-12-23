@@ -1,0 +1,93 @@
+t=0	banner	sign=7	"Keep right onto Rue de la Gare"	in=123m	at=0m
+t=0	speak	"In 100 meters, Keep right onto Rue de la Gare, then turn slight right onto Avenue John F. Kennedy"	turn_in=123m
+t=6	speak	"Keep right onto Rue de la Gare, then turn slight right onto Avenue John F. Kennedy"	turn_in=46m
+t=10	banner	sign=1	"Turn slight right onto Avenue John F. Kennedy"	in=27m	at=127m
+t=10	speak	"Turn slight right onto Avenue John F. Kennedy"	turn_in=27m
+t=13	banner	sign=6 exit=2	"At roundabout, take exit 2 onto N 7"	in=684m	at=166m
+t=31	speak	"In 400 meters, At roundabout, take exit 2 onto N 7"	turn_in=419m
+t=48	speak	"In 200 meters, At roundabout, take exit 2 onto N 7"	turn_in=169m
+t=56	speak	"At roundabout, take exit 2 onto N 7"	turn_in=51m
+t=60	banner	sign=6 exit=2	"At roundabout, take exit 2 onto Route d'Ettelbruck"	in=669m	at=858m
+t=71	speak	"In 500 meters, At roundabout, take exit 2 onto Route d'Ettelbruck"	turn_in=468m
+t=86	speak	"In 200 meters, At roundabout, take exit 2 onto Route d'Ettelbruck"	turn_in=193m
+t=93	speak	"At roundabout, take exit 2 onto Route d'Ettelbruck"	turn_in=64m
+t=97	banner	sign=5	"Waypoint 1"	in=1213m	at=1536m
+t=145	speak	"In 400 meters, Waypoint 1"	turn_in=428m
+t=160	speak	"In 200 meters, Waypoint 1, then make a U-turn onto Route d'Ettelbruck"	turn_in=182m
+t=167	speak	"Waypoint 1, then make a U-turn onto Route d'Ettelbruck"	turn_in=68m
+t=172	banner	sign=6 exit=2	"At roundabout, take exit 2 onto N 7"	in=1117m	at=2763m
+t=213	speak	"In 400 meters, At roundabout, take exit 2 onto N 7"	turn_in=430m
+t=228	speak	"In 200 meters, At roundabout, take exit 2 onto N 7"	turn_in=179m
+t=235	speak	"At roundabout, take exit 2 onto N 7"	turn_in=62m
+t=239	banner	sign=6 exit=2	"At roundabout, take exit 2 onto N 7"	in=724m	at=3885m
+t=255	speak	"In 400 meters, At roundabout, take exit 2 onto N 7"	turn_in=446m
+t=270	speak	"In 200 meters, At roundabout, take exit 2 onto N 7"	turn_in=185m
+t=277	speak	"At roundabout, take exit 2 onto N 7"	turn_in=63m
+t=281	banner	sign=-2	"Turn left onto Rue Prince Henri"	in=996m	at=4616m
+t=322	speak	"In 400 meters, Turn left onto Rue Prince Henri"	turn_in=407m
+t=339	speak	"In 200 meters, Turn left onto Rue Prince Henri, then continue onto Rue Prince Henri"	turn_in=163m
+t=346	speak	"Turn left onto Rue Prince Henri, then continue onto Rue Prince Henri"	turn_in=62m
+t=351	banner	sign=0	"Continue onto Rue Prince Henri"	in=71m	at=5622m
+t=351	speak	"In 70 meters, Continue onto Rue Prince Henri, then turn slight right onto Rue du Canal"	turn_in=71m
+t=353	speak	"Continue onto Rue Prince Henri, then turn slight right onto Rue du Canal"	turn_in=45m
+t=357	banner	sign=1	"Turn slight right onto Rue du Canal"	in=52m	at=5698m
+t=357	speak	"Turn slight right onto Rue du Canal"	turn_in=52m
+t=362	banner	sign=0	"Continue onto Place Marie-Thérèse"	in=407m	at=5762m
+t=362	speak	"In 400 meters, Continue onto Place Marie-Thérèse"	turn_in=407m
+t=381	speak	"In 200 meters, Continue onto Place Marie-Thérèse"	turn_in=164m
+t=390	speak	"Continue onto Place Marie-Thérèse"	turn_in=49m
+t=394	banner	sign=6 exit=3	"At roundabout, take exit 3 onto Avenue des Alliés"	in=240m	at=6171m
+t=394	speak	"In 200 meters, At roundabout, take exit 3 onto Avenue des Alliés"	turn_in=240m
+t=400	speak	"In 200 meters, At roundabout, take exit 3 onto Avenue des Alliés"	turn_in=163m
+t=409	speak	"At roundabout, take exit 3 onto Avenue des Alliés"	turn_in=48m
+t=413	banner	sign=2	"Turn right onto N 7"	in=721m	at=6414m
+t=436	speak	"In 400 meters, Turn right onto N 7"	turn_in=411m
+t=454	speak	"In 200 meters, Turn right onto N 7"	turn_in=168m
+t=463	speak	"Turn right onto N 7"	turn_in=47m
+t=467	banner	sign=7	"Keep right onto N 7"	in=2210m	at=7142m
+t=587	speak	"In 400 meters, Keep right onto N 7"	turn_in=408m
+t=603	speak	"In 200 meters, Keep right onto N 7, then continue onto Rue d'Ettelbruck"	turn_in=167m
+t=610	speak	"Keep right onto N 7, then continue onto Rue d'Ettelbruck"	turn_in=62m
+t=615	banner	sign=0	"Continue onto Rue d'Ettelbruck"	in=37m	at=9365m
+t=615	speak	"Continue onto Rue d'Ettelbruck"	turn_in=37m
+t=617	banner	sign=2	"Turn right"	in=632m	at=9411m
+t=631	speak	"In 400 meters, Turn right"	turn_in=417m
+t=647	speak	"In 200 meters, Turn right, then turn left onto Rue de la Poste"	turn_in=171m
+t=654	speak	"Turn right, then turn left onto Rue de la Poste"	turn_in=64m
+t=659	banner	sign=-2	"Turn left onto Rue de la Poste"	in=56m	at=10056m
+t=659	speak	"Turn left onto Rue de la Poste, then turn right onto Avenue Gordon T. Smith"	turn_in=56m
+t=670	banner	sign=-2	"Turn left"	in=201m	at=10117m
+t=670	speak	"In 200 meters, Turn left"	turn_in=201m
+t=673	speak	"In 200 meters, Turn left, then turn right onto Rue de Luxembourg"	turn_in=163m
+t=682	speak	"Turn left, then turn right onto Rue de Luxembourg"	turn_in=48m
+t=686	banner	sign=2	"Turn right onto Rue de Luxembourg"	in=124m	at=10321m
+t=686	speak	"In 100 meters, Turn right onto Rue de Luxembourg"	turn_in=124m
+t=692	speak	"Turn right onto Rue de Luxembourg"	turn_in=47m
+t=696	banner	sign=0	"Continue onto Rue de Luxembourg"	in=1550m	at=10449m
+t=758	speak	"In 500 meters, Continue onto Rue de Luxembourg"	turn_in=457m
+t=773	speak	"In 200 meters, Continue onto Rue de Luxembourg"	turn_in=192m
+t=780	speak	"Continue onto Rue de Luxembourg"	turn_in=69m
+t=784	banner	sign=6 exit=2	"At roundabout, take exit 2 onto Route de Luxembourg"	in=1221m	at=12000m
+t=835	speak	"In 400 meters, At roundabout, take exit 2 onto Route de Luxembourg"	turn_in=422m
+t=851	speak	"In 200 meters, At roundabout, take exit 2 onto Route de Luxembourg"	turn_in=171m
+t=858	speak	"At roundabout, take exit 2 onto Route de Luxembourg"	turn_in=62m
+t=862	banner	sign=6 exit=2	"At roundabout, take exit 2 onto N 7"	in=3152m	at=13221m
+t=988	speak	"In 500 meters, At roundabout, take exit 2 onto N 7"	turn_in=542m
+t=1003	speak	"In 200 meters, At roundabout, take exit 2 onto N 7"	turn_in=232m
+t=1010	speak	"At roundabout, take exit 2 onto N 7"	turn_in=87m
+t=1015	banner	sign=6 exit=2	"At roundabout, take exit 2 onto N 7"	in=424m	at=16390m
+t=1015	speak	"In 400 meters, At roundabout, take exit 2 onto N 7"	turn_in=423m
+t=1028	speak	"In 200 meters, At roundabout, take exit 2 onto N 7, then continue onto Rue de Colmar-Berg"	turn_in=192m
+t=1035	speak	"At roundabout, take exit 2 onto N 7, then continue onto Rue de Colmar-Berg"	turn_in=68m
+t=1039	banner	sign=0	"Continue onto Rue de Colmar-Berg"	in=115m	at=16816m
+t=1039	speak	"In 100 meters, Continue onto Rue de Colmar-Berg"	turn_in=115m
+t=1044	speak	"Continue onto Rue de Colmar-Berg"	turn_in=51m
+t=1049	banner	sign=2	"Turn right onto Rue Grande-Duchesse Charlotte"	in=956m	at=16944m
+t=1091	speak	"In 400 meters, Turn right onto Rue Grande-Duchesse Charlotte"	turn_in=418m
+t=1111	speak	"In 200 meters, Turn right onto Rue Grande-Duchesse Charlotte"	turn_in=163m
+t=1120	speak	"Turn right onto Rue Grande-Duchesse Charlotte"	turn_in=48m
+t=1124	banner	sign=4	"Arrive at destination"	in=260m	at=17902m
+t=1124	speak	"In 300 meters, Arrive at destination"	turn_in=260m
+t=1132	speak	"In 200 meters, Arrive at destination"	turn_in=158m
+t=1140	speak	"Arrive at destination"	turn_in=56m
+t=1142	arrive	from_dest=30m

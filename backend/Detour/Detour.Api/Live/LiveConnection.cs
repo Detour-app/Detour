@@ -23,7 +23,8 @@ public sealed class LiveConnection(Guid userId, WebSocket socket)
     /// ponytail: DropOldest is right for positions (a stale fix is worthless) and merely
     /// survivable for votes. A rider would have to stall ~28s at eight peers to evict one, which
     /// is past the keep-alive timeout — the socket is already dead by then. Split the channel by
-    /// priority if that ever stops being true.
+    /// priority if that ever stops being true. Voice adds about ten frames a second per talker,
+    /// which a draining socket clears as fast as it arrives.
     /// </summary>
     private readonly Channel<LiveOutbound> _outbound = Channel.CreateBounded<LiveOutbound>(
         new BoundedChannelOptions(256)
@@ -44,13 +45,16 @@ public sealed class LiveConnection(Guid userId, WebSocket socket)
     /// every two seconds and a handful of votes per ride, so the honest ceiling is far below this;
     /// the headroom is for a reconnect burst replaying joins, not for a steady stream.
     /// </summary>
-    private const int InboundBurst = 40;
+    private readonly TokenBucket _inbound = new(burst: 40, perSecond: 20);
 
-    private const double InboundPerSecond = 20;
+    /// <summary>
+    /// Voice's own budget, so a talker can never starve their own position frames. A talker sends
+    /// about ten frames a second; the burst covers a jittery uplink delivering a backlog at once.
+    /// Drops are silent, like the JSON budget, and never logged (owner decision 2A).
+    /// </summary>
+    private readonly TokenBucket _voice = new(burst: 30, perSecond: 15);
 
-    private readonly Lock _budgetLock = new();
-    private double _budget = InboundBurst;
-    private long _budgetStampMs = Environment.TickCount64;
+    private TalkSession? _talk;
 
     public Guid UserId { get; } = userId;
 
@@ -73,28 +77,44 @@ public sealed class LiveConnection(Guid userId, WebSocket socket)
         return !_groups.IsEmpty;
     }
 
+    /// <summary>Takes one JSON frame from the inbound budget. See <see cref="TokenBucket.TryTake"/>.</summary>
+    public bool TryTakeInboundBudget() => _inbound.TryTake();
+
+    /// <summary>Takes one binary voice frame from the voice budget. False means drop it, silently.</summary>
+    public bool TryTakeVoiceBudget() => _voice.TryTake();
+
     /// <summary>
-    /// Takes one frame from the inbound budget, refilling it for the time since the last call.
-    /// False means this frame is dropped — not that the connection is closed. Dropping is the
-    /// right answer here: a position is worthless a moment later anyway, and closing on a burst
-    /// would punish a rider whose phone woke up and replayed its joins.
+    /// Whether any <c>join</c> on this socket carried <c>"voice":"opus1"</c>. Sticky for the
+    /// socket's life, like its joins. Without it the connection gets no voice traffic at all: the
+    /// shipped iOS client throws on a binary frame, and an old Android build would show a rider
+    /// talking with no sound.
     /// </summary>
-    public bool TryTakeInboundBudget()
+    public bool VoiceOptIn => Volatile.Read(ref _voiceOptIn) != 0;
+
+    private int _voiceOptIn;
+
+    public void OptIntoVoice() => Volatile.Write(ref _voiceOptIn, 1);
+
+    /// <summary>The talk session this socket holds open, if any. At most one at a time.</summary>
+    public TalkSession? Talk => Volatile.Read(ref _talk);
+
+    /// <summary>Opens <paramref name="session"/>, returning the one it replaced, if any.</summary>
+    public TalkSession? StartTalk(TalkSession session) => Interlocked.Exchange(ref _talk, session);
+
+    /// <summary>
+    /// Closes the talk session — only if it is for <paramref name="groupId"/>, when one is given —
+    /// and returns it, so exactly one caller gets to announce its end however many race to.
+    /// </summary>
+    public TalkSession? EndTalk(Guid? groupId = null)
     {
-        lock (_budgetLock)
+        while (true)
         {
-            var now = Environment.TickCount64;
-            // Monotonic and immune to a clock change mid-ride, which a wall clock is not.
-            var elapsedMs = Math.Max(0, now - _budgetStampMs);
-            _budgetStampMs = now;
+            var current = Volatile.Read(ref _talk);
+            if (current is null || (groupId is { } id && current.GroupId != id))
+                return null;
 
-            _budget = Math.Min(InboundBurst, _budget + elapsedMs * InboundPerSecond / 1000d);
-
-            if (_budget < 1)
-                return false;
-
-            _budget -= 1;
-            return true;
+            if (Interlocked.CompareExchange(ref _talk, null, current) == current)
+                return current;
         }
     }
 
@@ -140,6 +160,13 @@ public sealed class LiveConnection(Guid userId, WebSocket socket)
                         await FlushPositionsAsync(pending, jsonOptions, cancellationToken).ConfigureAwait(false);
                         await SendAsync(message.Payload, jsonOptions, cancellationToken).ConfigureAwait(false);
                         break;
+
+                    // Never merged with anything, and it flushes positions ahead of itself so the
+                    // queue order a client sees is the order frames were enqueued.
+                    case LiveBinary binary:
+                        await FlushPositionsAsync(pending, jsonOptions, cancellationToken).ConfigureAwait(false);
+                        await SendBinaryAsync(binary.Bytes, cancellationToken).ConfigureAwait(false);
+                        break;
                 }
             }
 
@@ -171,6 +198,15 @@ public sealed class LiveConnection(Guid userId, WebSocket socket)
             .ConfigureAwait(false);
     }
 
+    private async Task SendBinaryAsync(byte[] bytes, CancellationToken cancellationToken)
+    {
+        if (socket.State != WebSocketState.Open)
+            return;
+
+        await socket.SendAsync(bytes, WebSocketMessageType.Binary, endOfMessage: true, cancellationToken)
+            .ConfigureAwait(false);
+    }
+
     /// <summary>
     /// Sends the close frame and returns, without waiting for the peer to send one back.
     ///
@@ -196,6 +232,46 @@ public sealed class LiveConnection(Guid userId, WebSocket socket)
                                               or OperationCanceledException)
         {
             // The peer is already gone. Nothing to tell it, and nothing here that a caller can act on.
+        }
+    }
+}
+
+/// <summary>
+/// One open push-to-talk: the convoy it is for, and its accepted members as read once when it
+/// started. Voice frames route on this snapshot so they cost no database work; a member removed
+/// mid-talk still stops hearing at once, because delivery also requires them to be joined.
+/// </summary>
+public sealed record TalkSession(Guid GroupId, IReadOnlyCollection<Guid> MemberIds);
+
+/// <summary>A token bucket over a monotonic clock. Thread-safe.</summary>
+internal sealed class TokenBucket(int burst, double perSecond)
+{
+    private readonly Lock _lock = new();
+    private double _tokens = burst;
+    private long _stampMs = Environment.TickCount64;
+
+    /// <summary>
+    /// Takes one token, refilling for the time since the last call. False means this frame is
+    /// dropped — not that the connection is closed. Dropping is the right answer here: a position
+    /// is worthless a moment later anyway, and closing on a burst would punish a rider whose phone
+    /// woke up and replayed its joins.
+    /// </summary>
+    public bool TryTake()
+    {
+        lock (_lock)
+        {
+            var now = Environment.TickCount64;
+            // Monotonic and immune to a clock change mid-ride, which a wall clock is not.
+            var elapsedMs = Math.Max(0, now - _stampMs);
+            _stampMs = now;
+
+            _tokens = Math.Min(burst, _tokens + elapsedMs * perSecond / 1000d);
+
+            if (_tokens < 1)
+                return false;
+
+            _tokens -= 1;
+            return true;
         }
     }
 }

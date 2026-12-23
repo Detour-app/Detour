@@ -64,10 +64,10 @@ import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.jellemax.detour.R
 import com.jellemax.detour.data.CardData
@@ -295,7 +295,9 @@ fun TripCardShareDialog(trip: Trip, points: List<LatLon>?, onDismiss: () -> Unit
     val dark = darkOverride ?: isAppDarkTheme(themePref)
     val routeColorHex = RouteColors.hex(routeColor, dark)
 
-    val cardData = points?.let { pts -> remember(pts, fullRoute) { TripCardGeometry.build(trip, pts, full = fullRoute) } }
+    val cardData = points?.let { pts ->
+        remember(pts, fullRoute) { TripCardGeometry.build(trip, pts, full = fullRoute) }
+    }
     val rendered = cardData?.let {
         rememberTripCardBitmap(it, routeColorHex, dark = dark, trimmed = !fullRoute, layout = layout).value
     }
@@ -433,15 +435,40 @@ private fun TripCardContent(
                 .background(Brush.verticalGradient(listOf(backgroundTop, backgroundBottom))),
         ) {
             when (layout) {
-                CardLayout.STANDARD -> StandardCardContent(cardData, mapSnapshot, routeColor, backgroundTop, textColor, mutedColor, dark, trimmed)
-                CardLayout.MINIMAL -> MinimalCardContent(cardData, mapSnapshot, routeColor, backgroundTop, textColor, mutedColor)
-                CardLayout.POSTER -> PosterCardContent(cardData, mapSnapshot, routeColor, backgroundTop, textColor, mutedColor, dark, trimmed)
+                CardLayout.STANDARD -> StandardCardContent(
+                    cardData,
+                    mapSnapshot,
+                    routeColor,
+                    backgroundTop,
+                    textColor,
+                    mutedColor,
+                    dark,
+                    trimmed,
+                )
+                CardLayout.MINIMAL -> MinimalCardContent(
+                    cardData,
+                    mapSnapshot,
+                    routeColor,
+                    backgroundTop,
+                    textColor,
+                    mutedColor,
+                )
+                CardLayout.POSTER -> PosterCardContent(
+                    cardData,
+                    mapSnapshot,
+                    routeColor,
+                    backgroundTop,
+                    textColor,
+                    mutedColor,
+                    dark,
+                    trimmed,
+                )
             }
         }
     }
 }
 
-// Explicit fontSize throughout every layout below, not the bare Material
+// CardType sizes throughout every layout below, not the bare Material
 // type scale: this subtree is pinned to density=1f for a fixed-pixel export
 // (see rememberTripCardBitmap), which makes sp resolve 1:1 to px —
 // MaterialTheme.typography's values were calibrated for real screen density
@@ -479,17 +506,17 @@ private fun StandardCardContent(
         // Hero row: distance / duration / top speed, big and bold — the
         // three numbers someone actually screenshots a ride for.
         Row(Modifier.fillMaxWidth()) {
-            heroStat(
+            HeroStat(
                 stringResource(R.string.card_distance),
                 formatDistanceKm(trip.distanceMeters),
                 mutedColor, Modifier.weight(1f),
             )
-            heroStat(
+            HeroStat(
                 stringResource(R.string.card_duration),
                 formatDuration(trip.durationMs),
                 mutedColor, Modifier.weight(1f),
             )
-            heroStat(
+            HeroStat(
                 stringResource(R.string.card_top_speed),
                 formatSpeedKmh(trip.topSpeedMps),
                 mutedColor, Modifier.weight(1f),
@@ -537,25 +564,30 @@ private fun MinimalCardContent(
                 .padding(horizontal = 32.dp, vertical = 28.dp),
             verticalArrangement = Arrangement.spacedBy(24.dp),
         ) {
-            heroStat(
+            HeroStat(
                 stringResource(R.string.card_distance),
                 formatDistanceKm(trip.distanceMeters),
-                mutedColor, fontSize = 72.sp,
+                mutedColor, valueStyle = CardType.hero,
             )
-            heroStat(
+            HeroStat(
                 stringResource(R.string.card_duration),
                 formatDuration(trip.durationMs),
-                mutedColor, fontSize = 72.sp,
+                mutedColor, valueStyle = CardType.hero,
             )
-            heroStat(
+            HeroStat(
                 stringResource(R.string.card_top_speed),
                 formatSpeedKmh(trip.topSpeedMps),
-                mutedColor, fontSize = 72.sp,
+                mutedColor, valueStyle = CardType.hero,
             )
             SecondaryStatsRow(cardData, textColor, mutedColor, Modifier.padding(top = 8.dp))
         }
         Spacer(Modifier.weight(1f))
-        CardFooter(routeColor, textColor, mapSnapshot?.let { plainAttribution(it.raw) }, Modifier.padding(bottom = 36.dp))
+        CardFooter(
+            routeColor,
+            textColor,
+            mapSnapshot?.let { plainAttribution(it.raw) },
+            Modifier.padding(bottom = 36.dp),
+        )
     }
 }
 
@@ -576,7 +608,7 @@ private fun PosterCardContent(
     Column(Modifier.fillMaxSize().padding(40.dp)) {
         Text(
             trip.mode.label + " · " + formatDate(trip.startTimeMs),
-            fontSize = 40.sp,
+            style = cardText(CardType.posterTitle),
             fontWeight = FontWeight.Bold,
             color = textColor,
         )
@@ -601,7 +633,7 @@ private fun PosterCardContent(
             formatDuration(trip.durationMs),
             formatSpeedKmh(trip.topSpeedMps),
         ).joinToString(" · ")
-        Text(line, fontSize = 28.sp, fontWeight = FontWeight.SemiBold, color = mutedColor)
+        Text(line, style = cardText(CardType.summary), fontWeight = FontWeight.SemiBold, color = mutedColor)
         CardFooter(routeColor, textColor, mapSnapshot?.let { plainAttribution(it.raw) }, Modifier.padding(top = 24.dp))
     }
 }
@@ -725,17 +757,16 @@ private fun MapSnapshotDestinationDot(
 
 @Composable
 private fun CardEyebrow(trip: Trip, routeColor: Color, mutedColor: Color) {
-    // Route-color dot + "MODE · DATE", small and muted — the hero stat(s)
+    // Route-color dot + "Mode · date", small and muted — the hero stat(s)
     // below carry the card's visual weight, so this line only needs to
     // orient the reader, not compete with it.
     Row(verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(12.dp).background(routeColor, shape = CircleShape))
         Spacer(Modifier.width(12.dp))
         Text(
-            (trip.mode.label + " · " + formatDate(trip.startTimeMs)).uppercase(),
-            fontSize = 24.sp,
+            trip.mode.label + " · " + formatDate(trip.startTimeMs),
+            style = cardText(CardType.eyebrow),
             fontWeight = FontWeight.SemiBold,
-            letterSpacing = 2.sp,
             color = mutedColor,
         )
     }
@@ -746,7 +777,12 @@ private fun TrimmedCaption(mutedColor: Color, modifier: Modifier = Modifier) {
     // Design spec: "a small caption under the route" — this is what
     // actually lands in the exported PNG, distinct from the dialog's own
     // (pre-share) caption shown above the picker/checkbox.
-    Text(stringResource(R.string.card_trimmed), fontSize = 20.sp, color = mutedColor, modifier = modifier)
+    Text(
+        stringResource(R.string.card_trimmed),
+        style = cardText(CardType.label),
+        color = mutedColor,
+        modifier = modifier,
+    )
 }
 
 @Composable
@@ -759,7 +795,7 @@ private fun SecondaryStatsRow(cardData: CardData, textColor: Color, mutedColor: 
     Column(modifier) {
         Box(Modifier.fillMaxWidth().padding(bottom = 24.dp).height(1.dp).background(textColor.copy(alpha = 0.12f)))
         Row(horizontalArrangement = Arrangement.spacedBy(40.dp)) {
-            secondaryStats.forEach { (label, value) -> secondaryStat(stringResource(label), value, mutedColor) }
+            secondaryStats.forEach { (label, value) -> SecondaryStat(stringResource(label), value, mutedColor) }
         }
     }
 }
@@ -777,9 +813,9 @@ private fun CardFooter(
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
         Column {
-            Text("DETOUR", fontSize = 20.sp, fontWeight = FontWeight.Bold, letterSpacing = 3.sp, color = textColor.copy(alpha = 0.45f))
+            Text("DETOUR", style = cardText(CardType.wordmark), color = textColor.copy(alpha = 0.45f))
             if (!attribution.isNullOrBlank()) {
-                Text(attribution, fontSize = 12.sp, color = textColor.copy(alpha = 0.45f))
+                Text(attribution, style = cardText(CardType.attribution), color = textColor.copy(alpha = 0.45f))
             }
         }
         Box(Modifier.width(48.dp).height(4.dp).background(routeColor))
@@ -787,19 +823,25 @@ private fun CardFooter(
 }
 
 @Composable
-private fun heroStat(label: String, value: String, mutedColor: Color, modifier: Modifier = Modifier, fontSize: androidx.compose.ui.unit.TextUnit = 56.sp) {
+private fun HeroStat(
+    label: String,
+    value: String,
+    mutedColor: Color,
+    modifier: Modifier = Modifier,
+    valueStyle: TextStyle = CardType.heroDefault,
+) {
     Column(modifier) {
-        Text(label, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.5.sp, color = mutedColor)
+        Text(label, style = cardText(CardType.label), fontWeight = FontWeight.SemiBold, color = mutedColor)
         Spacer(Modifier.height(6.dp))
-        Text(value, fontSize = fontSize, fontWeight = FontWeight.Bold)
+        Text(value, style = cardText(valueStyle), fontWeight = FontWeight.Bold)
     }
 }
 
 @Composable
-private fun secondaryStat(label: String, value: String, mutedColor: Color) {
+private fun SecondaryStat(label: String, value: String, mutedColor: Color) {
     Column {
-        Text(label, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp, color = mutedColor)
+        Text(label, style = cardText(CardType.smallLabel), fontWeight = FontWeight.SemiBold, color = mutedColor)
         Spacer(Modifier.height(4.dp))
-        Text(value, fontSize = 30.sp, fontWeight = FontWeight.SemiBold)
+        Text(value, style = cardText(CardType.value), fontWeight = FontWeight.SemiBold)
     }
 }

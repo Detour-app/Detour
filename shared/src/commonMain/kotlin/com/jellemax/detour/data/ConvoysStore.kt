@@ -313,7 +313,11 @@ internal fun ConvoysState.cleared() = ConvoysState()
  * testable directly — see [ConvoysStore.resolveUnknown]'s own doc for why
  * an id is remembered rather than retried on every frame.
  */
-internal fun ConvoysState.unresolvedAfterIgnoring(ids: Set<RiderId>, known: Set<RiderId>, ignored: Set<RiderId>): Set<RiderId> =
+internal fun ConvoysState.unresolvedAfterIgnoring(
+    ids: Set<RiderId>,
+    known: Set<RiderId>,
+    ignored: Set<RiderId>,
+): Set<RiderId> =
     ids - known - ignored
 
 /**

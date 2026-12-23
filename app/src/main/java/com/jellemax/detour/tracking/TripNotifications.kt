@@ -41,7 +41,7 @@ class TripNotifications(private val service: Service) {
         val notification = NotificationCompat.Builder(service, CHANNEL_ID)
             .setContentTitle(title)
             .setContentText(badges.joinToString(", ") { it.title })
-            .setSmallIcon(android.R.drawable.btn_star_big_on)
+            .setSmallIcon(R.drawable.ic_stat_detour)
             .setContentIntent(
                 PendingIntent.getActivity(
                     service, 0, Intent(service, MainActivity::class.java),
@@ -78,7 +78,7 @@ class TripNotifications(private val service: Service) {
         val builder = NotificationCompat.Builder(service, CHANNEL_ID)
             .setContentTitle(service.getString(R.string.app_name))
             .setContentText(text)
-            .setSmallIcon(android.R.drawable.ic_menu_mylocation)
+            .setSmallIcon(R.drawable.ic_stat_detour)
             .setContentIntent(contentIntent)
             .setOngoing(true)
         // Ending a trip from the shade beats unlocking, finding the app, and

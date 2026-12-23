@@ -1,0 +1,14 @@
+# moto.json makes a track a fifth as attractive: a short farm track loses to a
+# paved lane only a little longer.
+grid: 50 50
+map:
+a---x---b
+|       |
+c-------d
+
+way axb highway=track tracktype=grade3 surface=gravel name=Farm
+way ac highway=unclassified name=Lane
+way cd highway=unclassified name=Lane
+way db highway=unclassified name=Lane
+
+route moto a -> b : exactly "a c d b"

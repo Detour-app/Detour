@@ -1,7 +1,10 @@
 package com.jellemax.detour.drive
 
-import kotlinx.datetime.Instant
+import kotlin.time.Instant
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.datetime.TimeZone
+import kotlinx.datetime.number
 import kotlinx.datetime.toLocalDateTime
 
 /**
@@ -10,7 +13,8 @@ import kotlinx.datetime.toLocalDateTime
  * stops asking when that allocation is spent. A rider who accepts the bill
  * turns the cap off in Settings.
  *
- * Pure: [grant] maps one [Usage] to the next, Settings persists it.
+ * Pure: [grant] maps one [Usage] to the next, Settings persists it. The
+ * [MutableStateFlow] overload applies it atomically for concurrent spenders.
  */
 object TrafficBudget {
 
@@ -23,7 +27,7 @@ object TrafficBudget {
 
     fun monthOf(nowMs: Long): Int {
         val d = Instant.fromEpochMilliseconds(nowMs).toLocalDateTime(TimeZone.UTC)
-        return d.year * 12 + (d.monthNumber - 1)
+        return d.year * 12 + (d.month.number - 1)
     }
 
     /**
@@ -36,5 +40,22 @@ object TrafficBudget {
         val used = if (usage.month == month) usage.count else 0
         val granted = if (unlimited) wanted else wanted.coerceAtMost((FREE_TIER - used).coerceAtLeast(0))
         return granted to Usage(month, used + granted)
+    }
+
+    /**
+     * [grant] applied to [usage] inside [updateAndGet]: the phone's and the
+     * head unit's traffic loops can spend at once, and a plain read-then-write
+     * would lose one's count and could grant both the last requests under the
+     * cap. Returns the winning run's grant and the usage it wrote.
+     */
+    fun grant(usage: MutableStateFlow<Usage>, wanted: Int, nowMs: Long, unlimited: Boolean): Pair<Int, Usage> {
+        var granted = 0
+        val next = usage.updateAndGet { current ->
+            grant(current, wanted, nowMs, unlimited).let { (g, after) ->
+                granted = g
+                after
+            }
+        }
+        return granted to next
     }
 }

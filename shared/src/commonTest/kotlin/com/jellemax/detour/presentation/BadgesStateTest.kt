@@ -49,8 +49,8 @@ class BadgesStateTest {
         assertEquals(listOf(BadgeKind.DISTANCE, BadgeKind.TOP_SPEED, BadgeKind.COVERAGE), kinds)
     }
 
-    @Test fun aGroupCarriesItsKindLabelUppercasedForTheSectionHeader() {
-        assertEquals("DISTANCE", mapped().groups.first().label)
+    @Test fun aGroupCarriesItsKindLabelAsTheSectionHeader() {
+        assertEquals("Distance", mapped().groups.first().label)
     }
 
     @Test fun kindsWithNoBadgesAreOmittedEntirelyRatherThanShownEmpty() {

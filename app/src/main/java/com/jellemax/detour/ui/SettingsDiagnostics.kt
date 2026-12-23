@@ -39,8 +39,7 @@ import kotlinx.coroutines.withContext
 /**
  * The #84 timing series: turn it on, and get it off the device.
  *
- * Its own file rather than another section in `SettingsScreen.kt`, which is
- * already past the 1000-line hard limit.
+ * Internal because `SettingsSpokeScreen` calls it from another file.
  *
  * The export is not a convenience. On a release install this file cannot be
  * read over adb at all — `run-as` refuses a non-debuggable package, `adbd`

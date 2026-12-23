@@ -2,7 +2,9 @@ package com.jellemax.detour.drive
 
 /**
  * The one platform seam [ConvoyRelay] runs against: opening a connection,
- * reading text frames off it, writing them back, and closing it again.
+ * reading frames off it, writing them back, and closing it again. Text frames
+ * carry the JSON protocol; binary frames carry push-to-talk voice only (see
+ * [RelayProtocol.buildVoiceFrame]).
  * Android implements this directly in Kotlin over OkHttp's `WebSocket`; iOS
  * implements it in Swift over `URLSessionWebSocketTask`.
  *
@@ -48,20 +50,29 @@ interface RelaySocket {
     suspend fun connect(bearer: String)
 
     /**
-     * Suspends for the next text frame. Returns `null` once the connection
-     * has closed with nothing further to deliver - the far end closed
-     * gracefully, or [close] was called to unblock this very call - so a
-     * caller can tell "closed" from "still open, nothing yet" without a
+     * Suspends for the next frame, text or binary. Returns `null` once the
+     * connection has closed with nothing further to deliver - the far end
+     * closed gracefully, or [close] was called to unblock this very call - so
+     * a caller can tell "closed" from "still open, nothing yet" without a
      * second signal. Throws for an abnormal failure (a reset connection, a
-     * timeout, a non-text frame) instead of also returning `null` for that,
-     * so [ConvoyRelay] can still tell a graceful close from one worth
-     * reporting through `lastError`.
+     * timeout) instead of also returning `null` for that, so [ConvoyRelay]
+     * can still tell a graceful close from one worth reporting through
+     * `lastError`.
+     *
+     * An implementation that does not take part in voice may skip binary
+     * frames and keep waiting for the next text one; it is never sent any
+     * unless its relay joined with `voiceCapable`.
      */
     @Throws(Exception::class)
-    suspend fun receive(): String?
+    suspend fun receive(): RelayFrame?
 
     /** Fire-and-forget; silently dropped if nothing is currently connected. */
     fun send(text: String)
+
+    /** [send] for a binary frame: fire-and-forget, silently dropped if
+     *  nothing is connected. Only voice goes out this way; an implementation
+     *  that never offers voice may make it a no-op. */
+    fun sendBinary(bytes: ByteArray)
 
     /**
      * Closes the current connection, if any, so a [receive] blocked on it
@@ -80,4 +91,18 @@ interface RelaySocket {
      * the exact shape of leak that becomes.
      */
     fun close()
+}
+
+/**
+ * One frame off a [RelaySocket]. Two concrete classes rather than one with
+ * two nullable fields, but kept to a constructor each, so a Swift
+ * implementation only ever has to build one (`RelayFrame.Text(text:)`).
+ */
+sealed class RelayFrame {
+    /** A JSON protocol frame, decoded by [RelayProtocol.decode]. */
+    data class Text(val text: String) : RelayFrame()
+
+    /** A binary voice frame, decoded by [RelayProtocol.parseVoiceFrame].
+     *  Not a data class: a `ByteArray` compares by reference. */
+    class Binary(val bytes: ByteArray) : RelayFrame()
 }

@@ -248,7 +248,10 @@ final class SpinModel: ObservableObject {
                     minutes: loopMinutes.map { KotlinFloat(value: $0) },
                     headingDeg: nil,
                     preferences: SettingsValues.shared.routePreferences,
-                    highwayRegex: mode.highwayRegex
+                    highwayRegex: mode.highwayRegex,
+                    // Kotlin default arguments do not reach Swift. Shared
+                    // LoopSpin adds its own recent-loop memory (#1137).
+                    avoid: []
                 )
             )
             routeResult = loop.route

@@ -116,7 +116,7 @@ object ReopenNotification {
             NotificationKind.UPDATE_INSTALLED,
             NOTIFICATION_ID,
             NotificationCompat.Builder(context, CHANNEL_ID)
-                .setSmallIcon(android.R.drawable.ic_popup_sync)
+                .setSmallIcon(R.drawable.ic_stat_detour)
                 .setContentTitle(context.getString(R.string.update_installed, BuildConfig.VERSION_NAME))
                 .setContentText(context.getString(R.string.update_installed_text))
                 .setContentIntent(open)

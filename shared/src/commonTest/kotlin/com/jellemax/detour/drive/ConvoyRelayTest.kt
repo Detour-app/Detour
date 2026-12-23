@@ -3,6 +3,8 @@ package com.jellemax.detour.drive
 import com.jellemax.detour.data.LatLon
 import com.jellemax.detour.data.RiderId
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
@@ -12,6 +14,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlin.test.Test
 import kotlin.time.measureTime
+import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
@@ -102,10 +105,14 @@ class ConvoyRelayTest {
      */
     private class FakeRelaySocket : RelaySocket {
         val sent = mutableListOf<String>()
+
+        /** Every frame sent, text and binary, in order: a binary frame is
+         *  recorded as [RelayFrame.Binary], a text one as [RelayFrame.Text]. */
+        val wire = mutableListOf<RelayFrame>()
         val connectCount = MutableStateFlow(0)
         var connectFailsWith: Exception? = null
         var lastBearer: String? = null
-        private var inbox = Channel<String>(Channel.UNLIMITED)
+        private var inbox = Channel<RelayFrame>(Channel.UNLIMITED)
 
         override suspend fun connect(bearer: String) {
             lastBearer = bearer
@@ -114,10 +121,15 @@ class ConvoyRelayTest {
             connectCount.update { it + 1 }
         }
 
-        override suspend fun receive(): String? = inbox.receiveCatching().getOrNull()
+        override suspend fun receive(): RelayFrame? = inbox.receiveCatching().getOrNull()
 
         override fun send(text: String) {
             sent += text
+            wire += RelayFrame.Text(text)
+        }
+
+        override fun sendBinary(bytes: ByteArray) {
+            wire += RelayFrame.Binary(bytes)
         }
 
         override fun close() {
@@ -125,7 +137,10 @@ class ConvoyRelayTest {
         }
 
         /** Delivers [text] as the next frame [receive] returns. */
-        suspend fun push(text: String) = inbox.send(text)
+        suspend fun push(text: String) = inbox.send(RelayFrame.Text(text))
+
+        /** Delivers [bytes] as the next frame, binary. */
+        suspend fun pushBinary(bytes: ByteArray) = inbox.send(RelayFrame.Binary(bytes))
     }
 
     // --- fixtures ---------------------------------------------------------
@@ -1350,5 +1365,177 @@ class ConvoyRelayTest {
 
         relay.stop()
         job.join()
+    }
+
+    // --- push-to-talk voice frames ---------------------------------------------
+
+    /** A downstream voice frame for [groupId] from [SENDER], carrying one
+     *  packet per entry in [packets] - what the relay forwards. */
+    private fun voiceDown(groupId: String, vararg packets: ByteArray): ByteArray {
+        val up = RelayProtocol.buildVoiceFrame(groupId, packets.toList())!!
+        val sender = RelayProtocol.uuidBytes(SENDER)!!
+        return up.copyOfRange(0, 17) + sender + up.copyOfRange(17, up.size)
+    }
+
+    private fun packet(n: Int) = byteArrayOf(0xF8.toByte(), n.toByte())
+
+    private fun FakeRelaySocket.binaryFrames() = wire.filterIsInstance<RelayFrame.Binary>()
+
+    /** Runs [relay] joined to [VOICE_CONVOY] against a fresh fake socket up to
+     *  `joined`, hands both to [block], then stops it. */
+    private suspend fun CoroutineScope.withLiveConvoy(
+        relay: ConvoyRelay,
+        block: suspend (FakeRelaySocket) -> Unit,
+    ) {
+        val socket = FakeRelaySocket()
+        relay.setConvoy(VOICE_CONVOY)
+        val job = launch { relay.run(socket, tokenSupplier()) }
+        socket.connectCount.first { it >= 1 }
+        socket.push(joinedFrame())
+        relay.connected.first { it }
+        block(socket)
+        relay.stop()
+        job.join()
+    }
+
+    @Test
+    fun aBinaryFrameForTheCurrentConvoyReachesVoicePackets() = testBody {
+        val relay = ConvoyRelay(voiceCapable = true)
+        withLiveConvoy(relay) { socket ->
+            // UNDISPATCHED so the collector has subscribed before the frame
+            // goes in: a SharedFlow does not replay to a late subscriber.
+            val received = async(start = CoroutineStart.UNDISPATCHED) { relay.voicePackets.first() }
+            socket.pushBinary(voiceDown(VOICE_CONVOY, packet(1), packet(2)))
+            val voice = received.await()
+            assertEquals(RiderId(SENDER), voice.riderId)
+            assertEquals(VOICE_CONVOY, voice.groupId)
+            assertEquals(2, voice.packets.size)
+            assertContentEquals(packet(2), voice.packets[1])
+        }
+    }
+
+    @Test
+    fun aBinaryFrameForAnotherGroupIsDropped() = testBody {
+        val relay = ConvoyRelay(voiceCapable = true)
+        withLiveConvoy(relay) { socket ->
+            val received = mutableListOf<IncomingVoice>()
+            val collector = launch(start = CoroutineStart.UNDISPATCHED) { relay.voicePackets.collect { received += it } }
+            socket.pushBinary(voiceDown(OTHER_CONVOY, packet(1)))
+            // A text frame behind it is the sync point: once its effect is
+            // visible, the binary frame ahead of it has been handled too.
+            socket.push(positionsFrame("bob", lat = 51.0, lon = 4.0))
+            relay.peers.first { it.isNotEmpty() }
+            assertTrue(received.isEmpty())
+            collector.cancel()
+        }
+    }
+
+    @Test
+    fun sendVoicePacketWithNoConvoySendsNothing() = testBody {
+        val relay = ConvoyRelay(voiceCapable = true)
+        val socket = FakeRelaySocket()
+        relay.setNotifyingCircles(setOf(OTHER_CONVOY))
+        val job = launch { relay.run(socket, tokenSupplier()) }
+        socket.connectCount.first { it >= 1 }
+        socket.push(joinedFrame())
+        relay.connected.first { it }
+
+        repeat(10) { relay.sendVoicePacket(packet(it)) }
+        relay.sendPttEnd()
+        assertTrue(socket.binaryFrames().isEmpty())
+
+        relay.stop()
+        job.join()
+    }
+
+    @Test
+    fun fivePacketsGoOutAsOneFrame() = testBody {
+        val relay = ConvoyRelay(voiceCapable = true)
+        withLiveConvoy(relay) { socket ->
+            relay.sendPttStart()
+            repeat(4) { relay.sendVoicePacket(packet(it)) }
+            assertTrue(socket.binaryFrames().isEmpty())
+            relay.sendVoicePacket(packet(4))
+
+            val frames = socket.binaryFrames()
+            assertEquals(1, frames.size)
+            val expected = RelayProtocol.buildVoiceFrame(VOICE_CONVOY, List(5) { packet(it) })!!
+            assertContentEquals(expected, frames.single().bytes)
+        }
+    }
+
+    @Test
+    fun aBatchThatWouldPassFourKibGoesOutEarly() = testBody {
+        val relay = ConvoyRelay(voiceCapable = true)
+        withLiveConvoy(relay) { socket ->
+            // Three 1200-byte packets fit (17 + 3 * 1202 = 3623); a fourth does not.
+            repeat(4) { relay.sendVoicePacket(ByteArray(1200) { 1 }) }
+            val frames = socket.binaryFrames()
+            assertEquals(1, frames.size)
+            assertEquals(3, RelayProtocol.parseVoiceFrame(frames.single().bytes.withSender())!!.packets.size)
+            assertTrue(frames.single().bytes.size <= RelayProtocol.MAX_VOICE_FRAME_BYTES)
+        }
+    }
+
+    @Test
+    fun pttEndFlushesLeftoversAsOneFrameBeforeThePttEnd() = testBody {
+        val relay = ConvoyRelay(voiceCapable = true)
+        withLiveConvoy(relay) { socket ->
+            relay.sendPttStart()
+            repeat(3) { relay.sendVoicePacket(packet(it)) }
+            relay.sendPttEnd()
+
+            val afterStart = socket.wire.dropWhile { (it as? RelayFrame.Text)?.text?.contains("ptt_start") != true }
+            assertEquals(3, afterStart.size, "ptt_start, one voice frame, ptt_end")
+            val flushed = afterStart[1] as RelayFrame.Binary
+            assertContentEquals(RelayProtocol.buildVoiceFrame(VOICE_CONVOY, List(3) { packet(it) })!!, flushed.bytes)
+            assertEquals(RelayProtocol.buildPttEnd(VOICE_CONVOY), (afterStart[2] as RelayFrame.Text).text)
+        }
+    }
+
+    @Test
+    fun pttEndWithNothingQueuedSendsNoEmptyFrame() = testBody {
+        val relay = ConvoyRelay(voiceCapable = true)
+        withLiveConvoy(relay) { socket ->
+            relay.sendPttStart()
+            repeat(5) { relay.sendVoicePacket(packet(it)) }
+            relay.sendPttEnd()
+            // The one full batch, and nothing for the empty remainder.
+            assertEquals(1, socket.binaryFrames().size)
+            assertEquals(RelayProtocol.buildPttEnd(VOICE_CONVOY), (socket.wire.last() as RelayFrame.Text).text)
+        }
+    }
+
+    @Test
+    fun voiceCapableAddsTheVoiceOptInToEveryJoinAndTheDefaultLeavesItOut() = testBody {
+        withLiveConvoy(ConvoyRelay(voiceCapable = true)) { socket ->
+            assertEquals(listOf(RelayProtocol.buildJoin(VOICE_CONVOY, voice = true)), socket.sent)
+            assertTrue(socket.sent.single().contains("\"voice\":\"opus1\""))
+        }
+        withLiveConvoy(ConvoyRelay()) { socket ->
+            assertEquals(listOf(RelayProtocol.buildJoin(VOICE_CONVOY)), socket.sent)
+            assertFalse(socket.sent.single().contains("voice"))
+        }
+    }
+
+    @Test
+    fun aTalkerWhosePttEndNeverCameIsClearedOnReconnect() = testBody {
+        val relay = ConvoyRelay(voiceCapable = true)
+        withLiveConvoy(relay) { socket ->
+            socket.push("""{"type":"ptt_start","user":"bob","groupId":"$VOICE_CONVOY"}""")
+            relay.talking.first { it.isNotEmpty() }
+            socket.close()
+            socket.connectCount.first { it >= 2 }
+            assertTrue(relay.talking.value.isEmpty())
+        }
+    }
+
+    private fun ByteArray.withSender(): ByteArray =
+        copyOfRange(0, 17) + RelayProtocol.uuidBytes(SENDER)!! + copyOfRange(17, size)
+
+    private companion object {
+        const val VOICE_CONVOY = "00112233-4455-6677-8899-aabbccddeeff"
+        const val OTHER_CONVOY = "99999999-4455-6677-8899-aabbccddeeff"
+        const val SENDER = "ffeeddcc-bbaa-9988-7766-554433221100"
     }
 }

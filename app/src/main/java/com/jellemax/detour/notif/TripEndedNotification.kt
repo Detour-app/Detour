@@ -58,7 +58,7 @@ object TripEndedNotification {
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setContentTitle(context.getString(R.string.app_name))
             .setContentText(context.getString(R.string.notif_trip_ended))
-            .setSmallIcon(android.R.drawable.ic_menu_mylocation)
+            .setSmallIcon(R.drawable.ic_stat_detour)
             // UPDATE_CURRENT is not cosmetic: the extra differs per trip, and a
             // PendingIntent reused under one request code keeps its *original*
             // extras, so without it the second auto-detected trip would open the

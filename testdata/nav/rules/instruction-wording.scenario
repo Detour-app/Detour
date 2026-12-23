@@ -1,0 +1,22 @@
+# What the rider is told: a left turn is "Turn left" onto the road's name,
+# straight on along the same name says nothing, and a new name straight on is
+# "Continue onto".
+# Known failure: #1212
+map:
+        a
+        |
+b---c---d---e---f
+        |
+        g
+
+way bc highway=residential name=High
+way cd highway=residential name=High
+way de highway=residential name=Market
+way ef highway=residential name=Market
+way da highway=residential name=Church
+way dg highway=residential name=Church
+
+route moto b -> a : says "Turn left onto Church"
+route moto b -> a : signs 0,-2,4
+route moto b -> c : signs 0,4
+route moto b -> f : known "#1212" says "Continue onto Market"

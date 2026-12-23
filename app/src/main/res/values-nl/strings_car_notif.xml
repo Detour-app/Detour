@@ -5,6 +5,7 @@
     <string name="car_nav_exit">Stoppen</string>
     <string name="car_nav_destination">Bestemming</string>
     <string name="car_nav_off_route">Van de route</string>
+    <string name="car_nav_simulation_started">Testrit: de route wordt gesimuleerd</string>
     <string name="car_nav_continue">Ga verder</string>
     <!-- car/SearchScreen.kt -->
     <string name="car_search_hint">Zoek een bestemming</string>
@@ -14,7 +15,10 @@
     <string name="car_waiting_for_location">Wachten op je locatie…</string>
     <!-- car/SpinScreen.kt -->
     <string name="car_spin_location_needed_title">Locatie nodig</string>
-    <string name="car_spin_location_needed_text">Open Detour één keer op je telefoon om locatietoegang te geven en kom dan terug.</string>
+    <string name="car_spin_location_needed_text">Detour heeft je locatie nodig om de kaart te tonen en je te begeleiden.</string>
+    <string name="car_spin_location_allow">Toestaan</string>
+    <string name="car_spin_location_check_phone">Kijk op je telefoon om locatietoegang te geven</string>
+    <string name="car_intent_route_failed">Kon geen route naar die plek starten</string>
     <string name="car_spin_radius">Straal: %1$d km</string>
     <string name="car_spin_radius_hint">Tik hieronder op de straalknop om ze te wijzigen</string>
     <string name="car_spin_spinning">Aan het draaien…</string>

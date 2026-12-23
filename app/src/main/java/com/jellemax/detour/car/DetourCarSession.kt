@@ -2,6 +2,8 @@ package com.jellemax.detour.car
 
 import android.content.Intent
 import android.content.res.Configuration
+import android.os.Handler
+import android.os.Looper
 import android.util.Log
 import androidx.car.app.AppManager
 import androidx.car.app.CarContext
@@ -35,7 +37,7 @@ class DetourCarSession : Session() {
      */
     private var renderer: CarMapRenderer? = null
 
-    /** The root screen, so a search opened by a NAVIGATE intent can still spin from it. */
+    /** The root screen, which every navigation intent is handed to. */
     private var home: SpinScreen? = null
 
     override fun onCreateScreen(intent: Intent): Screen {
@@ -55,30 +57,25 @@ class DetourCarSession : Session() {
         })
         toastConvoyGapAlerts()
         CarBreakRegroup.announce(this, carContext)
-        val home = SpinScreen(carContext, map)
-        this.home = home
-        // Cold start from "Navigate to X": home goes on the stack first and the
-        // search is returned, so the host shows the search on top and Back from
-        // it lands on home. (Returning home instead puts home above the search.)
-        val search = navigateSearch(intent, map, home) ?: return home
-        carContext.getCarService(ScreenManager::class.java).push(home)
-        return search
+        val spin = SpinScreen(carContext, map)
+        home = spin
+        // A cold start from "Navigate to X": the host's own intent, answered
+        // once the root screen exists. Posted, not launched: lifecycleScope is
+        // Main.immediate and would push onto a stack that is still empty.
+        navTarget(intent)?.let { target -> Handler(Looper.getMainLooper()).post { spin.handleNavTarget(target) } }
+        return spin
     }
 
     /**
-     * "Navigate to X" while the session is already running. Everything above
-     * home is popped first: a [NavScreen] left under the search keeps
-     * collecting fixes after it stops (old-route voice, the shared camera,
-     * its arrival pop), so a mid-route "Navigate to" would end up with two
-     * screens guiding at once. Popping destroys it, which ends its guidance.
+     * "Navigate to X" with Detour already running: back to the root and go.
+     * Everything above home is popped first: a [NavScreen] left underneath
+     * keeps collecting fixes after it stops, so two screens would guide at once.
      */
     override fun onNewIntent(intent: Intent) {
-        val map = renderer ?: return
-        val home = home ?: return
-        val search = navigateSearch(intent, map, home) ?: return
-        val screens = carContext.getCarService(ScreenManager::class.java)
-        screens.popToRoot()
-        screens.push(search)
+        val target = navTarget(intent) ?: return
+        val spin = home ?: return
+        carContext.getCarService(ScreenManager::class.java).popToRoot()
+        spin.handleNavTarget(target)
     }
 
     /** Head unit flipped day/night: the map style has to follow (the host
@@ -87,16 +84,34 @@ class DetourCarSession : Session() {
         renderer?.setDarkTheme(carContext.isDarkMode)
     }
 
-    /** The search a NAVIGATE intent opens, or null when [intent] is not one we should act on. */
-    private fun navigateSearch(intent: Intent, map: CarMapRenderer, home: SpinScreen): SearchScreen? {
-        val uri = intent.data?.takeIf { intent.action == CarContext.ACTION_NAVIGATE } ?: return null
-        if (CarNavHandOff.isEcho(uri)) {
-            // Our own hand-off came back: Detour is the car's navigation app, so
-            // there is nowhere else to send a route without turn data.
-            CarToast.makeText(carContext, R.string.car_handoff_no_other_app, CarToast.LENGTH_LONG).show()
+    /**
+     * The destination of a [CarContext.ACTION_NAVIGATE] intent, or null for any
+     * other intent and for the echo of our own handoff (see
+     * [CarNavIntent.handOff]). The echo and an intent naming no place are both
+     * said on screen, so neither looks like Detour ignoring the driver.
+     */
+    private fun navTarget(intent: Intent): CarNavTarget? {
+        if (intent.action != CarContext.ACTION_NAVIGATE) return null
+        val target = CarNavIntent.parse(intent.dataString)
+        Log.i(TAG, "navigation intent: ${if (target == null) "unreadable" else target::class.simpleName}")
+        if (target == null) {
+            toast(R.string.car_search_nothing_found)
             return null
         }
-        return SearchScreen(carContext, map, onSpin = { home.spin() }, geoUri = uri)
+        if (CarNavIntent.isOwnEcho(target)) {
+            // Detour is the car's navigation app, so there is nowhere else to
+            // send a route without turn data.
+            toast(R.string.car_handoff_no_other_app)
+            return null
+        }
+        return target
+    }
+
+    private fun toast(text: Int) {
+        runCatching {
+            carContext.getCarService(AppManager::class.java)
+                .showToast(carContext.getString(text), CarToast.LENGTH_LONG)
+        }.onFailure { Log.w(TAG, "navigation intent toast failed", it) }
     }
 
     /**

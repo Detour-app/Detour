@@ -33,8 +33,17 @@ object Flag {
      *  (#906). Off until a two-rider check passes; remove once it has been on for everyone. */
     val CONVOY_ALERTS = FlagDef("convoy-alerts", false)
 
-    val all: List<FlagDef> = listOf(SELFTEST, CONVOY_JOIN_LINK, CONVOY_ALERTS)
+    /** The hold-to-talk button and its microphone prompt in a convoy (#1185). Hearing the
+     *  others is not gated. Off until the production relay forwards voice (#1182) and a
+     *  two-rider check passes; remove once it has been on for everyone. */
+    val CONVOY_PTT = FlagDef("convoy-ptt", false)
+
+    val all: List<FlagDef> = listOf(SELFTEST, CONVOY_JOIN_LINK, CONVOY_ALERTS, CONVOY_PTT)
 }
+
+/** Whether [def] is on in these readings; its own default when they don't list it. For a
+ *  composable that collects [FeatureFlags.readings] rather than calling [FeatureFlags.isOn]. */
+fun List<FlagReading>.isOn(def: FlagDef): Boolean = firstOrNull { it.key == def.key }?.enabled ?: def.default
 
 /** Where a [FlagReading]'s value came from. */
 enum class FlagSource {
@@ -62,8 +71,9 @@ data class ServerFlag(val enabled: Boolean, val source: FlagSource)
  * Separate from [Features], which holds compiled kill switches no server can change. A flag
  * here is for a feature that ships off and is switched on from the backend.
  *
- * [Flag.CONVOY_JOIN_LINK] is the first flag read (#763). Android refreshes on start, sign-in and sign-out and lists the
- * flags in Diagnostics (#815, `refreshQuietly`); iOS's half is #816.
+ * [Flag.CONVOY_JOIN_LINK] is the first flag read (#763); [Flag.CONVOY_ALERTS] and [Flag.CONVOY_PTT]
+ * gate convoy notifications and the talk button. Android refreshes on start, sign-in and
+ * sign-out and lists the flags in Diagnostics (#815, `refreshQuietly`); iOS's half is #816.
  */
 object FeatureFlags {
 
@@ -98,7 +108,7 @@ object FeatureFlags {
      *  as its own default. */
     fun isOn(def: FlagDef): Boolean {
         ensureLoaded()
-        return _readings.value.firstOrNull { it.key == def.key }?.enabled ?: def.default
+        return _readings.value.isOn(def)
     }
 
     /** Drops the previous rider's values. Called from [Auth.resetAccountScopedStores]; the

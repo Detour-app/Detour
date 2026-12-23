@@ -136,7 +136,6 @@ internal fun NavigationDock(
                         route.timeMs?.let { formatDurationHistory(it) },
                     ).joinToString(" · ").ifEmpty { null }
                 },
-                onRespin = null,
             )
 
             val modeDescription = stringResource(R.string.nav_mode_selected, go.mode.label)

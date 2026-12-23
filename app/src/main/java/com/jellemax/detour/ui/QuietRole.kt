@@ -60,12 +60,12 @@ internal val QUIET_HIDDEN: List<String> = listOf(
 
 /** Pale land, soft water and parks, white roads; the dark variant keeps the same steps, lowered. */
 internal fun QuietRole.color(dark: Boolean): String = when (this) {
-    QuietRole.Land -> if (dark) "#1E1F21" else "#F4F3EF"
-    QuietRole.Water -> if (dark) "#25313A" else "#D3E0E8"
-    QuietRole.Green -> if (dark) "#222B24" else "#E1EADB"
-    QuietRole.Road -> if (dark) "#393B3F" else "#FFFFFF"
-    QuietRole.Casing -> if (dark) "#2B2C2F" else "#E3E1DB"
-    QuietRole.Town -> if (dark) "#8C8E92" else "#76766F"
+    QuietRole.Land -> if (dark) "#16180F" else "#F4F3EF"
+    QuietRole.Water -> if (dark) "#1E2622" else "#D3E0E8"
+    QuietRole.Green -> if (dark) "#1D2314" else "#E1EADB"
+    QuietRole.Road -> if (dark) "#383C2E" else "#FFFFFF"
+    QuietRole.Casing -> if (dark) "#101309" else "#E3E1DB"
+    QuietRole.Town -> if (dark) "#8F8872" else "#76766F"
 }
 
 /**

@@ -9,7 +9,7 @@ spacing implies — a 3-second gap replayed as 1 second reports triple speed. Th
 against the track's own timestamps so the replay reports the speed actually driven.
 
 The non-obvious half is the standstills. Detour's stored trace is decimated to 25 m
-(TripTrackingService.addTracePoint: `if (gap < 25.0) return`), so a wait at a traffic light
+(FogTraceRecorder.addTracePoint: `if (gap < 25.0) return`), so a wait at a traffic light
 is not a run of identical points — while the vehicle creeps under 25 m nothing is stored at
 all, and the stop survives only as one segment tens of seconds long covering barely more than
 25 m. Interpolating that segment linearly replays a stop as a steady crawl, which fails in

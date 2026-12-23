@@ -1,0 +1,12 @@
+// access=destination (also motor_vehicle=destination etc.): no through traffic.
+// GraphHopper 11's built-in car.json allows it like any road, so both profiles
+// merge this file in (#1209). A penalty, not a ban: a route that starts or ends
+// on such a road still uses it.
+//
+// Keep the dev and prod copies in sync. Changing this file means rebuilding the
+// graph — see docker/prod/README.md, "Rebuilding after a config change".
+{
+  "priority": [
+    { "if": "road_access == DESTINATION", "multiply_by": "0.1" }
+  ]
+}

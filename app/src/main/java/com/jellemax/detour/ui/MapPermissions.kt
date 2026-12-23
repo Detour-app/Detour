@@ -25,6 +25,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import com.jellemax.detour.audio.PushToTalk
 import com.jellemax.detour.data.Features
 import com.jellemax.detour.data.LatLon
 import com.jellemax.detour.data.Settings
@@ -93,11 +94,14 @@ internal fun rememberMapPermissions(
     // convoyConnected because the same socket also stays connected for a
     // circle's arrival notifications with no convoy joined at all (see
     // ConvoyLiveClient.setNotifyCircles), which needs no microphone.
-    // Features.pushToTalk: off means no talk button ever renders, so asking
-    // for the mic here would buy nothing this build (#154).
-    LaunchedEffect(convoyConnected, activeConvoyId) {
+    // Features.pushToTalk or Flag.CONVOY_PTT off, or a device that can't
+    // encode Opus (PushToTalk.canTalk), means no talk button ever renders, so
+    // asking for the mic here would buy nothing (#154, #1185). The flag is a
+    // key too: switched on mid-convoy, the ask happens then.
+    val pttOn = Features.pushToTalk && convoyPttOn() && PushToTalk.canTalk()
+    LaunchedEffect(convoyConnected, activeConvoyId, pttOn) {
         if (shouldRequestMic(
-                pushToTalkEnabled = Features.pushToTalk,
+                pushToTalkEnabled = pttOn,
                 convoyConnected = convoyConnected,
                 hasActiveConvoy = activeConvoyId != null,
                 micGranted = ContextCompat.checkSelfPermission(

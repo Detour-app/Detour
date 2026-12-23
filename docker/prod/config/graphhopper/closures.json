@@ -1,0 +1,14 @@
+// Roads closed by a conditional tag, e.g. motor_vehicle:conditional=no @ (Jan-Dec).
+// GraphHopper 11's built-in car.json ignores them. car_temporal_access is NO when
+// the restriction is in force on the day the graph is built (GraphHopper
+// evaluates the date once, at import), so a closure that only applies part of the
+// year follows the last graph rebuild (#1210). A road with no such tag reads
+// MISSING and is untouched.
+//
+// Keep the dev and prod copies in sync. Changing this file means rebuilding the
+// graph — see docker/prod/README.md, "Rebuilding after a config change".
+{
+  "priority": [
+    { "if": "car_temporal_access == NO", "multiply_by": "0" }
+  ]
+}

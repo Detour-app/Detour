@@ -69,6 +69,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
 import org.maplibre.android.maps.MapLibreMap
@@ -242,6 +244,24 @@ fun RouteEditorScreen(editing: SavedRoute?, onBack: () -> Unit, onSaved: () -> U
         }
     }
 
+    // Every new stop is snapped once, off motorways, tunnels, bridges and
+    // ferries, before it lands in `stops` (#1080): routed as a bare point it
+    // could snap to the road above or below. The mutex keeps rapid taps in
+    // the order they were made; `stops` and `mode` are read live, after the
+    // snap, so an edit made meanwhile is not overwritten. A failed snap
+    // appends the point as placed.
+    val stopSnap = remember { Mutex() }
+    fun appendStop(stop: RouteStop) {
+        scope.launch {
+            stopSnap.withLock {
+                val at = withContext(Dispatchers.IO) {
+                    RoutingClient.snapStop(serverConfig, stop.at, mode.ghProfile)
+                }
+                stops = stops + stop.copy(at = at)
+            }
+        }
+    }
+
     // Tap to append a stop. Registered once the map is ready; re-registering
     // on every stops change would leak listeners, so this reads `stops`
     // through the composable's own recomposition instead of capturing it —
@@ -251,7 +271,7 @@ fun RouteEditorScreen(editing: SavedRoute?, onBack: () -> Unit, onSaved: () -> U
     LaunchedEffect(mapLibreMap) {
         val map = mapLibreMap ?: return@LaunchedEffect
         map.addOnMapClickListener { ll ->
-            stops = stops + RouteStop(LatLon(ll.latitude, ll.longitude))
+            appendStop(RouteStop(LatLon(ll.latitude, ll.longitude)))
             true
         }
     }
@@ -423,7 +443,7 @@ fun RouteEditorScreen(editing: SavedRoute?, onBack: () -> Unit, onSaved: () -> U
                             result,
                             near = search.near,
                             onClick = {
-                                stops = stops + RouteStop(result.location, result.name)
+                                appendStop(RouteStop(result.location, result.name))
                                 searchQuery = ""
                                 keyboardController?.hide()
                             },

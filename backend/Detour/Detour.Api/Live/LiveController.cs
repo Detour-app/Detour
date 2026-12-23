@@ -35,9 +35,10 @@ public class LiveController(
     ILogger<LiveController> logger) : ControllerBase
 {
     /// <summary>
-    /// Large enough for the biggest frame the protocol defines (a bounded voice chunk), small
-    /// enough that a hostile client cannot make the server allocate on demand. Anything longer is
-    /// drained and dropped rather than buffered.
+    /// Large enough for the biggest JSON frame the protocol defines, small enough that a hostile
+    /// client cannot make the server allocate on demand. Anything longer is drained and dropped
+    /// rather than buffered. Voice frames have their own, tighter bound
+    /// (<see cref="DetourLimits.MaxVoiceFrameBytes"/>), checked after the read.
     /// </summary>
     private const int MaxFrameBytes = 32 * 1024;
 
@@ -99,13 +100,19 @@ public class LiveController(
             while (socket.State == WebSocketState.Open && !cancellationToken.IsCancellationRequested)
             {
                 var frame = await ReadFrameAsync(socket, buffer, cancellationToken);
-                if (frame is null)
+                if (frame is not { } read)
                     return;
 
-                if (frame.Length == 0)
+                if (read.Length == 0)
                     continue;
 
-                await DispatchAsync(connection, frame, cancellationToken);
+                // Branch before decoding: a binary frame read as UTF-8 would just fail to parse
+                // as JSON and vanish.
+                if (read.Type == WebSocketMessageType.Binary)
+                    HandleVoiceFrame(connection, buffer.AsSpan(0, read.Length));
+                else
+                    await DispatchAsync(
+                        connection, Encoding.UTF8.GetString(buffer, 0, read.Length), cancellationToken);
             }
         }
         finally
@@ -115,17 +122,18 @@ public class LiveController(
     }
 
     /// <summary>
-    /// Reads one whole message. Returns null once the peer closes, and an empty string for a
-    /// message that was closed, oversized, or otherwise not worth parsing — an over-long frame is
+    /// Reads one whole message into <paramref name="buffer"/>. Returns null once the peer closes,
+    /// and a zero length for a message that was oversized or empty — an over-long frame is
     /// drained off the wire so the stream stays framed, then discarded.
     /// </summary>
-    private static async Task<string?> ReadFrameAsync(
+    private static async Task<InboundFrame?> ReadFrameAsync(
         WebSocket socket,
         byte[] buffer,
         CancellationToken cancellationToken)
     {
         var length = 0;
         var oversized = false;
+        WebSocketMessageType type;
 
         while (true)
         {
@@ -143,6 +151,8 @@ public class LiveController(
             if (result.MessageType == WebSocketMessageType.Close)
                 return null;
 
+            type = result.MessageType;
+
             if (!oversized)
                 length += result.Count;
 
@@ -154,11 +164,10 @@ public class LiveController(
                 oversized = true;
         }
 
-        if (oversized)
-            return string.Empty;
-
-        return Encoding.UTF8.GetString(buffer, 0, length);
+        return new InboundFrame(type, oversized ? 0 : length);
     }
+
+    private readonly record struct InboundFrame(WebSocketMessageType Type, int Length);
 
     /// <summary>
     /// Handles one frame in its own dependency-injection scope.
@@ -224,9 +233,16 @@ public class LiveController(
                 await HandleRegroupPinAsync(scope.ServiceProvider, connection, root, cancellationToken);
                 break;
 
-                // Voice (ptt_start / ptt_audio / ptt_end) is deliberately unhandled: the frames are
-                // accepted off the wire and dropped, exactly as any unknown type is, so a client that
-                // still sends them stays connected and everything else keeps working.
+            case LiveFrameTypes.PttStart:
+                await HandlePttStartAsync(scope.ServiceProvider, connection, root, cancellationToken);
+                break;
+
+            case LiveFrameTypes.PttEnd:
+                HandlePttEnd(connection, root);
+                break;
+
+                // Anything else — including the retired JSON `ptt_audio` — is dropped, so a client
+                // that sends it stays connected and everything else keeps working.
         }
     }
 
@@ -251,6 +267,11 @@ public class LiveController(
         }
 
         connection.Join(groupId);
+
+        // Opt-in is per socket, not per group: a client either can play binary voice or it can't.
+        if (TryReadString(frame, "voice", out var voice) && voice == LiveFrameTypes.VoiceOpus1)
+            connection.OptIntoVoice();
+
         connection.Enqueue(new LiveMessage(new JoinedFrame(groupId)));
 
         // A pin is a standing instruction, not an event: a rider joining late, or back from a
@@ -398,6 +419,54 @@ public class LiveController(
             await AcceptedMemberIdsAsync(services, group.Id, connection.UserId, cancellationToken),
             group.Id,
             pin);
+    }
+
+    /// <summary>
+    /// Opens a talk session: one database check here, none per voice frame after it. Everything
+    /// refused — a circle, a non-member, a socket that never opted into voice — is dropped rather
+    /// than answered with <c>error</c>, which a client closes its socket on. The non-opted-in case
+    /// matters in the field: the shipped iOS app has a talk button that sends <c>ptt_start</c>
+    /// with no audio behind it.
+    /// </summary>
+    private async Task HandlePttStartAsync(
+        IServiceProvider services,
+        LiveConnection connection,
+        JsonElement frame,
+        CancellationToken cancellationToken)
+    {
+        if (!connection.VoiceOptIn)
+            return;
+
+        var group = await RequireGroupAsync(
+            services, connection, frame, kind => kind.AllowsVoice, cancellationToken);
+        if (group is null)
+            return;
+
+        var members = group.Members.Where(m => m.IsAccepted).Select(m => m.UserId).ToHashSet();
+        relay.StartTalk(connection, new TalkSession(group.Id, members));
+    }
+
+    private void HandlePttEnd(LiveConnection connection, JsonElement frame)
+    {
+        if (TryReadGuid(frame, "groupId", out var groupId))
+            relay.EndTalk(connection, groupId);
+    }
+
+    /// <summary>
+    /// Forwards one binary voice frame to the talker's open session. No database work and no
+    /// logging, per frame or otherwise: anything malformed, over budget, or for a convoy the
+    /// socket is not talking in is dropped silently and the socket stays open. Nothing is stored.
+    /// </summary>
+    private void HandleVoiceFrame(LiveConnection connection, ReadOnlySpan<byte> frame)
+    {
+        if (!connection.TryTakeVoiceBudget()
+            || connection.Talk is not { } session
+            || !VoiceFrame.TryParse(frame, out var groupId, out var packets)
+            || groupId != session.GroupId)
+            return;
+
+        relay.PublishVoice(
+            connection.UserId, session, VoiceFrame.Relay(groupId, connection.UserId, packets));
     }
 
     /// <summary>

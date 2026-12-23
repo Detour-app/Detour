@@ -1,12 +1,12 @@
 package com.jellemax.detour.ui
 
 import com.jellemax.detour.data.LatLon
+import com.jellemax.detour.data.NavEngine
 import com.jellemax.detour.data.RouteCandidate
 import com.jellemax.detour.data.RouteResult
 import com.jellemax.detour.map.CameraAuthority
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -84,9 +84,9 @@ class MapScreenStateTest {
         val s = MapScreenState(SpinResult(destination = work, vias = listOf(store, bakery)), null)
         val line = (0..60).map { LatLon(52.0, 5.0 + it * 0.005) }
 
-        s.followPlanned(line, LatLon(52.0, 5.0))
+        s.followRoute(line, LatLon(52.0, 5.0))
         assertEquals(listOf(store, bakery), s.vias)
-        s.followPlanned(line, LatLon(52.0, 5.15))
+        s.followRoute(line, LatLon(52.0, 5.15))
         assertEquals(listOf(bakery), s.vias)
     }
 
@@ -97,10 +97,11 @@ class MapScreenStateTest {
         val s = MapScreenState(SpinResult(destination = work, vias = listOf(store)), null)
         val line = (0..60).map { LatLon(52.0, 5.0 + it * 0.005) }
 
-        (0..30).forEach { s.followPlanned(line, LatLon(52.0, 5.0 + it * 0.005)) }
+        (0..30).forEach { s.followRoute(line, LatLon(52.0, 5.0 + it * 0.005)) }
         assertTrue(s.vias.isEmpty())
-        assertNotNull(s.followPlanned(line, LatLon(52.0, 5.155)))
-        assertNull("a fresh line with no stops left is placed globally", s.followPlanned(line.toList(), work))
+        assertTrue(s.followRoute(line, LatLon(52.0, 5.155)).meters > 0.0)
+        assertEquals("a fresh line starts over from its first point", 0.0,
+            s.followRoute(line.toList(), LatLon(52.0, 5.0)).meters, 1.0)
     }
 
     private fun routeOn(line: List<LatLon>) =
@@ -126,15 +127,14 @@ class MapScreenStateTest {
         val s = MapScreenState(SpinResult(destination = out.first(), vias = listOf(out.last())), null)
         s.route = routeOn(line)
 
-        (0..34).forEach { s.followPlanned(line, line[it]) }
+        (0..34).forEach { s.followRoute(line, line[it]) }
         assertTrue(s.vias.isEmpty())
-        val before = s.followPlanned(line, line[34])!!.meters
+        val before = s.followRoute(line, line[34]).meters
 
         val r = rebuilt(s)
         assertEquals(before, r.viaRide!!.along.meters, 1.0)
-        val after = r.followPlanned(line, line[36])
-        assertNotNull("a rebuilt screen past the last stop stays on the forward ride", after)
-        assertTrue("the ride went on from the way back, not from home", after!!.meters > before)
+        val after = r.followRoute(line, line[36])
+        assertTrue("the ride went on from the way back, not from home", after.meters > before)
     }
 
     /** #736: rebuilt with a stop still ahead, the stops already passed stay
@@ -147,11 +147,11 @@ class MapScreenStateTest {
         val s = MapScreenState(SpinResult(destination = out.first(), vias = listOf(out.last(), corner)), null)
         s.route = routeOn(line)
 
-        (0..22).forEach { s.followPlanned(line, line[it]) }
+        (0..22).forEach { s.followRoute(line, line[it]) }
         assertEquals(listOf(corner), s.vias)
 
         val r = rebuilt(s)
-        r.followPlanned(line, line[23])
+        r.followRoute(line, line[23])
         assertEquals("the corner on the way back is still ahead", listOf(corner), r.vias)
     }
 
@@ -160,7 +160,7 @@ class MapScreenStateTest {
         val line = (0..60).map { LatLon(52.0, 5.0 + it * 0.005) }
         val s = MapScreenState(SpinResult(destination = work, vias = listOf(store)), null)
         s.route = routeOn(line)
-        s.followPlanned(line, line[1])
+        s.followRoute(line, line[1])
         s.route = routeOn(line.map { LatLon(52.001, it.lon) })
 
         assertNull(rebuilt(s).viaRide)
@@ -221,11 +221,65 @@ class MapScreenStateTest {
         val out = (0..30).map { LatLon(52.0, 5.0 + it * 0.005) }
         val line = out + out.reversed().drop(1)
 
-        val first = s.followPlanned(line, LatLon(52.0, 5.0))
-        assertNotNull("#921: a closed line is not left to the global snap", first)
-        assertEquals(0.0, first!!.meters, 1.0)
-        val mid = s.followPlanned(line, LatLon(52.0, 5.05))!!
+        val first = s.followRoute(line, LatLon(52.0, 5.0))
+        assertEquals(0.0, first.meters, 1.0)
+        val mid = s.followRoute(line, LatLon(52.0, 5.05))
         assertTrue("still on the way out", mid.meters < first.lineMeters / 2)
-        assertNull("an open line is still placed globally", s.followPlanned(out, LatLon(52.0, 5.05)))
+    }
+
+    /** A plain line, no stops, open at the end, in 30 steps of ~340 m. */
+    private val road = (0..30).map { LatLon(52.0, 5.0 + it * 0.005) }
+
+    /** #1200: an A→B line out along a road and part of the way back, which
+     *  does not end where it starts, has no stops and so was left to the
+     *  global snap, which put a rider on the way out on the way back. */
+    @Test
+    fun anOpenOutAndBackLineIsPlacedOnTheWayOut() {
+        val s = MapScreenState(SpinResult(), null)
+        // The way back 4 m north of the way out, and the fixes 3 m north: GPS
+        // scatter that leaves every fix nearer the way back.
+        val line = road + road.reversed().drop(1).take(15).map { LatLon(52.00004, it.lon) }
+        val outMeters = NavEngine.lengthMeters(road)
+
+        (0..20).forEach { s.followRoute(line, LatLon(52.00003, road[it].lon)) }
+        val at = s.followRoute(line, LatLon(52.00003, road[20].lon)).meters
+        assertTrue("$at m: on the way out, not the way back", at < outMeters)
+    }
+
+    /** Joining a line part-way: the first fix is not near its first point,
+     *  and the rider is placed where they are, not held at metre zero. */
+    @Test
+    fun aRiderJoiningALinePartWayIsPlacedWhereTheyAre() {
+        val s = MapScreenState(SpinResult(), null)
+        val joined = s.followRoute(road, road[20])
+        assertEquals(joined.lineMeters * 20 / 30, joined.meters, 5.0)
+    }
+
+    /** Off the line by more than the off-route bound, the rider has made no
+     *  progress along it; back on it further on, they are picked up there. */
+    @Test
+    fun aRiderOffTheLineIsHeldThenPickedUpFurtherOn() {
+        val s = MapScreenState(SpinResult(), null)
+        (0..10).forEach { s.followRoute(road, road[it]) }
+        val before = s.followRoute(road, road[10]).meters
+
+        val off = s.followRoute(road, LatLon(52.003, road[14].lon))
+        assertEquals("300 m off the line is no progress", before, off.meters, 1.0)
+        val back = s.followRoute(road, road[18])
+        assertEquals(before * 18 / 10, back.meters, 5.0)
+    }
+
+    /** A reroute is a new line from the rider: the ride on the old one is
+     *  not carried over, and the new one starts at its own first point. */
+    @Test
+    fun aRerouteStartsTheNewLineFromItsFirstPoint() {
+        val s = MapScreenState(SpinResult(), null)
+        (0..20).forEach { s.followRoute(road, road[it]) }
+        assertTrue(s.followRoute(road, road[20]).meters > 0.0)
+
+        val fresh = road.subList(20, road.size).map { LatLon(it.lat, it.lon) }
+        val on = s.followRoute(fresh, road[20])
+        assertEquals(0.0, on.meters, 1.0)
+        assertTrue("the ride is on the new line", s.viaRide!!.line === fresh)
     }
 }

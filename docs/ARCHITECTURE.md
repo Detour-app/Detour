@@ -149,10 +149,10 @@ Two consequences worth knowing before you deploy:
 The live relay is a single WebSocket at `/api/live`, shared by convoys and
 circles. Convoy positions are relayed between open sockets and **never written
 down**; a circle keeps exactly one row per member — the latest fix, overwritten
-in place, no history and no trail. Push-to-talk frames are accepted off the wire
-and dropped: voice is deferred, not broken, and will come back as Opus over
-binary frames rather than the raw PCM base64'd into JSON that cost roughly
-40 KB/s per talker per listener. The wire format of every frame is
+in place, no history and no trail. Push-to-talk is relayed the same way, as
+Opus packets in binary frames, never stored or logged; it replaces the raw PCM
+base64'd into JSON that cost roughly 40 KB/s per talker per listener. The wire
+format of every frame is
 [docs/CIRCLES_AND_CONVOYS.md](CIRCLES_AND_CONVOYS.md).
 
 Behind a proxy, **name the proxy** — set `ForwardedHeaders__KnownNetworks` or

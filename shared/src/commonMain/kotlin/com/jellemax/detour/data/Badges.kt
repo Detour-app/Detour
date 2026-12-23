@@ -107,9 +107,11 @@ object BadgeStore {
      * The four trip-derived fields come from [RiderTotals], which keeps them as
      * a running record. This used to fold every trip in `trips.json` on every
      * call, at six call sites, for numbers that change one trip at a time
-     * (#83). The two coverage-derived fields are still counted from [coverage]
-     * here, because `Coverage.compute()` already caches its own result and a
-     * second copy would be a second thing to invalidate.
+     * (#83). Best coverage is still read from [coverage] here, because
+     * `Coverage.compute()` already caches its own result and a second copy would
+     * be a second thing to invalidate. The visited count goes through
+     * [VisitedMunicipalities], which keeps every id once seen, so a shrunken
+     * boundary cache cannot lower it (#1164).
      *
      * Still **non-suspending, and still blocks on disk** — Swift calls this
      * straight through. See [RiderTotals.current].
@@ -123,7 +125,7 @@ object BadgeStore {
             topSpeedKmh = totals.topSpeedMps * 3.6,
             longestTripMeters = totals.longestTripMeters,
             maxLeanDeg = totals.maxLeanDeg,
-            municipalitiesVisited = coverage.count { it.exploredCells > 0 },
+            municipalitiesVisited = VisitedMunicipalities.record(coverage),
             bestCoveragePercent = coverage.maxOfOrNull { it.percent } ?: 0.0,
             tripCount = totals.tripCount,
         )

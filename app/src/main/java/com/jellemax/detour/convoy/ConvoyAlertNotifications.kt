@@ -123,7 +123,7 @@ internal object ConvoyAlertNotifications {
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setContentTitle(context.getString(R.string.convoy_channel))
             .setContentText(text)
-            .setSmallIcon(android.R.drawable.ic_menu_mylocation)
+            .setSmallIcon(R.drawable.ic_stat_detour)
             .setContentIntent(open)
             .setAutoCancel(true)
             .build()
