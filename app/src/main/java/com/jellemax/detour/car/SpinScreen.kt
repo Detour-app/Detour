@@ -284,7 +284,9 @@ class SpinScreen(
     private fun routePending() {
         val place = pendingPlace ?: return
         if (myLocation == null) {
+            errorText = carContext.getString(R.string.car_waiting_for_location)
             fetchLocation()
+            invalidate()
             return
         }
         pendingPlace = null
@@ -482,6 +484,8 @@ class SpinScreen(
             return
         }
         starting = true
+        errorText = null
+        invalidate()
         lifecycleScope.launch {
             val started = try {
                 val config = withContext(Dispatchers.IO) { RoutingServer.load() }

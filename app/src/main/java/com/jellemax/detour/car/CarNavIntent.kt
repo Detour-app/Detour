@@ -37,6 +37,9 @@ internal object CarNavIntent {
     @Volatile
     private var handedOffAtMs: Long = Long.MIN_VALUE / 2
 
+    @Volatile
+    private var handedOffTo: LatLon? = null
+
     /**
      * Hands [dest] to whatever navigation app the head unit picks — the
      * fallback when our own route has no turn data. Since this app now answers
@@ -44,12 +47,17 @@ internal object CarNavIntent {
      * session drop that echo instead of looping.
      */
     fun handOff(carContext: CarContext, dest: LatLon) {
+        handedOffTo = dest
         handedOffAtMs = SystemClock.elapsedRealtime()
         val uri = Uri.parse("geo:${dest.lat},${dest.lon}?q=${dest.lat},${dest.lon}")
         carContext.startCarApp(Intent(CarContext.ACTION_NAVIGATE, uri))
     }
 
-    fun isOwnEcho(): Boolean = SystemClock.elapsedRealtime() - handedOffAtMs < OWN_HANDOFF_ECHO_MS
+    /** True when [target] is the place [handOff] just sent, delivered back to
+     *  us. Another place inside the window is a new request and is taken. */
+    fun isOwnEcho(target: CarNavTarget): Boolean =
+        target is CarNavTarget.Place && target.at == handedOffTo &&
+            SystemClock.elapsedRealtime() - handedOffAtMs < OWN_HANDOFF_ECHO_MS
 
     private val coords = Regex("""^\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*(?:\((.*)\))?\s*$""")
 
