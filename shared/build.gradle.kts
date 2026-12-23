@@ -7,7 +7,10 @@ plugins {
 kotlin {
     android {
         namespace = "com.jellemax.detour.shared"
-        compileSdk = 37
+        // 37.1: compose-bom 2026.12.00 (#1256) refuses to build against 37.0.
+        compileSdk {
+            version = release(37) { minorApiLevel = 1 }
+        }
         minSdk = 26
         // The JVM tests under src/androidHostTest (real filesystem, no device).
         withHostTest {}
