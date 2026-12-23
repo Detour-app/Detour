@@ -224,7 +224,8 @@ object TraceStore {
         val current = rawLines()
         val kept = withoutWindow(current, fromMs, toMs)
         if (kept == current) return
-        accountFile(FILE_NAME).writeText(if (kept.isEmpty()) "" else kept.joinToString("\n", postfix = "\n"))
+        val file = accountFile(FILE_NAME)
+        if (kept.isEmpty()) file.writeText("") else file.writeLines(kept)
         _version.value++
     }
 
@@ -308,11 +309,10 @@ object TraceStore {
     fun replaceLines(lines: List<String>, uploaded: Set<String>) {
         val t = Perf.start()
         val kept = withUnsynced(lines, uploaded, rawLines())
-        val text = kept.joinToString("\n", postfix = "\n")
-        accountFile(FILE_NAME).writeText(text)
+        accountFile(FILE_NAME).writeLines(kept)
         _version.value++
         Perf.end(t, "TraceStore.replaceLines") {
-            listOf("segments" to kept.size, "bytes" to text.length)
+            listOf("segments" to kept.size, "bytes" to kept.sumOf { it.length + 1 })
         }
     }
 
