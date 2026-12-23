@@ -137,6 +137,14 @@ docker compose -f docker/dev/docker-compose.yml rm -sf keycloak db keycloak-db
 docker volume rm detour-dev_postgres-data detour-dev_keycloak-db-data
 ```
 
+A `tools/dev-rig` stack keeps its own volumes under `detour-rig`. Reset those the
+same way; the next `up.sh` reloads the road data:
+
+```bash
+tools/dev-rig/down.sh
+docker volume rm -f detour-rig_postgres-data detour-rig_keycloak-db-data
+```
+
 The API connects as `detour`, not as the superuser. That role owns the `detour`
 schema and nothing else — it cannot create databases, reach other databases, or
 install extensions. The init script that creates it runs once, on an empty data
