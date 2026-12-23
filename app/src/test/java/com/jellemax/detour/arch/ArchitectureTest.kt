@@ -144,7 +144,7 @@ class ArchitectureTest {
             // independent prefs with no second owner to hand a slice to yet
             // +11: #977 notificationsEnabled (flow, load, setter), same bag; the
             // policy it feeds lives in NotificationGate.kt
-            "shared/src/commonMain/kotlin/com/jellemax/detour/data/Settings.kt" to 1020,
+            "shared/src/commonMain/kotlin/com/jellemax/detour/data/Settings.kt" to 1019,
         )
         assertUnderLimit(1000, pinned, files.associate { it.rel to it.text.count { c -> c == '\n' } })
     }
