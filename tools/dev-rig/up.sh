@@ -80,13 +80,36 @@ else
 fi
 PBF_MD5="$(md5sum "$PBF" | cut -d' ' -f1)"
 
+# GraphHopper and the speed-limit importer read numeric maxspeed, not
+# maxspeed:type, so both get a copy of the extract with the Belgian types
+# resolved (#1211), as self-hosting does.
+RESOLVED="$DATA/osm/region.resolved.osm.pbf"
+RESOLVER_MD5="$(cat "$REPO/docker/prod/scripts/resolve_maxspeed.py" "$REPO/docker/prod/scripts/requirements-maxspeed.txt" | md5sum | cut -d' ' -f1)"
+RESOLVE_KEY="$PBF_MD5 $RESOLVER_MD5"
+if [ -s "$RESOLVED" ] && [ "$(cat "$DATA/osm/resolved-key" 2>/dev/null)" = "$RESOLVE_KEY" ]; then
+    log "maxspeed: extract already resolved, skipping"
+else
+    log "maxspeed: resolving maxspeed:type in the extract"
+    docker run --rm \
+        -v "$REPO/docker/prod/scripts:/scripts:ro" \
+        -v "$DATA/osm:/osm" \
+        -v "${PROJECT}_pip-cache:/root/.cache/pip" \
+        -e PIP_DISABLE_PIP_VERSION_CHECK=1 \
+        --user 0:0 \
+        python:3.12-bookworm sh -c "
+            pip install -q --root-user-action=ignore -r /scripts/requirements-maxspeed.txt &&
+            python3 -I /scripts/resolve_maxspeed.py /osm/region.osm.pbf /osm/region.resolved.osm.pbf &&
+            chown $(id -u):$(id -g) /osm/region.resolved.osm.pbf"
+    printf '%s\n' "$RESOLVE_KEY" > "$DATA/osm/resolved-key"
+fi
+
 # --- 2. GraphHopper config ---------------------------------------------------
 # The repo's dev config with only datareader.file rewritten, regenerated every
 # run so it can never drift from docker/dev/config/graphhopper/config.yml.
 GH_CFG="$DATA/graphhopper-config.yml"
-sed 's|^\(  datareader\.file:\).*|\1 /osm/region.osm.pbf|' \
+sed 's|^\(  datareader\.file:\).*|\1 /osm/region.resolved.osm.pbf|' \
     "$REPO/docker/dev/config/graphhopper/config.yml" > "$GH_CFG"
-grep -q '^  datareader.file: /osm/region.osm.pbf$' "$GH_CFG" \
+grep -q '^  datareader.file: /osm/region.resolved.osm.pbf$' "$GH_CFG" \
     || die "could not rewrite datareader.file in the dev GraphHopper config — has its layout changed?"
 # The app's avoid rules read these three (#586); a graph without them answers
 # a request naming one with HTTP 400. Fail here rather than in the app.
@@ -98,7 +121,7 @@ done
 # A graph is keyed to the extract and the config. When either changed since it
 # was built, drop the volume so GraphHopper rebuilds instead of serving a stale
 # graph (it loads whatever is in /graph and never re-reads the extract).
-GRAPH_KEY="$PBF_MD5 $(md5sum "$GH_CFG" "$REPO/docker/dev/config/graphhopper/moto.json" "$REPO/docker/dev/config/graphhopper/destination.json" "$REPO/docker/dev/config/graphhopper/closures.json" | cut -d' ' -f1 | tr '\n' ' ')"
+GRAPH_KEY="$PBF_MD5 $RESOLVER_MD5 $(md5sum "$GH_CFG" "$REPO/docker/dev/config/graphhopper/moto.json" "$REPO/docker/dev/config/graphhopper/destination.json" "$REPO/docker/dev/config/graphhopper/closures.json" | cut -d' ' -f1 | tr '\n' ' ')"
 if [ -f "$DATA/graph-key" ] && [ "$(cat "$DATA/graph-key")" != "$GRAPH_KEY" ]; then
     log "graphhopper: extract or config changed — dropping the old graph"
     compose rm -sf graphhopper >/dev/null
@@ -118,10 +141,10 @@ compose up -d graphhopper
 # --- 4. Importers ------------------------------------------------------------
 # Run in a throwaway python container so the host needs no pyosmium. The
 # full image, not -slim: pyosmium's wheel links libexpat, which -slim lacks. Each
-# output is regenerated only when it is missing or older than the extract.
-run_importer() {  # <tool-dir> <out-name>
-    local tool="$1" out="$DATA/import/$2.json"
-    if [ -s "$out" ] && [ "$out" -nt "$PBF" ]; then
+# output is regenerated only when it is missing or older than the file it reads.
+run_importer() {  # <tool-dir> <out-name> [extract]
+    local tool="$1" out="$DATA/import/$2.json" src="${3:-$PBF}"
+    if [ -s "$out" ] && [ "$out" -nt "$src" ]; then
         echo "  $2.json: up to date"
         return
     fi
@@ -135,7 +158,7 @@ run_importer() {  # <tool-dir> <out-name>
         --user 0:0 \
         python:3.12-bookworm sh -c "
             pip install -q --root-user-action=ignore -r /tool/requirements.txt &&
-            python3 -I /tool/osm_import.py /osm/region.osm.pbf --region '$RIG_REGION' --out /out/$2.json.part &&
+            python3 -I /tool/osm_import.py /osm/${src##*/} --region '$RIG_REGION' --out /out/$2.json.part &&
             chown $(id -u):$(id -g) /out/$2.json.part" \
         >/dev/null
     mv "$out.part" "$out"
@@ -143,7 +166,7 @@ run_importer() {  # <tool-dir> <out-name>
 log "importers: extracting roads, POIs and speed limits from $RIG_REGION"
 run_importer roads-importer roads
 run_importer poi-importer pois
-run_importer speedlimit-importer speedlimits
+run_importer speedlimit-importer speedlimits "$RESOLVED"
 
 # --- 5. Load into the LOCAL API ---------------------------------------------
 # `compose exec` into this project's own api container — never a remote host.

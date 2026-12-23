@@ -21,12 +21,13 @@ tools/dev-rig/down.sh --purge         # stop it and delete everything it downloa
 | Step | What | Cold | Warm |
 | --- | --- | --- | --- |
 | 1 | Downloads the extract (Luxembourg by default) into `docker/dev/data/rig/osm/`, md5-checked against Geofabrik | ~45 MB | skipped |
-| 2 | Writes `docker/dev/data/rig/graphhopper-config.yml`: `docker/dev/config/graphhopper/config.yml` with only `datareader.file` changed, and fails if `toll`, `surface` or `road_environment` are missing from its encoded values | instant | instant |
-| 3 | Builds the API image from this checkout's `backend/`, starts `db` and `api` and waits for them healthy (the API migrates on boot), then starts GraphHopper | a few min (image build) | seconds |
-| 4 | Runs `tools/roads-importer`, `tools/poi-importer` and `tools/speedlimit-importer` in a throwaway `python:3.12-bookworm` container — no pyosmium on the host (the `-slim` image lacks the libexpat pyosmium links) | under a minute | skipped while the JSON is newer than the extract |
-| 5 | `import-roads`, `import-pois`, `import-speedlimits` via `docker compose exec` into the rig's own `api` container — Luxembourg is 35,791 roads, 3,746 POIs, 29,956 speed-limit ways | under a minute | skipped while the same file was loaded into the same database volume |
-| 6 | Waits for the graph, then smoke-tests: a `car` and a `moto` route, a custom model reading `toll`, and `/api/roads` returning ways around the extract's centre | ~25 s graph build, ~1.3 GB heap | seconds |
-| 7 | Prints the URLs, and with a serial runs `point-emulator.sh` | | |
+| 2 | Runs `docker/prod/scripts/resolve_maxspeed.py` on the extract in a throwaway container, writing `region.resolved.osm.pbf` with Belgian `maxspeed:type` turned into `maxspeed` | a few seconds (Luxembourg) | skipped while the extract and the script are unchanged |
+| 3 | Writes `docker/dev/data/rig/graphhopper-config.yml`: `docker/dev/config/graphhopper/config.yml` with only `datareader.file` changed (to the resolved extract), and fails if `toll`, `surface` or `road_environment` are missing from its encoded values | instant | instant |
+| 4 | Builds the API image from this checkout's `backend/`, starts `db` and `api` and waits for them healthy (the API migrates on boot), then starts GraphHopper | a few min (image build) | seconds |
+| 5 | Runs `tools/roads-importer`, `tools/poi-importer` and `tools/speedlimit-importer` in a throwaway `python:3.12-bookworm` container — no pyosmium on the host (the `-slim` image lacks the libexpat pyosmium links) | under a minute | skipped while the JSON is newer than the extract it reads (the speed-limit importer reads the resolved one) |
+| 6 | `import-roads`, `import-pois`, `import-speedlimits` via `docker compose exec` into the rig's own `api` container — Luxembourg is 35,791 roads, 3,746 POIs, 29,956 speed-limit ways | under a minute | skipped while the same file was loaded into the same database volume |
+| 7 | Waits for the graph, then smoke-tests: a `car` and a `moto` route, a custom model reading `toll`, and `/api/roads` returning ways around the extract's centre | ~25 s graph build, ~1.3 GB heap | seconds |
+| 8 | Prints the URLs, and with a serial runs `point-emulator.sh` | | |
 
 Measured on 2026-10-09: a cold run is about five minutes, most of it the API
 image build and the importers; a warm re-run is 14-24 s.
@@ -118,7 +119,7 @@ RIG_EXTRACT_URL=https://download.geofabrik.de/europe/belgium-latest.osm.pbf RIG_
 ```
 
 Changing the extract (or the GraphHopper config) drops the rig's graph volume
-and rebuilds it; `up.sh` keys the graph on the md5 of all three files. Belgium is
+and rebuilds it; `up.sh` keys the graph on the md5 of the extract, the resolver and the GraphHopper config files. Belgium is
 ~660 MB and wants a much bigger heap and a much longer first build than
 Luxembourg's — budget as `docker/dev/README.md` describes.
 

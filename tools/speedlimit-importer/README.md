@@ -18,6 +18,18 @@ Run it against each region the self-host stack serves (see
 `docker/prod/config/regions.env`), using the same `.pbf` extract
 `fetch-extract.sh` already downloads for GraphHopper.
 
+Resolve the extract first and import the resolved copy:
+
+```sh
+pip install -r ../../docker/prod/scripts/requirements-maxspeed.txt
+python3 ../../docker/prod/scripts/resolve_maxspeed.py <region.osm.pbf> <region.resolved.osm.pbf>
+python3 osm_import.py <region.resolved.osm.pbf> --region <name> --out <out.json>
+```
+
+Many Belgian ways carry only `maxspeed:type` (for example `BE-VLG:rural`) and no
+`maxspeed`. This importer keeps only ways with a `maxspeed`, so on the raw
+extract the speed sign stays blank on roads the router already limits.
+
 Self-check (downloads the Luxembourg extract, the smallest Geofabrik region):
 
 ```sh
