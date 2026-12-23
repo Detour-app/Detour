@@ -52,6 +52,12 @@ jobs:
       - name: fetch-extract.sh
         run: sh docker/prod/scripts/fetch-extract.test.sh
 
+      - name: resolve_maxspeed.py
+        run: |
+          python3 -m venv "$RUNNER_TEMP/maxspeed"
+          "$RUNNER_TEMP/maxspeed/bin/pip" install -q -r docker/prod/scripts/requirements-maxspeed.txt
+          "$RUNNER_TEMP/maxspeed/bin/python" -m unittest discover -s docker/prod/scripts -p 'test_*.py'
+
       - name: group-realm
         run: sh docker/prod/scripts/group-realm.test.sh
 
