@@ -23,6 +23,9 @@ private const val TAG = "MinimapFeed"
  *
  * Everything but the encode and the fetch runs on main, where fixes arrive, so [state] and the
  * jobs need no lock.
+ *
+ * In `app/` because it launches on `Dispatchers` and sends through [BleNavServer]; the rules
+ * (when to fetch, heading, radius, wire format) are [MinimapTracker]'s and [Minimap]'s.
  */
 internal object MinimapFeed {
 
