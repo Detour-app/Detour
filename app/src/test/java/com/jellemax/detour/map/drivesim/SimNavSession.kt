@@ -71,8 +71,8 @@ internal class SimNavSession(
         pending?.takeIf { (due, _) -> t >= due }?.let { (_, fresh) ->
             answered(t, fresh, truth)
             // The answer landed between fixes: the phone reads the last one again.
-            val last = lastFix
-            if (rerunOnNewRoute && fresh != null && last != null && run(t, last.first, last.second)) return true
+            val last = lastFix.takeIf { rerunOnNewRoute && fresh != null }
+            if (last != null && run(t, last.first, last.second)) return true
         }
         lastFix = fix to truth
         return run(t, fix, truth)
