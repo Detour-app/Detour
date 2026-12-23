@@ -40,6 +40,9 @@ internal data class SimAnswer(val route: RouteResult?, val delayS: Long = 0L)
  */
 internal class SimNavSession(
     private val trip: SimTrip,
+    /** The phone's loop is also keyed on the route, so a new one is read against
+     *  the fix already in hand. Off for the golden drives, which predate it. */
+    private val rerunOnNewRoute: Boolean = false,
     private val reroute: (pos: LatLon, heading: HeadingHint?) -> SimAnswer,
 ) {
     private val announcer = NavAnnouncer()
@@ -55,6 +58,8 @@ internal class SimNavSession(
     private var shown = false
     private var banner: NavInstruction? = null
 
+    private var lastFix: Pair<SimFix, SimTruth>? = null
+
     /** A reroute asked for and not answered yet: when it lands, and with what. */
     private var pending: Pair<Long, RouteResult?>? = null
 
@@ -62,10 +67,20 @@ internal class SimNavSession(
 
     /** The fix received at second [t]; true once the session arrived. */
     fun onFix(t: Long, fix: SimFix, truth: SimTruth): Boolean {
-        val now = CLOCK_START_MS + t * MS_PER_S
         fixes++
-        pending?.takeIf { (due, _) -> t >= due }?.let { (_, fresh) -> answered(t, fresh, truth) }
+        pending?.takeIf { (due, _) -> t >= due }?.let { (_, fresh) ->
+            answered(t, fresh, truth)
+            // The answer landed between fixes: the phone reads the last one again.
+            val last = lastFix
+            if (rerunOnNewRoute && fresh != null && last != null && run(t, last.first, last.second)) return true
+        }
+        lastFix = fix to truth
+        return run(t, fix, truth)
+    }
 
+    /** One pass of the loop over [fix]. */
+    private fun run(t: Long, fix: SimFix, truth: SimTruth): Boolean {
+        val now = CLOCK_START_MS + t * MS_PER_S
         val (progress, along) = progressOn(screen, current, fix.pos) ?: return false
         val headingOff = NavPolicy.headingOffRoute(fix.courseDeg, fix.speedMps, current.polyline, fix.pos, along)
         offRoute = NavPolicy.trackOffRoute(offRoute, progress.offRouteMeters, fix.accuracyM, headingOff, now, now)
@@ -89,8 +104,8 @@ internal class SimNavSession(
                 true
             }
             NavPolicy.Decision.Reroute -> {
-                request(t, now, fix, truth)
-                false
+                val replaced = request(t, now, fix, truth)
+                replaced && rerunOnNewRoute && run(t, fix, truth)
             }
             NavPolicy.Decision.Continue -> false
         }
@@ -111,13 +126,18 @@ internal class SimNavSession(
         return if (ins != null && current === trip.route) path.cum[ins.startIndex] - at else null
     }
 
-    private fun request(t: Long, now: Long, fix: SimFix, truth: SimTruth) {
+    /** True when the answer came at once and replaced the route. */
+    private fun request(t: Long, now: Long, fix: SimFix, truth: SimTruth): Boolean {
         if (attempts.announce) events += SimEvent.Spoken(t, announcer.rerouting(), null, null, fix.speedMps)
         events += SimEvent.RerouteRequested(t)
         attempts = attempts.started(now)
         val answer = reroute(fix.pos, NavPolicy.headingHint(fix.courseDeg, fix.speedMps))
-        if (answer.delayS == 0L) answered(t, answer.route, truth)
-        else pending = t + answer.delayS to answer.route
+        if (answer.delayS > 0L) {
+            pending = t + answer.delayS to answer.route
+            return false
+        }
+        answered(t, answer.route, truth)
+        return answer.route != null
     }
 
     private fun answered(t: Long, fresh: RouteResult?, truth: SimTruth) {

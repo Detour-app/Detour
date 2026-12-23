@@ -33,7 +33,7 @@ internal class DeviceTrace private constructor(
      */
     fun simulate(points: List<LatLon>): SimRun {
         val left = ArrayDeque(answers)
-        val session = SimNavSession(SimTrip(route, destination)) { _, _ -> left.removeFirstOrNull() ?: SimAnswer(null) }
+        val session = SimNavSession(SimTrip(route, destination), rerunOnNewRoute = true) { _, _ -> left.removeFirstOrNull() ?: SimAnswer(null) }
         var along = 0.0
         for (t in -HOLD_FIXES..points.lastIndex) {
             val here = points[t.coerceAtLeast(0)]
