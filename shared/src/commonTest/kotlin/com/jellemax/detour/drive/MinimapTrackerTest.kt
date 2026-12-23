@@ -9,6 +9,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
+/** [MinimapTracker]'s contract: when to refetch roads, which heading to hold, and what to draw (#1229). */
 class MinimapTrackerTest {
 
     private val here = LatLon(50.85, 4.35)
@@ -71,10 +72,13 @@ class MinimapTrackerTest {
     @Test
     fun headingHoldsBelowWalkingPaceAndWithoutABearing() {
         val moving = MinimapTracker.onFix(MinimapTracker.State(), bearingDeg = 90.0, speedMps = 10.0)
-        assertEquals(90.0, moving.headingDeg)
-        assertEquals(90.0, MinimapTracker.onFix(moving, bearingDeg = 200.0, speedMps = 1.4).headingDeg)
-        assertEquals(90.0, MinimapTracker.onFix(moving, bearingDeg = null, speedMps = 10.0).headingDeg)
-        assertEquals(200.0, MinimapTracker.onFix(moving, bearingDeg = 200.0, speedMps = 1.5).headingDeg)
+        val slow = MinimapTracker.onFix(moving, bearingDeg = 200.0, speedMps = 1.4)
+        val noBearing = MinimapTracker.onFix(moving, bearingDeg = null, speedMps = 10.0)
+        val turned = MinimapTracker.onFix(moving, bearingDeg = 200.0, speedMps = 1.5)
+        assertEquals(90.0, moving.headingDeg, absoluteTolerance = 1e-9)
+        assertEquals(90.0, slow.headingDeg, absoluteTolerance = 1e-9)
+        assertEquals(90.0, noBearing.headingDeg, absoluteTolerance = 1e-9)
+        assertEquals(200.0, turned.headingDeg, absoluteTolerance = 1e-9)
     }
 
     @Test
