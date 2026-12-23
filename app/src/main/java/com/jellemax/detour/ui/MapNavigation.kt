@@ -11,9 +11,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.jellemax.detour.audio.NavVoice
 import com.jellemax.detour.ble.BleNavServer
-import com.jellemax.detour.ble.Minimap
-import com.jellemax.detour.ble.MinimapKind
-import com.jellemax.detour.ble.MinimapLine
 import com.jellemax.detour.data.LatLon
 import com.jellemax.detour.data.NavAnnouncer
 import com.jellemax.detour.data.NavEngine
@@ -23,6 +20,10 @@ import com.jellemax.detour.data.RoutingClient
 import com.jellemax.detour.data.RoutingServer
 import com.jellemax.detour.data.Settings
 import com.jellemax.detour.data.TravelMode
+import com.jellemax.detour.drive.Minimap
+import com.jellemax.detour.drive.MinimapKind
+import com.jellemax.detour.drive.MinimapLine
+import com.jellemax.detour.drive.MinimapTracker
 import com.jellemax.detour.map.NavPolicy
 import com.jellemax.detour.map.RouteTileCache
 import com.jellemax.detour.map.fetchNavRoute
@@ -248,7 +249,7 @@ internal fun MapMinimapPush(fix: Fix?, s: MapScreenState, retained: RetainedMap)
         } + listOfNotNull(s.route?.let { MinimapLine(MinimapKind.ROUTE, it.polyline) })
         val facing = heading
         val frame = withContext(Dispatchers.Default) {
-            Minimap.encode(LatLon(fix.lat, fix.lon), facing, Minimap.radiusFor(fix.speedMps), lines)
+            Minimap.encode(LatLon(fix.lat, fix.lon), facing, MinimapTracker.radiusFor(fix.speedMps), lines)
         }
         BleNavServer.sendMap(context, frame)
     }
