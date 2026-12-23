@@ -55,7 +55,7 @@ kotlin {
             // called function whether or not the caller passes it, so one such
             // parameter would force this back to `api`. navStateFrom keeps its
             // zone-taking form `internal` for exactly that reason.
-            implementation("org.jetbrains.kotlinx:kotlinx-datetime:0.9.0")
+            implementation("org.jetbrains.kotlinx:kotlinx-datetime:0.9.1")
         }
         androidMain.dependencies {
             implementation("io.ktor:ktor-client-okhttp:3.6.3")
