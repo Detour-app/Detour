@@ -1,7 +1,7 @@
 # The posted limit reaches the app as the max_speed path detail, which the
 # speed HUD and ETA read. An untagged road has no limit to report.
-# run.sh runs docker/prod/scripts/resolve_maxspeed.py over the extract first, as
-# a self-hoster does: it turns a region-coded maxspeed:type into maxspeed.
+# run.sh runs docker/prod/scripts/resolve_maxspeed.py over the extract first:
+# it turns a Belgian maxspeed:type into maxspeed, which GraphHopper reads.
 # The grid has no region boundaries, so BE:urban resolves to 50; BE:motorway is
 # left alone.
 grid: 50 20

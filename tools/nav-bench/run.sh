@@ -22,8 +22,8 @@ die() { echo "nav-bench: $*" >&2; exit 2; }
 
 python3 "$HERE/rules.py" build "$REPO/testdata/nav/rules" "$OUT"
 
-# The same maxspeed:type resolver a self-hoster runs on the extract, in a
-# throwaway container so the host needs neither pyosmium nor shapely.
+# GraphHopper does not read maxspeed:type, so resolve it into maxspeed first. In
+# a throwaway container so the host needs neither pyosmium nor shapely.
 docker run --rm \
     -v "$REPO/docker/prod/scripts:/tool:ro" -v "$OUT:/osm" \
     python:3.12-bookworm sh -c "

@@ -32,8 +32,8 @@ subnetwork removal turned off (each scenario is a tiny island),
 so a failure here is a failure of the config self-hosters run.
 
 Before the import, `run.sh` runs `docker/prod/scripts/resolve_maxspeed.py` over
-the generated extract, as a self-hoster does, in a throwaway `python:3.12`
-container that installs the script's pinned requirements.
+the generated extract, in a throwaway `python:3.12` container that installs the
+script's pinned requirements. The self-host import does not run it yet (#1233).
 
 Each line of output is one expectation:
 
