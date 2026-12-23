@@ -6,7 +6,8 @@
 #   tools/nav-bench/run.sh            exit 0 when every expectation holds
 #   tools/nav-bench/run.sh --keep     leave GraphHopper up (port 7520) to poke at
 #
-# Needs docker and python3. Nothing is downloaded but the GraphHopper image.
+# Needs docker and python3. Downloads the GraphHopper image, a Python image and
+# the resolver's pinned requirements (docker/prod/scripts).
 set -euo pipefail
 
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -21,13 +22,23 @@ die() { echo "nav-bench: $*" >&2; exit 2; }
 
 python3 "$HERE/rules.py" build "$REPO/testdata/nav/rules" "$OUT"
 
+# The same maxspeed:type resolver a self-hoster runs on the extract, in a
+# throwaway container so the host needs neither pyosmium nor shapely.
+docker run --rm \
+    -v "$REPO/docker/prod/scripts:/tool:ro" -v "$OUT:/osm" \
+    python:3.12-bookworm sh -c "
+        pip install -q --root-user-action=ignore -r /tool/requirements-maxspeed.txt &&
+        python3 -I /tool/resolve_maxspeed.py /osm/rules.osm /osm/rules.resolved.osm &&
+        chown $(id -u):$(id -g) /osm/rules.resolved.osm" \
+    || die "could not resolve maxspeed:type in rules.osm"
+
 # The dev config with the extract swapped, as tools/dev-rig/up.sh does, and
 # subnetwork removal off: every scenario is an island of a few edges, which
 # GraphHopper would otherwise delete as an unreachable fragment.
-sed -e 's|^\(  datareader\.file:\).*|\1 /osm/rules.osm|' \
+sed -e 's|^\(  datareader\.file:\).*|\1 /osm/rules.resolved.osm|' \
     -e '/^  datareader\.file:/a\  prepare.min_network_size: 0' \
     "$REPO/docker/dev/config/graphhopper/config.yml" > "$OUT/graphhopper-config.yml"
-grep -q '^  datareader.file: /osm/rules.osm$' "$OUT/graphhopper-config.yml" \
+grep -q '^  datareader.file: /osm/rules.resolved.osm$' "$OUT/graphhopper-config.yml" \
     || die "could not rewrite datareader.file in the dev GraphHopper config — has its layout changed?"
 
 # The image the dev stack pins, so the bench never tests another version.
