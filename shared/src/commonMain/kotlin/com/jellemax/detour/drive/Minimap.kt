@@ -1,16 +1,17 @@
-package com.jellemax.detour.ble
+package com.jellemax.detour.drive
 
 import com.jellemax.detour.data.LatLon
-import java.io.ByteArrayOutputStream
+import com.jellemax.detour.data.toRadians
+import okio.Buffer
 import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /** Line kinds on the wire, in moto_hud's `map_link.h` numbering. */
-internal enum class MinimapKind(val code: Int) { MINOR(0), MAJOR(1), ROUTE(2) }
+enum class MinimapKind(val code: Int) { MINOR(0), MAJOR(1), ROUTE(2) }
 
-internal class MinimapLine(val kind: MinimapKind, val points: List<LatLon>)
+class MinimapLine(val kind: MinimapKind, val points: List<LatLon>)
 
 /**
  * The external display's minimap frame (#1070): nearby roads and the route, projected
@@ -24,7 +25,7 @@ internal class MinimapLine(val kind: MinimapKind, val points: List<LatLon>)
  * Records go minor roads first and the route last: the board draws in wire order and, past
  * its line cap, drops records from the front.
  */
-internal object Minimap {
+object Minimap {
 
     /** The board's reassembly buffer (`map_link::MAX_BYTES`). */
     const val MAX_BYTES = 4 * 1024
@@ -32,14 +33,11 @@ internal object Minimap {
     private const val MAX_RECORD_POINTS = 255
     private const val METERS_PER_DEG = 111_320.0
 
-    /** Wider at speed, so the next turn is on screen roughly 25 s before it arrives. */
-    fun radiusFor(speedMps: Double): Int = (speedMps * 25).coerceIn(300.0, 1200.0).roundToInt()
-
     fun encode(at: LatLon, headingDeg: Double, radiusM: Int, lines: List<MinimapLine>): ByteArray {
-        val h = Math.toRadians(headingDeg)
+        val h = toRadians(headingDeg)
         val sinH = sin(h)
         val cosH = cos(h)
-        val cosLat = cos(Math.toRadians(at.lat))
+        val cosLat = cos(toRadians(at.lat))
         // Rider-relative (right, ahead) in metres.
         fun project(p: LatLon): DoubleArray {
             val east = (p.lon - at.lon) * METERS_PER_DEG * cosLat
@@ -60,17 +58,17 @@ internal object Minimap {
             }
         }
 
-        val out = ByteArrayOutputStream(bytes)
-        out.u16(radiusM)
+        val out = Buffer()
+        out.writeShortLe(radiusM)
         for ((kind, run) in kept.asReversed()) {
-            out.write(kind.code)
-            out.write(run.size)
+            out.writeByte(kind.code)
+            out.writeByte(run.size)
             for (p in run) {
                 out.i16(p[0])
                 out.i16(p[1])
             }
         }
-        return out.toByteArray()
+        return out.readByteArray()
     }
 
     /**
@@ -107,13 +105,8 @@ internal object Minimap {
         return runs
     }
 
-    private fun ByteArrayOutputStream.u16(v: Int) {
-        write(v and 0xFF)
-        write((v shr 8) and 0xFF)
-    }
-
     // A point past i16 (32 km out, only the far end of a very long segment) is pinned to the
     // edge of the range rather than wrapping round to the other side of the screen.
-    private fun ByteArrayOutputStream.i16(v: Double) =
-        u16(v.roundToInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()))
+    private fun Buffer.i16(v: Double) =
+        writeShortLe(v.roundToInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()))
 }

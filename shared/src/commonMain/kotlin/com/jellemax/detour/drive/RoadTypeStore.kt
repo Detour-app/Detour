@@ -48,6 +48,11 @@ object RoadTypeStore {
      *  network fetch itself fails, not the primary freshness control. */
     internal const val TTL_MS = 24L * 60 * 60 * 1000
 
+    /** Most tiles kept on disk: [save] rewrites the whole file each time. The stats tracker's
+     *  1500 m tiles and the minimap's 2500 m ones each land about once per km, so this holds
+     *  roughly the last 16 km of both. */
+    internal const val MAX_TILES = 32
+
     /** Same rounding as `SpeedLimitStore`'s own key — ~0.01° (~1 km) — so a slightly different
      *  prefetch centre still hits the same cached tile. */
     private fun key(center: LatLon, radiusMeters: Double): String =
@@ -101,13 +106,14 @@ object RoadTypeStore {
     }
 
     /** [save]'s pure half: the tile list once [tile] lands — same replace-or-append-then-prune
-     *  shape as `SpeedLimitStore.withTile`. */
+     *  shape as `SpeedLimitStore.withTile`, plus the [MAX_TILES] cap. A saved tile always goes to
+     *  the end, so the list is oldest first and the cap drops from the front. */
     internal fun withTile(
         existing: List<CachedRoadTypeTile>,
         tile: CachedRoadTypeTile,
         nowMs: Long,
     ): List<CachedRoadTypeTile> =
-        existing.filterNot { it.key == tile.key || nowMs - it.fetchedAtMs > TTL_MS } + tile
+        (existing.filterNot { it.key == tile.key || nowMs - it.fetchedAtMs > TTL_MS } + tile).takeLast(MAX_TILES)
 
     fun reset() {
         cache = null
