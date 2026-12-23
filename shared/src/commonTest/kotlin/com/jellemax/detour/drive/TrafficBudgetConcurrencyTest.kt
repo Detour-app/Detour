@@ -24,8 +24,8 @@ class TrafficBudgetConcurrencyTest {
             async(Dispatchers.Default) { TrafficBudget.grant(usage, 1, now, unlimited = false).first }
         }.awaitAll().sum()
 
-        assertEquals(50, granted)
-        assertEquals(TrafficBudget.FREE_TIER, usage.value.count)
+        assertEquals(50, granted, "concurrent spenders were granted past the free tier")
+        assertEquals(TrafficBudget.FREE_TIER, usage.value.count, "a concurrent spend lost its count")
     }
 
     @Test
@@ -36,7 +36,7 @@ class TrafficBudgetConcurrencyTest {
             async(Dispatchers.Default) { TrafficBudget.grant(usage, 2, now, unlimited = true).first }
         }.awaitAll().sum()
 
-        assertEquals(1_000, granted)
-        assertEquals(1_000, usage.value.count)
+        assertEquals(1_000, granted, "an unlimited spender was refused")
+        assertEquals(1_000, usage.value.count, "a concurrent spend lost its count")
     }
 }
