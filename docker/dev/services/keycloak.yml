@@ -6,12 +6,12 @@ services:
   # the comment in services/postgres.yml.
   # ---------------------------------------------------------------------------
   keycloak-db:
-    image: postgres:17-alpine
+    image: postgres:19-alpine
     restart: unless-stopped
     networks:
       - keycloak-int
     volumes:
-      - keycloak-db-data:/var/lib/postgresql/data
+      - keycloak-db-data:/var/lib/postgresql
     environment:
       POSTGRES_USER: ${KC_DB_USER:-keycloak}
       POSTGRES_PASSWORD: ${KC_DB_PASSWORD:-keycloak}

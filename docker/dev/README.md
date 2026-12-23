@@ -128,6 +128,15 @@ curl -s -X POST http://localhost:7580/realms/detour/protocol/openid-connect/toke
 
 ## Postgres
 
+Both databases run Postgres 19, which does not start on a volume from 17 or 18.
+Dev data is disposable, so remove the two old volumes once. This also re-imports
+the Keycloak realm:
+
+```bash
+docker compose -f docker/dev/docker-compose.yml rm -sf keycloak db keycloak-db
+docker volume rm detour-dev_postgres-data detour-dev_keycloak-db-data
+```
+
 The API connects as `detour`, not as the superuser. That role owns the `detour`
 schema and nothing else — it cannot create databases, reach other databases, or
 install extensions. The init script that creates it runs once, on an empty data
