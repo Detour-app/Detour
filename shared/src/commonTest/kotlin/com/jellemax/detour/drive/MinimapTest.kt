@@ -1,9 +1,9 @@
-package com.jellemax.detour.ble
+package com.jellemax.detour.drive
 
 import com.jellemax.detour.data.LatLon
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
-import org.junit.Test
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 /** [Minimap.encode] against moto_hud's `map_link.h` wire format (#1070). */
 class MinimapTest {
@@ -31,7 +31,7 @@ class MinimapTest {
     }
 
     @Test
-    fun `heading up - a road due north is ahead facing north and on the left facing east`() {
+    fun aRoadDueNorthIsAheadFacingNorthAndOnTheLeftFacingEast() {
         val road = listOf(MinimapLine(MinimapKind.MINOR, listOf(here, north(200.0))))
         val facingNorth = records(Minimap.encode(here, 0.0, 300, road)).single().second
         assertEquals(listOf(0 to 0, 0 to 200), facingNorth)
@@ -40,7 +40,7 @@ class MinimapTest {
     }
 
     @Test
-    fun `radius header, route drawn last, far stretches clipped with one point past the edge`() {
+    fun radiusHeaderThenRouteDrawnLastAndFarStretchesClippedOnePointPastTheEdge() {
         val lines = listOf(
             MinimapLine(MinimapKind.ROUTE, listOf(here, north(100.0))),
             MinimapLine(MinimapKind.MAJOR, listOf(north(-100.0), north(200.0), north(5_000.0), north(6_000.0))),
@@ -53,7 +53,7 @@ class MinimapTest {
     }
 
     @Test
-    fun `stays inside the board's buffer and keeps the route when roads overflow it`() {
+    fun staysInsideTheBoardsBufferAndKeepsTheRouteWhenRoadsOverflowIt() {
         val zigzag = (0 until 2_000).map { k -> north((k % 2) * 250.0 - 100.0) }
         val lines = List(20) { MinimapLine(MinimapKind.MINOR, zigzag) } +
             MinimapLine(MinimapKind.ROUTE, listOf(here, north(250.0)))

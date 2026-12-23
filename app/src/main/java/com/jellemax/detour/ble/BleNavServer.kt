@@ -29,6 +29,7 @@ import com.jellemax.detour.data.Flag
 import com.jellemax.detour.data.NavEngine
 import com.jellemax.detour.data.Settings
 import com.jellemax.detour.data.SunTimes
+import com.jellemax.detour.drive.Minimap
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import org.json.JSONObject
