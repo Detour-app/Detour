@@ -149,6 +149,10 @@ object BleNavServer {
     // so they are the ones that need flow control: Android drops notifications
     // queued faster than the stack sends them, and a dropped chunk costs the
     // whole frame. Chunks go out one at a time, each waiting for onNotificationSent.
+    //
+    // Guarded by [linkLock], as are [subscriptions] and [deviceMtu]: GATT server callbacks
+    // arrive on binder threads while the send functions run on main.
+    private val linkLock = Any()
     private class Chunk(
         val device: BluetoothDevice,
         val characteristic: BluetoothGattCharacteristic,
@@ -192,10 +196,12 @@ object BleNavServer {
                 device: BluetoothDevice, status: Int, newState: Int,
             ) {
                 if (newState == BluetoothProfile.STATE_DISCONNECTED) {
-                    subscriptions.remove(device)
-                    deviceMtu.remove(device)
-                    chunkQueue.removeAll { it.device == device }
-                    if (chunkQueue.isEmpty()) chunkSendInFlight = false
+                    synchronized(linkLock) {
+                        subscriptions.remove(device)
+                        deviceMtu.remove(device)
+                        chunkQueue.removeAll { it.device == device }
+                        if (chunkQueue.isEmpty()) chunkSendInFlight = false
+                    }
                 } else if (newState == BluetoothProfile.STATE_CONNECTED) {
                     // Notifications only reach devices that have subscribed, which
                     // hasn't happened yet at connect time — but the characteristic
@@ -216,31 +222,15 @@ object BleNavServer {
                 value: ByteArray,
             ) {
                 if (descriptor.uuid == CCCD_UUID) {
-                    val charUuid = descriptor.characteristic?.uuid
-                    if (charUuid != null) {
-                        val subscribed = subscriptions.getOrPut(device) { mutableSetOf() }
-                        if (value.contentEquals(BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE)) {
-                            subscribed.add(charUuid)
-                            if (charUuid == NAV_CHARACTERISTIC_UUID) DisplayPin.onNavSubscribe(device.address)
-                            if (charUuid == ART_CHARACTERISTIC_UUID) {
-                                lastArtJpeg?.let { queueArt(device, it) }
-                                pumpChunks()
-                            }
-                            if (charUuid == MAP_CHARACTERISTIC_UUID) {
-                                lastMap?.let { queueMap(device, it) }
-                                pumpChunks()
-                            }
-                        } else {
-                            subscribed.remove(charUuid)
-                        }
-                    }
+                    val enable = value.contentEquals(BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE)
+                    descriptor.characteristic?.uuid?.let { onSubscription(device, it, enable) }
                 }
                 if (responseNeeded) {
                     gattServer?.sendResponse(device, requestId, BluetoothGatt.GATT_SUCCESS, offset, null)
                 }
             }
 
-            override fun onMtuChanged(device: BluetoothDevice, mtu: Int) {
+            override fun onMtuChanged(device: BluetoothDevice, mtu: Int): Unit = synchronized(linkLock) {
                 val previous = deviceMtu[device] ?: DEFAULT_ATT_MTU
                 deviceMtu[device] = mtu
                 // A display can subscribe before it has negotiated an MTU, and
@@ -253,7 +243,7 @@ object BleNavServer {
                 }
             }
 
-            override fun onNotificationSent(device: BluetoothDevice, status: Int) {
+            override fun onNotificationSent(device: BluetoothDevice, status: Int): Unit = synchronized(linkLock) {
                 mainHandler.removeCallbacks(chunkSendWatchdog)
                 chunkSendInFlight = false
                 pumpChunks()
@@ -350,6 +340,21 @@ object BleNavServer {
         )
     }
 
+    private fun onSubscription(device: BluetoothDevice, charUuid: UUID, enable: Boolean) {
+        if (enable && charUuid == NAV_CHARACTERISTIC_UUID) DisplayPin.onNavSubscribe(device.address)
+        synchronized(linkLock) {
+            val subscribed = subscriptions.getOrPut(device) { mutableSetOf() }
+            if (!enable) {
+                subscribed.remove(charUuid)
+                return
+            }
+            subscribed.add(charUuid)
+            if (charUuid == ART_CHARACTERISTIC_UUID) lastArtJpeg?.let { queueArt(device, it) }
+            if (charUuid == MAP_CHARACTERISTIC_UUID) lastMap?.let { queueMap(device, it) }
+            pumpChunks()
+        }
+    }
+
     /** Called when the rider switches the display off, so it also forgets
      *  which board was the display ([DisplayPin]). */
     fun stop(context: Context) {
@@ -366,15 +371,17 @@ object BleNavServer {
         timeCharacteristic = null
         artCharacteristic = null
         mapCharacteristic = null
-        lastMap = null
         telemetryCharacteristic = null
         appContext = null
-        subscriptions.clear()
-        mainHandler.removeCallbacks(chunkSendWatchdog)
-        chunkQueue.clear()
-        chunkSendInFlight = false
-        deviceMtu.clear()
-        lastArtJpeg = null
+        synchronized(linkLock) {
+            subscriptions.clear()
+            mainHandler.removeCallbacks(chunkSendWatchdog)
+            chunkQueue.clear()
+            chunkSendInFlight = false
+            deviceMtu.clear()
+            lastMap = null
+            lastArtJpeg = null
+        }
         lastSign = null
         lastStatsSentAt = 0L
     }
@@ -410,7 +417,7 @@ object BleNavServer {
         null
     }
 
-    private fun notifySubscribers(characteristic: BluetoothGattCharacteristic) {
+    private fun notifySubscribers(characteristic: BluetoothGattCharacteristic): Unit = synchronized(linkLock) {
         val server = gattServer ?: return
         subscriptions.forEach { (device, subscribed) ->
             if (characteristic.uuid in subscribed) {
@@ -550,15 +557,19 @@ object BleNavServer {
         if (artCharacteristic == null) return
         if (!hasPermissions(context)) return
 
-        val recipients = subscriptions.filter { ART_CHARACTERISTIC_UUID in it.value }.keys
-        if (recipients.isEmpty()) return
+        if (synchronized(linkLock) { subscribersTo(ART_CHARACTERISTIC_UUID).isEmpty() }) return
 
+        // Outside the lock: compressing is slow, and the callbacks wait on it.
         val jpeg = encode(cover) ?: return
-        lastArtJpeg = jpeg
-
-        for (device in recipients) queueArt(device, jpeg)
-        pumpChunks()
+        synchronized(linkLock) {
+            lastArtJpeg = jpeg
+            for (device in subscribersTo(ART_CHARACTERISTIC_UUID)) queueArt(device, jpeg)
+            pumpChunks()
+        }
     }
+
+    /** Call with [linkLock] held. */
+    private fun subscribersTo(uuid: UUID): Set<BluetoothDevice> = subscriptions.filterValues { uuid in it }.keys
 
     /** Splits one JPEG into notification-sized chunks for one display. */
     private fun queueArt(device: BluetoothDevice, jpeg: ByteArray) {
@@ -573,12 +584,14 @@ object BleNavServer {
     fun sendMap(context: Context, frame: ByteArray) {
         val characteristic = mapCharacteristic ?: return
         if (!hasPermissions(context)) return
-        lastMap = frame
-        val recipients = subscriptions.filter { MAP_CHARACTERISTIC_UUID in it.value }.keys
-        if (recipients.isEmpty()) return
-        chunkQueue.removeAll { it.characteristic === characteristic }
-        for (device in recipients) queueMap(device, frame)
-        pumpChunks()
+        synchronized(linkLock) {
+            lastMap = frame
+            val recipients = subscribersTo(MAP_CHARACTERISTIC_UUID)
+            if (recipients.isEmpty()) return
+            chunkQueue.removeAll { it.characteristic === characteristic }
+            for (device in recipients) queueMap(device, frame)
+            pumpChunks()
+        }
     }
 
     private fun queueMap(device: BluetoothDevice, frame: ByteArray) {
@@ -635,10 +648,13 @@ object BleNavServer {
     private val chunkSendWatchdog = Runnable {
         // onNotificationSent never came. Whatever image was mid-flight is lost;
         // drop it rather than blocking every later one behind it.
-        chunkQueue.clear()
-        chunkSendInFlight = false
+        synchronized(linkLock) {
+            chunkQueue.clear()
+            chunkSendInFlight = false
+        }
     }
 
+    /** Call with [linkLock] held. */
     private fun pumpChunks() {
         if (chunkSendInFlight) return
         val server = gattServer ?: return
@@ -654,7 +670,7 @@ object BleNavServer {
     fun clearMusic(context: Context) {
         val characteristic = musicCharacteristic ?: return
         if (!hasPermissions(context)) return
-        lastArtJpeg = null
+        synchronized(linkLock) { lastArtJpeg = null }
         characteristic.value = JSONObject().apply { put("stop", true) }.toString().toByteArray()
         notifySubscribers(characteristic)
     }
