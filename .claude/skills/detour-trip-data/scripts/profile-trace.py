@@ -2,7 +2,7 @@
 """Profile a traces.jsonl or a GPX export: distance, duration, speed range, and stops.
 
 Why this exists: every naive reading of this data is wrong in the same way. The stored trace
-is decimated to 25 m (TripTrackingService.addTracePoint: `if (gap < 25.0) return`), so
+is decimated to 25 m (FogTraceRecorder.addTracePoint: `if (gap < 25.0) return`), so
 
   * a standstill produces NO points at all — while the vehicle creeps under 25 m nothing is
     written, so a ten-minute wait is one segment whose two endpoints are ten minutes apart;

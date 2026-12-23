@@ -34,6 +34,9 @@ services:
       # exists, so an established server is untouched. The group overlay mounts its
       # own realm on the same target, which replaces this one.
       - ./config/keycloak/prod-realm.json:/opt/keycloak/data/import/detour-realm.json:ro
+      # The Detour sign-in page. The realm files select it (loginTheme); an existing
+      # realm has to be switched by hand, see README "The realm".
+      - ./config/keycloak/themes/detour:/opt/keycloak/themes/detour:ro
     environment:
       KC_LOG_LEVEL: ${KC_LOG_LEVEL:-info}
       # Keycloak only uses these to create the first admin, but keep them in .env:

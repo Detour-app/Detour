@@ -31,7 +31,9 @@ class BadgesPresenter {
         _state.value = badgesStateFrom(
             states = scored.states,
             municipalitiesVisited = stats.municipalitiesVisited,
-            municipalitiesTotal = MunicipalityStore.load().size,
+            // Visited can outlive a boundary the cache has lost (#1164); the
+            // denominator must not fall below it, or the bar reads "5 of 3".
+            municipalitiesTotal = maxOf(MunicipalityStore.load().size, stats.municipalitiesVisited),
         )
         // Last, not first: RiderTotals.current() (inside BadgeStore.stats() above)
         // already returns a STALE record as-is, and STALE is arithmetically

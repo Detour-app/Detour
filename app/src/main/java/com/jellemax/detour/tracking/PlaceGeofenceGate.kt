@@ -47,7 +47,10 @@ fun parsePlaceFenceId(id: String): Triple<String, Long, PlaceFenceKind>? {
  *  diffs the currently-registered set against. */
 internal fun targetFenceIds(candidates: List<GateCandidate>): Set<String> =
     candidates.flatMap {
-        listOf(placeFenceId(it.circleId, it.placeId, PlaceFenceKind.ENTER), placeFenceId(it.circleId, it.placeId, PlaceFenceKind.EXIT))
+        listOf(
+            placeFenceId(it.circleId, it.placeId, PlaceFenceKind.ENTER),
+            placeFenceId(it.circleId, it.placeId, PlaceFenceKind.EXIT),
+        )
     }.toSet()
 
 /** What one [PlaceGeofenceGate.sync] pass needs to add and remove to make

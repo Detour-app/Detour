@@ -179,7 +179,11 @@ class MediaListenerService : NotificationListenerService() {
         BleNavServer.sendArt(applicationContext, cover)
     }
 
-    // Notification content is never read; only media-session metadata is used.
-    override fun onNotificationPosted(sbn: android.service.notification.StatusBarNotification?) {}
-    override fun onNotificationRemoved(sbn: android.service.notification.StatusBarNotification?) {}
+    override fun onNotificationPosted(sbn: android.service.notification.StatusBarNotification?) {
+        // Notification content is never read; only media-session metadata is used.
+    }
+
+    override fun onNotificationRemoved(sbn: android.service.notification.StatusBarNotification?) {
+        // Notification content is never read; only media-session metadata is used.
+    }
 }

@@ -2,6 +2,7 @@ package com.jellemax.detour.net
 
 import com.jellemax.detour.BuildConfig
 import com.jellemax.detour.data.RoutingServer
+import com.jellemax.detour.drive.RelayFrame
 import com.jellemax.detour.drive.RelaySocket
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.channels.Channel
@@ -12,6 +13,8 @@ import okhttp3.Request
 import okhttp3.Response
 import okhttp3.WebSocket
 import okhttp3.WebSocketListener
+import okio.ByteString
+import okio.ByteString.Companion.toByteString
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 
@@ -94,8 +97,9 @@ class OkHttpRelaySocket : RelaySocket {
          *  reader thread via [onMessage], which cannot suspend to wait for
          *  room - a bounded channel would have to silently drop a frame
          *  instead, and a dropped `positions`/`spin_vote` frame is exactly
-         *  the kind of thing that must not go missing. */
-        val frames = Channel<String>(Channel.UNLIMITED)
+         *  the kind of thing that must not go missing. Text and binary
+         *  frames share it, so voice keeps its order against `ptt_end`. */
+        val frames = Channel<RelayFrame>(Channel.UNLIMITED)
 
         @Volatile var webSocket: WebSocket? = null
     }
@@ -119,7 +123,11 @@ class OkHttpRelaySocket : RelaySocket {
             }
 
             override fun onMessage(webSocket: WebSocket, text: String) {
-                s.frames.trySend(text)
+                s.frames.trySend(RelayFrame.Text(text))
+            }
+
+            override fun onMessage(webSocket: WebSocket, bytes: ByteString) {
+                s.frames.trySend(RelayFrame.Binary(bytes.toByteArray()))
             }
 
             override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
@@ -159,7 +167,7 @@ class OkHttpRelaySocket : RelaySocket {
         s.opened.await()
     }
 
-    override suspend fun receive(): String? {
+    override suspend fun receive(): RelayFrame? {
         val frames = session?.frames ?: return null
         return try {
             frames.receive()
@@ -172,6 +180,10 @@ class OkHttpRelaySocket : RelaySocket {
 
     override fun send(text: String) {
         session?.webSocket?.send(text)
+    }
+
+    override fun sendBinary(bytes: ByteArray) {
+        session?.webSocket?.send(bytes.toByteString())
     }
 
     override fun close() {

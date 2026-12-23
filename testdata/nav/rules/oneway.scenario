@@ -1,0 +1,15 @@
+# A oneway street is never ridden against its direction.
+map:
+a-b-c
+|   |
+d---e
+
+way abc highway=residential name=Oneway oneway=yes
+way ad highway=residential name=West
+way de highway=residential name=South
+way ec highway=residential name=East
+
+route car  a -> c : via "a b c"
+route car  c -> a : not via "c b a"
+route moto c -> a : not via "c b a"
+route moto c -> a : exactly "c e d a"

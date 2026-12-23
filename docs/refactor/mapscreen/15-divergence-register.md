@@ -413,6 +413,13 @@ are identical on all three and belong in `commonMain`; the *glyph* (`ImageVector
 `Maneuver.TYPE_*` / SF Symbol) is per-platform and must stay so — iOS's collapses are legitimate
 and would be destroyed by a shared glyph mapping.
 
+**A second table pair since #1082: the car's turn-card glyphs.** `maneuverIcon` in
+`app/…/car/NavScreen.kt` maps each `Maneuver` type to an `app/src/main/res/drawable/ic_car_maneuver_*.xml`
+drawable. The 12 non-roundabout drawables are hand-copied path data of the `Icons.Rounded.*` glyphs
+`signIcon` draws on the phone, and the car draws one fixed roundabout glyph
+(`ic_car_maneuver_roundabout.xml`) where the phone's `RoundaboutGlyph` follows the real exit angle.
+Nothing checks the two against each other: changing a `signIcon` arrow means changing its drawable too.
+
 **Blocks stage 3: no.** Not a stage-3 machine — stage 3 is the three hazard machines, and the nav
 vocabulary is explicitly **out of scope** at `specs/stage-3-hazard-machines-to-shared.md:122-124`.
 This is the register's clearest candidate for a standalone commit that needs no stage at all.
@@ -1317,7 +1324,9 @@ timestamp. Second, the phone's second audio client is not the user's music but D
 convoy service, which holds `AUDIOFOCUS_GAIN_TRANSIENT` and forces `MODE_IN_COMMUNICATION` for
 the life of a convoy (`convoy/ConvoyLiveService.kt:129,172-183`). The phone therefore does not
 speak while a convoy is live, which is a stricter rule than this entry's *"needs `NavVoice`'s
-audio-focus handling ported"* implied.
+audio-focus handling ported"* implied. (Since #1185 the service no longer holds either for the
+whole convoy: `audio/CommsAudioRoute.kt` takes `GAIN_TRANSIENT_MAY_DUCK` and the mode only per
+push-to-talk burst, gated by `audio/CommsAudioGate.kt`. The phone still stays silent for the whole convoy.)
 
 **Still open, and recorded rather than fixed:** the phone announces turns only while the app is
 foregrounded, because `liveFix` is `collectAsStateWithLifecycle` (`MapScreen.kt:201`). Moving the
@@ -1371,7 +1380,7 @@ limit they are compared against. **Three** consumers read them:
 `shared/…/presentation/TripHudState.kt`'s `speedHudStateFrom`, which the phone island's call site
 in `MapScreen.kt` now leaves at its default; `car/CarMapRenderer.kt`, which paints its own dial
 onto a `Canvas` rather than sharing the composable and so needs the answer itself rather than the
-state; and `tracking/TripTrackingService.kt`'s `updateSpeedLimit`, which folds the same answer
+state; and `tracking/TripFixPipeline.kt`'s `updateSpeedLimit`, which folds the same answer
 into the recorded `secondsOverLimit`.
 
 **Pointer corrected.** This named `ui/MapHud.kt`'s `SpeedHud` as the phone's consumer. It was, for
@@ -2155,8 +2164,8 @@ hard events and stops happened. Android has recorded them since #444; iOS saved 
 (`onSpeedFix`, `onHeadingFix`, `onLeanSample`) and `StopDetector.onFix`, all in `shared/`. What
 each surface owns is the **gates around those calls**, and those are the copy:
 
-- Android — `app/…/tracking/TripTrackingService.kt` `detectHardEvents` and `recordLean`, folding
-  into `app/…/tracking/TripSession.kt`.
+- Android — `app/…/tracking/TripFixPipeline.kt` `detectHardEvents` and
+  `app/…/tracking/TripTrackingService.kt` `recordLean`, folding into `app/…/tracking/TripSession.kt`.
 - iOS — `iosApp/Detour/TripRecorder.swift:387` `detectHardEvents`, `:557` `recordLean`, and the
   latch drop at `:529`.
 
@@ -3265,40 +3274,76 @@ check 'iOS search rows still title-only' 1 \
 
 ---
 
-## 45. Placing the rider along the route: the car snaps forward on every line, the phone only on some, iOS never
+## 45. Placing the rider along the route: Android snaps forward on every line, iOS never
 
 **New with `#1014`** — recorded because iOS is parked (owner decision 2026-10-27) and the snap is
-shared. Renumbered 44 -> 45 on merge (main took 42-44 meanwhile).
+shared. Renumbered 44 -> 45 on merge (main took 42-44 meanwhile). **Phone half resolved by
+`#1200`.**
 
 **What.** `ViaStops.follow` (shared, #736) places the rider forward only along the line, so a route
 that rides a road twice is not matched to the leg already ridden. Android Auto (`car/NavScreen.kt`'s
-`progressOn`) runs it on **every** line, with no vias. The phone (`ui/MapScreenState.kt`'s
-`followPlanned`) runs it only on a line with planned stops or one that ends where it starts, and
-falls back to the nearest point on the whole route otherwise. iOS's `NavScreen.swift` `update(with:)`
-always takes the nearest point on the whole route (`NavEngine.shared.progress(route:pos:)`).
+`progressOn`) runs it on **every** line, with no vias. Until #1200 the phone
+(`ui/MapScreenState.kt`'s `followPlanned`) ran it only on a line with planned stops or one that ends
+where it starts, and took the nearest point on the whole route otherwise; on an A→B line out and
+back along one road that announced the way back on the way out. Since #1200 the phone's
+`followRoute` runs it on every line too, through its vias when it has any. iOS's `NavScreen.swift`
+`update(with:)` always takes the nearest point on the whole route
+(`NavEngine.shared.progress(route:pos:)`).
 
 **Copies.** The snap itself is not duplicated: it is `shared/…/data/ViaStops.kt`. What differs is
 when each surface calls it. Off-route distance stays the global answer on both Android surfaces.
 
-**Verdict: catch-up on iOS; the phone's gate is a choice, not a bug.** The car has no planned stops,
-so the phone's gate would never fire there. Forward-only on every line costs a ride back over a
-plain line: `follow` keeps its `from` while the rider stays within 60 m of the line, and the global
-off-route distance is ~0 on the line, so no reroute fires — progress, distance left and prompts
+**Verdict: catch-up on iOS.** Forward-only on every line costs a ride back over a plain line:
+`follow` keeps its `from` while the rider stays within 60 m of the line, and the global off-route
+distance is ~0 on the line, so no distance reroute fires — progress, distance left and prompts
 freeze at the furthest point until the rider leaves the line by more than 60 m or turns forward
-again. Accepted, as it has been on the phone's planned and closing lines since #736. iOS should call
-`ViaStops.follow` as the car does.
+again. The heading check (`NavPolicy.headingOffRoute`, #1009) reads the same forward ride and
+reroutes a rider who turns round (`DriveSimulationTest.aRiderWhoTurnsBackOnAPlainLineIsRerouted`).
+iOS should call `ViaStops.follow` as the car and phone do.
 
 **Fence.**
 
 ```sh
-# Entry 45 — forward-only placement. Measured against the #1014 branch. A changed count means a
-# surface moved between the forward snap and the global nearest point.
+# Entry 45 — forward-only placement. Re-measured with #1200. A changed count means a surface moved
+# between the forward snap and the global nearest point.
 check 'the car snaps forward on every line' 1 \
     "$(grep -c 'ViaStops.follow(ride, route.polyline, emptyList(), pos' app/src/main/java/com/jellemax/detour/car/NavScreen.kt)"
-check 'the phone snaps forward only on a planned or closing line' 1 \
-    "$(grep -c 'vias.isEmpty() && !ViaStops.closes(line)' app/src/main/java/com/jellemax/detour/ui/MapScreenState.kt)"
+check 'the phone snaps forward on every line' 1 \
+    "$(grep -c 'val along = s.followRoute(route.polyline, pos)' app/src/main/java/com/jellemax/detour/ui/MapNavigation.kt)"
 check 'iOS still takes the nearest point on the whole route' 1 \
     "$(grep -c 'NavEngine.shared.progress(route: route, pos: here)' iosApp/Detour/NavScreen.swift)"
+```
+
+---
+
+## 46. Saved places rows: Android shows where a place is and how far, iOS still shows coordinates
+
+**New with `#1155`** — recorded because iOS is parked (owner decision 2026-10-27) and the data is
+shared.
+
+**What.** Android's Saved places row subtitle is the place's label — "Kerkstraat, Gent", the
+geocoder name without its country (`shortPlaceLabel`) — and the distance from the tracker's last
+fix sits on the right. The labels live in `SavedPlaceLabels` (`saved_place_labels.json`, local
+only, never synced): set from the picked search hit when a place is added on the screen, and
+reverse-geocoded once for every place without one each time the list opens
+(`PlacesPresenter.fillLabels`). Coordinates show only while a place has no label.
+
+**Copies.** The mapping is shared: `placesStateFrom(places, labels, here)` in
+`shared/…/presentation/PlacesState.kt`. iOS's `SavedPlacesScreen.swift` does not call it; it
+formats `"%.5f, %.5f"` itself and has no position or labels. `StoreFlows.savedPlaceLabels()`
+already exposes `SavedPlaceLabels.labels` to Swift.
+
+**Verdict: bug — iOS follows.** Not a product question: render rows through `placesStateFrom`,
+call `fillLabels` on appear, and label a place on save when iOS is unparked.
+
+**Fence.**
+
+```sh
+# Entry 46 — saved place labels. Measured against this entry's commit.
+check 'Android saved places rows map labels and distance' 1 \
+    "$(grep -c 'placesStateFrom(places, labels, here)' app/src/main/java/com/jellemax/detour/ui/SavedPlacesScreen.kt)"
+check 'iOS saved places rows still print coordinates' 1 \
+    "$(grep -c '"%.5f, %.5f"' iosApp/Detour/SavedPlacesScreen.swift)"
 ```
 
 ---

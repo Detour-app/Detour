@@ -14,7 +14,7 @@ package com.jellemax.detour.data
 object RouteColors {
 
     /** What [Settings.RouteColor.THEME] follows: the Graphite night accent on
-     *  the dark basemap, the day accent on the light one. This pair is what the
+     *  the dark basemap, blue on the light one (the day accent is amber, #1158). This pair is what the
      *  route line was before it could be recoloured at all. */
     const val THEME_DARK = "#E8B04B"
     const val THEME_LIGHT = "#2F80ED"

@@ -21,6 +21,51 @@ object CircleNotifyPolicy {
      *  collapse into a single summary notification instead. */
     const val NOTIFY_CAP = 5
 
+    /** How far behind the last-seen marker a catch-up re-fetches. `tsMs` is
+     *  the *mover's* device clock and rows commit in POST order, not stamp
+     *  order, so an event stamped just before the marker can land after a
+     *  sweep already passed it (#1143). Re-reading this window - and
+     *  deduping by [deliveryKey] - catches it. A mover whose clock runs slow
+     *  by more than this is still lost; only a server-assigned cursor fixes
+     *  that. */
+    const val OVERLAP_MS = 5 * 60_000L
+
+    /**
+     * Per-circle delivery state: [markerMs], the high-water mark catch-up
+     * fetches from (minus [OVERLAP_MS]), and [notifiedKeys], the
+     * [deliveryKey]s already handled inside that overlap window.
+     */
+    data class DeliveryCursor(val markerMs: Long, val notifiedKeys: Set<String>)
+
+    /** Identifies one transition across both delivery paths. Not the server
+     *  id: a live relay frame carries a blank one. */
+    fun deliveryKey(e: PlaceEvent): String = "${e.riderId.value}|${e.placeId}|${e.kind}|${e.tsMs}"
+
+    /** The exclusive `since` to fetch from - the marker, widened by [OVERLAP_MS]. */
+    fun fetchSinceMs(cursor: DeliveryCursor): Long = (cursor.markerMs - OVERLAP_MS).coerceAtLeast(0L)
+
+    /** [events] minus anything already handled, live or by an earlier catch-up. */
+    fun unseen(events: List<PlaceEvent>, cursor: DeliveryCursor): List<PlaceEvent> =
+        events.filter { deliveryKey(it) !in cursor.notifiedKeys }.distinctBy(::deliveryKey)
+
+    /**
+     * Records [handled] and moves the marker forward to their newest stamp -
+     * capped at [nowMs], so one phone with a fast clock cannot hide everyone
+     * else's events until real time catches up, and never backwards, so a late
+     * live frame cannot drag the marker into ground already swept. Keys older
+     * than the overlap window are pruned: [fetchSinceMs] never returns them
+     * again, so they cannot recur.
+     */
+    fun advance(cursor: DeliveryCursor, handled: List<PlaceEvent>, nowMs: Long): DeliveryCursor {
+        val newest = handled.maxOfOrNull { it.tsMs } ?: return cursor
+        val marker = maxOf(cursor.markerMs, minOf(newest, nowMs))
+        val floor = marker - OVERLAP_MS
+        val keys = (cursor.notifiedKeys + handled.map(::deliveryKey)).filterTo(mutableSetOf()) {
+            (it.substringAfterLast('|').toLongOrNull() ?: Long.MIN_VALUE) >= floor
+        }
+        return DeliveryCursor(marker, keys)
+    }
+
     data class CatchUpPlan(val individual: List<PlaceEvent>, val collapsedCount: Int)
 
     /**

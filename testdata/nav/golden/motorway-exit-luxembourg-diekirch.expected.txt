@@ -1,0 +1,60 @@
+t=0	banner	sign=-2	"Turn left onto Rue Joseph Junck"	in=18m	at=0m
+t=0	speak	"Turn left onto Rue Joseph Junck"	turn_in=18m
+t=2	banner	sign=2	"Turn right onto Rue du Fort Wedell"	in=209m	at=25m
+t=2	speak	"In 200 meters, Turn right onto Rue du Fort Wedell"	turn_in=209m
+t=9	speak	"In 200 meters, Turn right onto Rue du Fort Wedell, then turn right onto Rue de Strasbourg"	turn_in=154m
+t=24	speak	"Turn right onto Rue du Fort Wedell, then turn right onto Rue de Strasbourg"	turn_in=38m
+t=29	banner	sign=2	"Turn right onto Rue de Strasbourg"	in=16m	at=235m
+t=29	speak	"Turn right onto Rue de Strasbourg"	turn_in=16m
+t=32	banner	sign=2	"Turn right onto Avenue de la Liberté"	in=178m	at=258m
+t=32	speak	"In 200 meters, Turn right onto Avenue de la Liberté"	turn_in=178m
+t=37	speak	"In 200 meters, Turn right onto Avenue de la Liberté, then turn sharp left onto Avenue de la Gare"	turn_in=153m
+t=61	speak	"Turn right onto Avenue de la Liberté, then turn sharp left onto Avenue de la Gare"	turn_in=33m
+t=68	banner	sign=-3	"Turn sharp left onto Avenue de la Gare"	in=98m	at=438m
+t=68	speak	"In 100 meters, Turn sharp left onto Avenue de la Gare"	turn_in=98m
+t=72	speak	"Turn sharp left onto Avenue de la Gare"	turn_in=46m
+t=76	banner	sign=2	"Turn right onto Boulevard d'Avranches"	in=428m	at=541m
+t=77	speak	"In 400 meters, Turn right onto Boulevard d'Avranches"	turn_in=415m
+t=97	speak	"In 200 meters, Turn right onto Boulevard d'Avranches"	turn_in=160m
+t=106	speak	"Turn right onto Boulevard d'Avranches"	turn_in=45m
+t=110	banner	sign=6 exit=4	"At roundabout, take exit 4 toward Grevenmacher, Trier"	in=3633m	at=975m
+t=324	speak	"In 400 meters, At roundabout, take exit 4 toward Grevenmacher, Trier"	turn_in=418m
+t=341	speak	"In 200 meters, At roundabout, take exit 4 toward Grevenmacher, Trier"	turn_in=162m
+t=348	speak	"At roundabout, take exit 4 toward Grevenmacher, Trier"	turn_in=57m
+t=352	banner	sign=7	"Keep right onto A 7 and take A 7, N 51 toward Ettelbrück, Echternach, Luxembourg-Centre, Plateau de Kirchberg"	in=1582m	at=4612m
+t=390	speak	"In 600 meters, Keep right onto A 7 and take A 7, N 51 toward Ettelbrück, Echternach, Luxembourg-Centre, Plateau de Kirchberg"	turn_in=649m
+t=405	speak	"In 300 meters, Keep right onto A 7 and take A 7, N 51 toward Ettelbrück, Echternach, Luxembourg-Centre, Plateau de Kirchberg"	turn_in=280m
+t=412	speak	"Keep right onto A 7 and take A 7, N 51 toward Ettelbrück, Echternach, Luxembourg-Centre, Plateau de Kirchberg"	turn_in=109m
+t=417	banner	sign=7	"Keep right onto Jonction Grunewald and take A 7 toward Ettelbruck, Echternach"	in=470m	at=6208m
+t=417	speak	"In 500 meters, Keep right onto Jonction Grunewald and take A 7 toward Ettelbruck, Echternach"	turn_in=470m
+t=427	speak	"In 200 meters, Keep right onto Jonction Grunewald and take A 7 toward Ettelbruck, Echternach"	turn_in=242m
+t=434	speak	"Keep right onto Jonction Grunewald and take A 7 toward Ettelbruck, Echternach"	turn_in=83m
+t=438	banner	sign=0	"Continue onto Route du Nord"	in=26493m	at=6687m
+t=1372	speak	"In 700 meters, Continue onto Route du Nord"	turn_in=715m
+t=1387	speak	"In 300 meters, Continue onto Route du Nord"	turn_in=301m
+t=1394	speak	"Continue onto Route du Nord"	turn_in=107m
+t=1398	banner	sign=7	"Keep right onto B 7 and take N 7 toward Ettelbruck, Ingeldorf, Diekirch, Erpeldange"	in=4369m	at=33200m
+t=1586	speak	"In 500 meters, Keep right onto B 7 and take N 7 toward Ettelbruck, Ingeldorf, Diekirch, Erpeldange"	turn_in=532m
+t=1601	speak	"In 200 meters, Keep right onto B 7 and take N 7 toward Ettelbruck, Ingeldorf, Diekirch, Erpeldange"	turn_in=225m
+t=1608	speak	"Keep right onto B 7 and take N 7 toward Ettelbruck, Ingeldorf, Diekirch, Erpeldange"	turn_in=82m
+t=1613	banner	sign=6 exit=3	"At roundabout, take exit 3 onto Route d'Ettelbruck"	in=455m	at=37596m
+t=1613	speak	"In 500 meters, At roundabout, take exit 3 onto Route d'Ettelbruck"	turn_in=456m
+t=1636	speak	"In 200 meters, At roundabout, take exit 3 onto Route d'Ettelbruck"	turn_in=162m
+t=1645	speak	"At roundabout, take exit 3 onto Route d'Ettelbruck"	turn_in=47m
+t=1649	banner	sign=-2	"Turn left onto Rue de l'Industrie"	in=2573m	at=38056m
+t=1794	speak	"In 400 meters, Turn left onto Rue de l'Industrie"	turn_in=417m
+t=1811	speak	"In 200 meters, Turn left onto Rue de l'Industrie"	turn_in=164m
+t=1818	speak	"Turn left onto Rue de l'Industrie"	turn_in=59m
+t=1822	banner	sign=6 exit=2	"At roundabout, take exit 2 onto Rue du Tilleul"	in=545m	at=40639m
+t=1832	speak	"In 400 meters, At roundabout, take exit 2 onto Rue du Tilleul"	turn_in=418m
+t=1852	speak	"In 200 meters, At roundabout, take exit 2 onto Rue du Tilleul"	turn_in=162m
+t=1861	speak	"At roundabout, take exit 2 onto Rue du Tilleul"	turn_in=47m
+t=1865	banner	sign=2	"Turn right onto Rue du Palais"	in=229m	at=41188m
+t=1865	speak	"In 200 meters, Turn right onto Rue du Palais"	turn_in=229m
+t=1870	speak	"In 200 meters, Turn right onto Rue du Palais"	turn_in=166m
+t=1879	speak	"Turn right onto Rue du Palais"	turn_in=51m
+t=1884	banner	sign=4	"Arrive at destination"	in=582m	at=41431m
+t=1897	speak	"In 400 meters, Arrive at destination"	turn_in=418m
+t=1917	speak	"In 200 meters, Arrive at destination"	turn_in=163m
+t=1926	speak	"Arrive at destination"	turn_in=48m
+t=1927	arrive	from_dest=35m

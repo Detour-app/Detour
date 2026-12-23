@@ -501,7 +501,7 @@ public class LiveEndpointTests(PostgresFixture postgres) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Voice_frames_are_ignored_without_breaking_the_connection()
+    public async Task Unknown_and_malformed_frames_are_ignored_without_breaking_the_connection()
     {
         var alex = await _factory.SignInAsync();
         var blake = await _factory.SignInAsync();
@@ -512,18 +512,235 @@ public class LiveEndpointTests(PostgresFixture postgres) : IAsyncLifetime
         await JoinAsync(alexSocket, convoy);
         await JoinAsync(blakeSocket, convoy);
 
-        await alexSocket.SendAsync(new { type = "ptt_start", groupId = convoy });
+        // The retired JSON voice chunk is just another unknown type now.
         await alexSocket.SendAsync(new { type = "ptt_audio", groupId = convoy, chunk = "AAAA" });
-        await alexSocket.SendAsync(new { type = "ptt_end", groupId = convoy });
         await alexSocket.SendAsync(new { type = "not_a_real_frame" });
         await alexSocket.SendAsync("{ this is not json");
 
         await blakeSocket.ShouldStaySilent();
 
-        // The connection has to survive all of that: a client still sending voice must keep
-        // working for everything else.
         await alexSocket.SendAsync(new { type = "location", lat = 51.0, lon = 3.7, ts = 1L });
         (await blakeSocket.ReceiveAsync()).GetProperty("type").GetString().Should().Be("positions");
+    }
+
+    [Fact]
+    public async Task Voice_reaches_an_opted_in_convoy_peer_and_nobody_else()
+    {
+        var alex = await _factory.SignInAsync();
+        var blake = await _factory.SignInAsync();
+        var cass = await _factory.SignInAsync();
+        var convoy = await ConvoyOf(alex, blake);
+        var circle = await CircleOf(alex, cass);
+
+        using var alexSocket = await ConnectAsync(alex);
+        using var blakeSocket = await ConnectAsync(blake);
+        using var cassSocket = await ConnectAsync(cass);
+        await JoinAsync(alexSocket, convoy, voice: true);
+        await JoinAsync(alexSocket, circle, voice: true);
+        await JoinAsync(blakeSocket, convoy, voice: true);
+        await JoinAsync(cassSocket, circle, voice: true);
+
+        await alexSocket.SendAsync(new { type = "ptt_start", groupId = convoy });
+        var start = await blakeSocket.ReceiveAsync();
+        start.GetProperty("type").GetString().Should().Be("ptt_start");
+        start.GetProperty("user").GetGuid().Should().Be(alex.UserId);
+        start.GetProperty("groupId").GetGuid().Should().Be(convoy);
+
+        var packets = PacketBlock([0xF8, 0x01, 0x02], [0xF8, 0xAA]);
+        await alexSocket.SendBinaryAsync(VoiceUp(convoy, packets));
+
+        // Header rebuilt with the talker's id, packets byte for byte.
+        var down = await blakeSocket.ReceiveBinaryAsync();
+        down.Should().Equal([0x01, .. BigEndian(convoy), .. BigEndian(alex.UserId), .. packets]);
+
+        await alexSocket.SendAsync(new { type = "ptt_end", groupId = convoy });
+        var end = await blakeSocket.ReceiveAsync();
+        end.GetProperty("type").GetString().Should().Be("ptt_end");
+        end.GetProperty("user").GetGuid().Should().Be(alex.UserId);
+        end.GetProperty("groupId").GetGuid().Should().Be(convoy);
+
+        // A circle shares alex's position, never their voice; and the talker hears no echo.
+        await cassSocket.ShouldStaySilent();
+        await alexSocket.ShouldStaySilent();
+    }
+
+    [Fact]
+    public async Task Ptt_start_on_a_circle_relays_nothing_and_keeps_the_socket()
+    {
+        var alex = await _factory.SignInAsync();
+        var cass = await _factory.SignInAsync();
+        var circle = await CircleOf(alex, cass);
+
+        using var alexSocket = await ConnectAsync(alex);
+        using var cassSocket = await ConnectAsync(cass);
+        await JoinAsync(alexSocket, circle, voice: true);
+        await JoinAsync(cassSocket, circle, voice: true);
+
+        await alexSocket.SendAsync(new { type = "ptt_start", groupId = circle });
+        await alexSocket.SendBinaryAsync(VoiceUp(circle, PacketBlock([0xF8, 0x01])));
+
+        await cassSocket.ShouldStaySilent();
+
+        // Dropped, not refused: an `error` frame would make the client hang up.
+        await alexSocket.ShouldStaySilent();
+        await alexSocket.SendAsync(new { type = "location", lat = 51.0, lon = 3.7, ts = 1L });
+        (await cassSocket.ReceiveAsync()).GetProperty("type").GetString().Should().Be("positions");
+    }
+
+    [Fact]
+    public async Task A_member_who_did_not_opt_into_voice_neither_hears_nor_talks()
+    {
+        var alex = await _factory.SignInAsync();
+        var blake = await _factory.SignInAsync();
+        var convoy = await ConvoyOf(alex, blake);
+
+        using var alexSocket = await ConnectAsync(alex);
+        using var blakeSocket = await ConnectAsync(blake);
+        await JoinAsync(alexSocket, convoy, voice: true);
+        await JoinAsync(blakeSocket, convoy);
+
+        await alexSocket.SendAsync(new { type = "ptt_start", groupId = convoy });
+        await alexSocket.SendBinaryAsync(VoiceUp(convoy, PacketBlock([0xF8, 0x01])));
+        await alexSocket.SendAsync(new { type = "ptt_end", groupId = convoy });
+
+        // The shipped iOS client throws on a binary frame; it must get none, nor the ptt_* frames.
+        await blakeSocket.ShouldStaySilent();
+
+        // And its talk button, which sends ptt_start with no audio, opens nothing.
+        await blakeSocket.SendAsync(new { type = "ptt_start", groupId = convoy });
+        await blakeSocket.SendBinaryAsync(VoiceUp(convoy, PacketBlock([0xF8, 0x01])));
+        await alexSocket.ShouldStaySilent();
+    }
+
+    [Fact]
+    public async Task A_reconnect_mid_talk_ends_the_talk()
+    {
+        var alex = await _factory.SignInAsync();
+        var blake = await _factory.SignInAsync();
+        var convoy = await ConvoyOf(alex, blake);
+
+        using var alexSocket = await ConnectAsync(alex);
+        using var blakeSocket = await ConnectAsync(blake);
+        await JoinAsync(alexSocket, convoy, voice: true);
+        await JoinAsync(blakeSocket, convoy, voice: true);
+
+        await alexSocket.SendAsync(new { type = "ptt_start", groupId = convoy });
+        (await blakeSocket.ReceiveAsync()).GetProperty("type").GetString().Should().Be("ptt_start");
+
+        using var fresh = await ConnectAsync(alex);
+
+        var end = await blakeSocket.ReceiveAsync();
+        end.GetProperty("type").GetString().Should().Be("ptt_end");
+        end.GetProperty("user").GetGuid().Should().Be(alex.UserId);
+    }
+
+    [Fact]
+    public async Task A_socket_closing_mid_talk_ends_the_talk()
+    {
+        var alex = await _factory.SignInAsync();
+        var blake = await _factory.SignInAsync();
+        var convoy = await ConvoyOf(alex, blake);
+
+        var alexSocket = await ConnectAsync(alex);
+        using var blakeSocket = await ConnectAsync(blake);
+        await JoinAsync(alexSocket, convoy, voice: true);
+        await JoinAsync(blakeSocket, convoy, voice: true);
+
+        await alexSocket.SendAsync(new { type = "ptt_start", groupId = convoy });
+        (await blakeSocket.ReceiveAsync()).GetProperty("type").GetString().Should().Be("ptt_start");
+
+        await alexSocket.CloseAsync();
+        alexSocket.Dispose();
+
+        (await blakeSocket.ReceiveAsync()).GetProperty("type").GetString().Should().Be("ptt_end");
+    }
+
+    [Fact]
+    public async Task Leaving_the_convoy_mid_talk_ends_the_talk()
+    {
+        var alex = await _factory.SignInAsync();
+        var blake = await _factory.SignInAsync();
+        var cass = await _factory.SignInAsync();
+        var convoy = await ConvoyOf(alex, blake);
+        var circle = await CircleOf(alex, cass);
+
+        using var alexSocket = await ConnectAsync(alex);
+        using var blakeSocket = await ConnectAsync(blake);
+        // Still joined to the circle, so the socket stays open and only the session ends.
+        await JoinAsync(alexSocket, circle, voice: true);
+        await JoinAsync(alexSocket, convoy, voice: true);
+        await JoinAsync(blakeSocket, convoy, voice: true);
+
+        await alexSocket.SendAsync(new { type = "ptt_start", groupId = convoy });
+        (await blakeSocket.ReceiveAsync()).GetProperty("type").GetString().Should().Be("ptt_start");
+
+        (await alex.DeleteAsync($"/api/groups/{convoy}/membership")).EnsureSuccessStatusCode();
+
+        (await blakeSocket.ReceiveAsync()).GetProperty("type").GetString().Should().Be("ptt_end");
+
+        await alexSocket.SendBinaryAsync(VoiceUp(convoy, PacketBlock([0xF8, 0x01])));
+        await blakeSocket.ShouldStaySilent();
+    }
+
+    [Fact]
+    public async Task Malformed_or_unsessioned_voice_frames_reach_nobody_and_keep_the_socket()
+    {
+        var alex = await _factory.SignInAsync();
+        var blake = await _factory.SignInAsync();
+        var convoy = await ConvoyOf(alex, blake);
+
+        using var alexSocket = await ConnectAsync(alex);
+        using var blakeSocket = await ConnectAsync(blake);
+        await JoinAsync(alexSocket, convoy, voice: true);
+        await JoinAsync(blakeSocket, convoy, voice: true);
+
+        // No session yet.
+        await alexSocket.SendBinaryAsync(VoiceUp(convoy, PacketBlock([0xF8, 0x01])));
+
+        await alexSocket.SendAsync(new { type = "ptt_start", groupId = convoy });
+        (await blakeSocket.ReceiveAsync()).GetProperty("type").GetString().Should().Be("ptt_start");
+
+        var good = PacketBlock([0xF8, 0x01]);
+        // Wrong group.
+        await alexSocket.SendBinaryAsync(VoiceUp(Guid.CreateVersion7(), good));
+        // Wrong version.
+        await alexSocket.SendBinaryAsync([0x02, .. BigEndian(convoy), .. good]);
+        // Length says three bytes, two follow.
+        await alexSocket.SendBinaryAsync(VoiceUp(convoy, [0x00, 0x03, 0xF8, 0x01]));
+        // Trailing byte after the last packet.
+        await alexSocket.SendBinaryAsync(VoiceUp(convoy, [.. good, 0x00]));
+        // An empty packet.
+        await alexSocket.SendBinaryAsync(VoiceUp(convoy, [0x00, 0x00]));
+        // No packets at all.
+        await alexSocket.SendBinaryAsync(VoiceUp(convoy, []));
+        // Seven packets.
+        await alexSocket.SendBinaryAsync(VoiceUp(convoy, PacketBlock([.. Enumerable.Repeat<byte[]>([0xF8], 7)])));
+        // Over 4 KiB.
+        await alexSocket.SendBinaryAsync(VoiceUp(convoy, PacketBlock(new byte[2100], new byte[2100])));
+
+        await blakeSocket.ShouldStaySilent();
+
+        await alexSocket.SendAsync(new { type = "location", lat = 51.0, lon = 3.7, ts = 1L });
+        (await blakeSocket.ReceiveAsync()).GetProperty("type").GetString().Should().Be("positions");
+    }
+
+    [Fact]
+    public void Voice_ids_are_big_endian_on_the_wire()
+    {
+        // The same vector is hard-coded in the shared RelayProtocolTest: Guid.ToByteArray() would
+        // swap the first three groups and every client would disagree on every id.
+        var groupId = Guid.Parse("00112233-4455-6677-8899-aabbccddeeff");
+        var sender = Guid.Parse("ffeeddcc-bbaa-9988-7766-554433221100");
+        var vector = Convert.FromHexString("00112233445566778899aabbccddeeff");
+        byte[] packets = [0x00, 0x01, 0xF8];
+
+        VoiceFrame.TryParse([0x01, .. vector, .. packets], out var parsed, out var block).Should().BeTrue();
+        parsed.Should().Be(groupId);
+        block.ToArray().Should().Equal(packets);
+
+        var down = VoiceFrame.Relay(groupId, sender, packets);
+        down.Should().Equal(
+            [0x01, .. vector, .. Convert.FromHexString("ffeeddccbbaa99887766554433221100"), .. packets]);
     }
 
     [Fact]
@@ -611,11 +828,25 @@ public class LiveEndpointTests(PostgresFixture postgres) : IAsyncLifetime
         return new LiveSocket(await client.ConnectAsync(LiveUri(), CancellationToken.None));
     }
 
-    private static async Task JoinAsync(LiveSocket socket, Guid groupId)
+    private static async Task JoinAsync(LiveSocket socket, Guid groupId, bool voice = false)
     {
-        await socket.SendAsync(new { type = "join", groupId });
+        if (voice)
+            await socket.SendAsync(new { type = "join", groupId, voice = "opus1" });
+        else
+            await socket.SendAsync(new { type = "join", groupId });
         (await socket.ReceiveAsync()).GetProperty("type").GetString().Should().Be("joined");
     }
+
+    /// <summary>
+    /// RFC 4122 byte order, written out independently of the code under test: the hex digits of
+    /// the canonical form, in order.
+    /// </summary>
+    private static byte[] BigEndian(Guid id) => Convert.FromHexString(id.ToString("N"));
+
+    private static byte[] VoiceUp(Guid groupId, byte[] packets) => [0x01, .. BigEndian(groupId), .. packets];
+
+    private static byte[] PacketBlock(params byte[][] packets) =>
+        [.. packets.SelectMany(p => (byte[])[(byte)(p.Length >> 8), (byte)p.Length, .. p])];
 
     private Task<Guid> ConvoyOf(SignedInClient owner, SignedInClient guest, bool acceptInvite = true) =>
         GroupOf("convoys", owner, guest, acceptInvite);
@@ -662,16 +893,31 @@ public class LiveEndpointTests(PostgresFixture postgres) : IAsyncLifetime
             await socket.SendAsync(
                 Encoding.UTF8.GetBytes(raw), WebSocketMessageType.Text, true, CancellationToken.None);
 
+        public async Task SendBinaryAsync(byte[] bytes) =>
+            await socket.SendAsync(bytes, WebSocketMessageType.Binary, true, CancellationToken.None);
+
+        public Task CloseAsync() =>
+            socket.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, "bye", CancellationToken.None);
+
         public async Task<JsonElement> ReceiveAsync()
         {
             var frame = await TryReceiveAsync(Patient);
             frame.Should().NotBeNull("a frame was expected");
-            return JsonDocument.Parse(frame!).RootElement.Clone();
+            frame!.Value.Type.Should().Be(WebSocketMessageType.Text);
+            return JsonDocument.Parse(frame.Value.Bytes).RootElement.Clone();
+        }
+
+        public async Task<byte[]> ReceiveBinaryAsync()
+        {
+            var frame = await TryReceiveAsync(Patient);
+            frame.Should().NotBeNull("a frame was expected");
+            frame!.Value.Type.Should().Be(WebSocketMessageType.Binary);
+            return frame.Value.Bytes;
         }
 
         /// <summary>
-        /// Asserts nothing arrives. Every use of this is a privacy claim — a frame that must not
-        /// reach this rider — so it waits rather than polling once.
+        /// Asserts nothing arrives, text or binary. Every use of this is a privacy claim — a frame
+        /// that must not reach this rider — so it waits rather than polling once.
         /// </summary>
         public async Task ShouldStaySilent()
         {
@@ -679,7 +925,7 @@ public class LiveEndpointTests(PostgresFixture postgres) : IAsyncLifetime
             frame.Should().BeNull("no frame should have reached this rider");
         }
 
-        private async Task<string?> TryReceiveAsync(TimeSpan timeout)
+        private async Task<(WebSocketMessageType Type, byte[] Bytes)?> TryReceiveAsync(TimeSpan timeout)
         {
             var buffer = new byte[64 * 1024];
             using var cancellation = new CancellationTokenSource(timeout);
@@ -689,7 +935,7 @@ public class LiveEndpointTests(PostgresFixture postgres) : IAsyncLifetime
                 var result = await socket.ReceiveAsync(buffer, cancellation.Token);
                 return result.MessageType == WebSocketMessageType.Close
                     ? null
-                    : Encoding.UTF8.GetString(buffer, 0, result.Count);
+                    : (result.MessageType, buffer[..result.Count]);
             }
             catch (OperationCanceledException)
             {

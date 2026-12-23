@@ -4,7 +4,7 @@ import com.jellemax.detour.data.MeetingPoint
 import com.jellemax.detour.data.PlannedRide
 import com.jellemax.detour.data.PlannedRideDraft
 import com.jellemax.detour.data.SavedRoute
-import kotlinx.datetime.Instant
+import kotlin.time.Instant
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.LocalTime
 import kotlinx.datetime.TimeZone

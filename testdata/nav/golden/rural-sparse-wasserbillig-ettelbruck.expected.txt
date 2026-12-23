@@ -1,0 +1,112 @@
+t=0	banner	sign=-2	"Turn left onto Um Buer"	in=6850m	at=0m
+t=0	speak	"In 7 kilometers, Turn left onto Um Buer"	turn_in=6851m
+t=313	speak	"In 500 meters, Turn left onto Um Buer"	turn_in=531m
+t=328	speak	"In 200 meters, Turn left onto Um Buer"	turn_in=228m
+t=335	speak	"Turn left onto Um Buer"	turn_in=86m
+t=340	banner	sign=-2	"Turn left onto CR 135"	in=2538m	at=6865m
+t=439	speak	"In 500 meters, Turn left onto CR 135"	turn_in=531m
+t=454	speak	"In 200 meters, Turn left onto CR 135"	turn_in=227m
+t=461	speak	"Turn left onto CR 135"	turn_in=85m
+t=466	banner	sign=-2	"Turn left onto Haaptstrooss"	in=395m	at=9422m
+t=466	speak	"In 400 meters, Turn left onto Haaptstrooss"	turn_in=395m
+t=479	speak	"In 200 meters, Turn left onto Haaptstrooss"	turn_in=181m
+t=486	speak	"Turn left onto Haaptstrooss"	turn_in=66m
+t=491	banner	sign=2	"Turn right onto CR 135"	in=554m	at=9834m
+t=502	speak	"In 400 meters, Turn right onto CR 135"	turn_in=414m
+t=522	speak	"In 200 meters, Turn right onto CR 135"	turn_in=158m
+t=530	speak	"Turn right onto CR 135"	turn_in=56m
+t=535	banner	sign=7	"Keep right onto CR 138"	in=821m	at=10396m
+t=545	speak	"In 600 meters, Keep right onto CR 138"	turn_in=593m
+t=560	speak	"In 300 meters, Keep right onto CR 138, then turn slight right onto CR 138"	turn_in=251m
+t=567	speak	"Keep right onto CR 138, then turn slight right onto CR 138"	turn_in=92m
+t=572	banner	sign=1	"Turn slight right onto CR 138"	in=20m	at=11239m
+t=572	speak	"Turn slight right onto CR 138"	turn_in=20m
+t=573	banner	sign=-2	"Turn left onto CR 137"	in=4076m	at=11261m
+t=744	speak	"In 500 meters, Turn left onto CR 137"	turn_in=532m
+t=759	speak	"In 200 meters, Turn left onto CR 137"	turn_in=221m
+t=766	speak	"Turn left onto CR 137"	turn_in=76m
+t=770	banner	sign=-2	"Turn left onto N 11"	in=2142m	at=15347m
+t=859	speak	"In 500 meters, Turn left onto N 11"	turn_in=479m
+t=874	speak	"In 200 meters, Turn left onto N 11"	turn_in=198m
+t=881	speak	"Turn left onto N 11"	turn_in=68m
+t=885	banner	sign=1	"Turn slight right onto N 11"	in=218m	at=17497m
+t=885	speak	"In 200 meters, Turn slight right onto N 11"	turn_in=218m
+t=886	speak	"In 200 meters, Turn slight right onto N 11"	turn_in=195m
+t=891	speak	"Turn slight right onto N 11"	turn_in=81m
+t=895	banner	sign=7	"Keep right"	in=1442m	at=17724m
+t=934	speak	"In 600 meters, Keep right"	turn_in=582m
+t=949	speak	"In 300 meters, Keep right, then turn slight right onto Kreizenheicht and drive toward Breidweiler, Kobenbour"	turn_in=250m
+t=956	speak	"Keep right, then turn slight right onto Kreizenheicht and drive toward Breidweiler, Kobenbour"	turn_in=96m
+t=961	banner	sign=1	"Turn slight right onto Kreizenheicht and drive toward Breidweiler, Kobenbour"	in=34m	at=19181m
+t=961	speak	"Turn slight right onto Kreizenheicht and drive toward Breidweiler, Kobenbour"	turn_in=34m
+t=964	banner	sign=0	"Continue onto Kreizenheicht"	in=197m	at=19219m
+t=964	speak	"In 200 meters, Continue onto Kreizenheicht"	turn_in=197m
+t=967	speak	"In 200 meters, Continue onto Kreizenheicht"	turn_in=159m
+t=975	speak	"Continue onto Kreizenheicht"	turn_in=57m
+t=980	banner	sign=-2	"Turn left onto CR 118"	in=4607m	at=19424m
+t=1186	speak	"In 500 meters, Turn left onto CR 118"	turn_in=511m
+t=1201	speak	"In 200 meters, Turn left onto CR 118"	turn_in=213m
+t=1208	speak	"Turn left onto CR 118"	turn_in=74m
+t=1212	banner	sign=6 exit=2	"At roundabout, take exit 2 onto CR 118"	in=547m	at=24038m
+t=1213	speak	"In 500 meters, At roundabout, take exit 2 onto CR 118"	turn_in=527m
+t=1228	speak	"In 200 meters, At roundabout, take exit 2 onto CR 118"	turn_in=221m
+t=1235	speak	"At roundabout, take exit 2 onto CR 118"	turn_in=78m
+t=1239	banner	sign=2	"Turn right onto Gässel"	in=2082m	at=24590m
+t=1329	speak	"In 500 meters, Turn right onto Gässel"	turn_in=466m
+t=1344	speak	"In 200 meters, Turn right onto Gässel, then turn right onto Schoulstrooss"	turn_in=196m
+t=1351	speak	"Turn right onto Gässel, then turn right onto Schoulstrooss"	turn_in=70m
+t=1355	banner	sign=2	"Turn right onto Schoulstrooss"	in=101m	at=26674m
+t=1355	speak	"In 100 meters, Turn right onto Schoulstrooss, then turn left onto Aalewee"	turn_in=101m
+t=1363	speak	"Turn right onto Schoulstrooss, then turn left onto Aalewee"	turn_in=39m
+t=1369	banner	sign=-2	"Turn left onto Aalewee"	in=94m	at=26783m
+t=1369	speak	"In 90 meters, Turn left onto Aalewee, then turn sharp left onto Um Bierg"	turn_in=94m
+t=1372	speak	"Turn left onto Aalewee, then turn sharp left onto Um Bierg"	turn_in=55m
+t=1377	banner	sign=-3	"Turn sharp left onto Um Bierg"	in=101m	at=26886m
+t=1377	speak	"In 100 meters, Turn sharp left onto Um Bierg"	turn_in=101m
+t=1385	speak	"Turn sharp left onto Um Bierg"	turn_in=39m
+t=1391	banner	sign=-2	"Turn left"	in=1793m	at=26994m
+t=1455	speak	"In 500 meters, Turn left"	turn_in=523m
+t=1470	speak	"In 200 meters, Turn left"	turn_in=225m
+t=1477	speak	"Turn left"	turn_in=86m
+t=1482	banner	sign=2	"Turn right"	in=211m	at=28801m
+t=1482	speak	"In 200 meters, Turn right"	turn_in=211m
+t=1495	speak	"Turn right"	turn_in=45m
+t=1499	banner	sign=-2	"Turn left onto CR 358"	in=2228m	at=29018m
+t=1576	speak	"In 600 meters, Turn left onto CR 358"	turn_in=557m
+t=1591	speak	"In 200 meters, Turn left onto CR 358"	turn_in=231m
+t=1598	speak	"Turn left onto CR 358"	turn_in=78m
+t=1602	banner	sign=3	"Turn sharp right onto Rue de Diekirch"	in=1347m	at=31259m
+t=1661	speak	"In 400 meters, Turn sharp right onto Rue de Diekirch"	turn_in=410m
+t=1676	speak	"In 200 meters, Turn sharp right onto Rue de Diekirch"	turn_in=172m
+t=1683	speak	"Turn sharp right onto Rue de Diekirch"	turn_in=60m
+t=1687	banner	sign=7	"Keep right"	in=553m	at=32610m
+t=1696	speak	"In 400 meters, Keep right"	turn_in=420m
+t=1713	speak	"In 200 meters, Keep right, then turn slight right onto N 14"	turn_in=169m
+t=1720	speak	"Keep right, then turn slight right onto N 14"	turn_in=65m
+t=1725	banner	sign=1	"Turn slight right onto N 14"	in=66m	at=33173m
+t=1725	speak	"Turn slight right onto N 14"	turn_in=66m
+t=1728	banner	sign=-2	"Turn left onto Medernacherstrooss"	in=2593m	at=33241m
+t=1816	speak	"In 600 meters, Turn left onto Medernacherstrooss"	turn_in=592m
+t=1831	speak	"In 300 meters, Turn left onto Medernacherstrooss"	turn_in=250m
+t=1838	speak	"Turn left onto Medernacherstrooss"	turn_in=90m
+t=1842	banner	sign=2	"Turn right onto Route de Luxembourg"	in=6540m	at=35838m
+t=2168	speak	"In 500 meters, Turn right onto Route de Luxembourg"	turn_in=485m
+t=2183	speak	"In 200 meters, Turn right onto Route de Luxembourg"	turn_in=205m
+t=2190	speak	"Turn right onto Route de Luxembourg"	turn_in=75m
+t=2195	banner	sign=-2	"Turn left onto Avenue des Alliés"	in=756m	at=42409m
+t=2219	speak	"In 400 meters, Turn left onto Avenue des Alliés"	turn_in=416m
+t=2237	speak	"In 200 meters, Turn left onto Avenue des Alliés"	turn_in=160m
+t=2244	speak	"Turn left onto Avenue des Alliés"	turn_in=61m
+t=2249	banner	sign=6 exit=2	"At roundabout, take exit 2 onto Grand-Rue"	in=682m	at=43174m
+t=2269	speak	"In 400 meters, At roundabout, take exit 2 onto Grand-Rue"	turn_in=412m
+t=2287	speak	"In 200 meters, At roundabout, take exit 2 onto Grand-Rue"	turn_in=168m
+t=2295	speak	"At roundabout, take exit 2 onto Grand-Rue"	turn_in=60m
+t=2300	banner	sign=0	"Continue onto Place de l'Hôtel de Ville"	in=268m	at=43864m
+t=2300	speak	"In 300 meters, Continue onto Place de l'Hôtel de Ville"	turn_in=269m
+t=2308	speak	"In 200 meters, Continue onto Place de l'Hôtel de Ville"	turn_in=166m
+t=2317	speak	"Continue onto Place de l'Hôtel de Ville"	turn_in=51m
+t=2322	banner	sign=4	"Arrive at destination"	in=605m	at=44145m
+t=2337	speak	"In 400 meters, Arrive at destination"	turn_in=415m
+t=2357	speak	"In 200 meters, Arrive at destination"	turn_in=159m
+t=2365	speak	"Arrive at destination"	turn_in=57m
+t=2367	arrive	from_dest=31m

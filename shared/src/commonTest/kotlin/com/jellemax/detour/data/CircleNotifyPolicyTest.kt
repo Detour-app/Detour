@@ -2,6 +2,7 @@ package com.jellemax.detour.data
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 /**
  * Covers CircleNotifyPolicy.kt: which caught-up circle arrivals are worth
@@ -154,5 +155,81 @@ class CircleNotifyPolicyTest {
         val circles = listOf(group("never-touched"), group("explicitly-muted"))
         val ids = CircleNotifyPolicy.circlesWantingDelivery(circles) { id -> id != "explicitly-muted" }
         assertEquals(setOf("never-touched"), ids)
+    }
+
+    // --- delivery cursor: overlap re-fetch, dedupe, forward-only marker (#1143) --
+
+    /** What the server answers for `GET /circles/{id}/events?since=`: every
+     *  committed row stamped strictly after `since`. */
+    private fun serverSince(committed: List<PlaceEvent>, sinceMs: Long) = committed.filter { it.tsMs > sinceMs }
+
+    /** One catch-up round as `CircleCatchUp.catchUp` runs it: fetch from the
+     *  overlap-widened cursor, drop what was already notified, advance. */
+    private fun sweep(
+        cursor: CircleNotifyPolicy.DeliveryCursor,
+        committed: List<PlaceEvent>,
+        nowMs: Long,
+    ): Pair<List<PlaceEvent>, CircleNotifyPolicy.DeliveryCursor> {
+        val fetched = serverSince(committed, CircleNotifyPolicy.fetchSinceMs(cursor))
+        val fresh = CircleNotifyPolicy.unseen(fetched, cursor)
+        return fresh to CircleNotifyPolicy.advance(cursor, fetched, nowMs)
+    }
+
+    private val start = CircleNotifyPolicy.DeliveryCursor(markerMs = 0L, notifiedKeys = emptySet())
+
+    @Test
+    fun anOutOfOrderPairIsStillNotifiedOnce() {
+        // A stamps t1, B stamps t2 > t1, but B's POST commits first and a
+        // sweep runs in between. Before #1143 the cursor jumped to t2 and
+        // `since=t2` hid A's arrival for good.
+        val t1 = 1_000_000L
+        val t2 = t1 + 2_000L
+        val a = event("alice", t1)
+        val b = event("bob", t2)
+        val (first, afterFirst) = sweep(start, listOf(b), nowMs = t2 + 1_000L)
+        assertEquals(listOf(b), first)
+        val (second, afterSecond) = sweep(afterFirst, listOf(a, b), nowMs = t2 + 5_000L)
+        assertEquals(listOf(a), second, "A is caught up, and B - already shown - is not shown again")
+        val (third, _) = sweep(afterSecond, listOf(a, b), nowMs = t2 + 9_000L)
+        assertEquals(emptyList(), third)
+    }
+
+    @Test
+    fun theOverlapRefetchDoesNotRenotifyAnEventShownLive() {
+        // Live frames carry a blank id, so the dedupe key must not be the server id.
+        val live = event("alice", 1_000_000L).copy(id = "")
+        val stored = live.copy(id = "server-uuid")
+        val cursor = CircleNotifyPolicy.advance(start, listOf(live), nowMs = 1_000_500L)
+        val (shown, _) = sweep(cursor, listOf(stored), nowMs = 1_001_000L)
+        assertEquals(emptyList(), shown)
+    }
+
+    @Test
+    fun aFutureStampedEventDoesNotPushTheMarkerPastNow() {
+        val now = 1_000_000L
+        val fast = event("alice", now + 60 * 60_000L)
+        val cursor = CircleNotifyPolicy.advance(start, listOf(fast), nowMs = now)
+        assertEquals(now, cursor.markerMs)
+        // ...and it is still not re-notified while the overlap keeps fetching it.
+        val (shown, _) = sweep(cursor, listOf(fast), nowMs = now + 1_000L)
+        assertEquals(emptyList(), shown)
+    }
+
+    @Test
+    fun theMarkerNeverMovesBackwards() {
+        // A late live frame stamped before the marker used to drag it back.
+        val cursor = start.copy(markerMs = 5_000_000L)
+        val advanced = CircleNotifyPolicy.advance(cursor, listOf(event("alice", 4_000_000L)), nowMs = 6_000_000L)
+        assertEquals(5_000_000L, advanced.markerMs)
+    }
+
+    @Test
+    fun keysOlderThanTheOverlapWindowArePruned() {
+        val old = event("alice", 1_000_000L)
+        val cursor = CircleNotifyPolicy.advance(start, listOf(old), nowMs = 1_000_000L)
+        val later = 1_000_000L + CircleNotifyPolicy.OVERLAP_MS + 10_000L
+        val pruned = CircleNotifyPolicy.advance(cursor, listOf(event("bob", later)), nowMs = later)
+        assertEquals(setOf(CircleNotifyPolicy.deliveryKey(event("bob", later))), pruned.notifiedKeys)
+        assertTrue(CircleNotifyPolicy.fetchSinceMs(pruned) >= old.tsMs, "a pruned key is never fetched again")
     }
 }

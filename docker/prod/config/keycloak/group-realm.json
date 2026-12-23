@@ -2,6 +2,7 @@
   "realm": "detour",
   "enabled": true,
   "displayName": "Detour",
+  "loginTheme": "detour",
   "registrationAllowed": false,
   "registrationEmailAsUsername": false,
   "loginWithEmailAllowed": false,
