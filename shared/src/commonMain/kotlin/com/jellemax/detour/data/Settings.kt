@@ -602,8 +602,7 @@ object Settings {
 
     /** How many of [wanted] HERE requests may go out now; counts them. */
     fun spendTrafficRequests(wanted: Int, nowMs: Long): Int {
-        val (granted, usage) = TrafficBudget.grant(_trafficUsage.value, wanted, nowMs, _trafficOverFreeTier.value)
-        _trafficUsage.value = usage
+        val (granted, usage) = TrafficBudget.grant(_trafficUsage, wanted, nowMs, _trafficOverFreeTier.value)
         prefs.put("traffic_usage_month", usage.month.toLong())
         prefs.put("traffic_usage_count", usage.count.toLong())
         return granted

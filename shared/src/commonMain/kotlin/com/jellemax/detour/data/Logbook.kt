@@ -1,17 +1,18 @@
 package com.jellemax.detour.data
 
+import kotlin.math.roundToInt
+import kotlin.time.Instant
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.DayOfWeek
-import kotlinx.datetime.Instant
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.atStartOfDayIn
 import kotlinx.datetime.isoDayNumber
 import kotlinx.datetime.minus
+import kotlinx.datetime.number
 import kotlinx.datetime.toLocalDateTime
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
-import kotlin.math.roundToInt
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -396,7 +397,7 @@ object Logbook {
 
     internal fun monthOf(ms: Long, zone: TimeZone): Int {
         val dt = Instant.fromEpochMilliseconds(ms).toLocalDateTime(zone)
-        return dt.year * 100 + dt.monthNumber
+        return dt.year * 100 + dt.month.number
     }
 }
 
