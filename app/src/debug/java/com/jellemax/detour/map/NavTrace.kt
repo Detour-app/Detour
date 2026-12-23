@@ -69,7 +69,7 @@ internal object NavTrace {
     }
 
     private fun write(surface: String, line: NavTraceLine) {
-        Log.i(TAG, "${line.summary}\tsrc=$surface")
+        line.summary?.let { Log.i(TAG, "$it\tsrc=$surface") }
         val file = File(dir ?: return, "nav-trace-$surface.txt")
         writer.execute {
             runCatching { if (line.first) file.writeText(line.full + "\n") else file.appendText(line.full + "\n") }
@@ -78,8 +78,8 @@ internal object NavTrace {
     }
 }
 
-/** A trace line: [full] for the file, [summary] for logcat, [first] of its session. */
-internal class NavTraceLine(val full: String, val summary: String = full, val first: Boolean = false)
+/** A trace line: [full] for the file, [summary] for logcat (null: not there), [first] of its session. */
+internal class NavTraceLine(val full: String, val summary: String? = full, val first: Boolean = false)
 
 /**
  * The drive time of a trace. While a replay runs, it is the replayed fix's
@@ -91,15 +91,21 @@ internal class NavTraceTime(private val clockMs: () -> Long) {
     private var fixAtMs = 0L
     private var fixClockMs: Long? = null
 
+    /** The replayed fix the app has now; null with no replay. */
+    var fixIndex: Int? = null
+        private set
+
     fun nowMs(): Long = clockMs()
 
     fun replayFix(index: Int, intervalMs: Long) {
         fixAtMs = index * intervalMs
         fixClockMs = clockMs()
+        fixIndex = index
     }
 
     fun replayEnded() {
         fixClockMs = null
+        fixIndex = null
     }
 
     fun replayMs(): Long? = fixClockMs?.let { fixAtMs + clockMs() - it }
@@ -113,6 +119,7 @@ internal class NavTraceRecorder(private val time: NavTraceTime, private val sink
         var banner: NavInstruction? = null
         var offRoute = false
         var alongMeters = 0
+        var fixIndex: Int? = null
         /** Handed to the voice and not yet heard back from. One slot, as the
          *  voice has: a newer prompt replaces the older. */
         var prompt: String? = null
@@ -136,6 +143,7 @@ internal class NavTraceRecorder(private val time: NavTraceTime, private val sink
                 "t=${seconds(s)}\troute\tpoints=${route.polyline.size}\tinstructions=${route.instructions.size}",
             ))
         }
+        fixClock(s)
         if (offRouteShown != s.offRoute) {
             s.offRoute = offRouteShown
             line(s, (if (offRouteShown) "off_route" else "on_route") + "\tat=${s.alongMeters}m")
@@ -146,6 +154,15 @@ internal class NavTraceRecorder(private val time: NavTraceTime, private val sink
             line(s, "banner\tsign=${it.sign}$exit\t\"${it.text}\"" +
                 "\tin=${progress.distanceToTurnMeters.toInt()}m\tat=${s.alongMeters}m")
         }
+    }
+
+    /** The drive clock at each replayed fix, once: the rules time their dwells
+     *  and cooldowns on it, and it is never exactly the route's own time. The
+     *  simulator reads it back, so both decide on the same readings. */
+    private fun fixClock(s: Session) {
+        val index = time.fixIndex?.takeIf { it != s.fixIndex } ?: return
+        s.fixIndex = index
+        sink(NavTraceLine("t=${seconds(s)}\tfix\t$index\t${time.nowMs()}", summary = null))
     }
 
     /** A turn prompt is due. Written by [spoken], once the voice takes it, so

@@ -85,6 +85,10 @@ class CompareTest(unittest.TestCase):
         device = DEVICE.replace("t=301\tend\n", "t=301\treplay_end\nt=302\toff_route\tat=9m\n")
         self.assertEqual(0, differences(device)[0])
 
+    def test_the_clock_readings_are_not_events(self):
+        device = DEVICE.replace("t=61\t", "t=61\tfix\t61\t1800000061000\nt=61\t")
+        self.assertEqual(0, differences(device)[0])
+
     def test_a_trace_without_a_replay_is_refused(self):
         with self.assertRaises(rt.RunFailed):
             rt.device_events(DEVICE.replace("t=0\treplay\n", ""))

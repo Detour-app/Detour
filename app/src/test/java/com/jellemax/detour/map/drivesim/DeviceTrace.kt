@@ -11,6 +11,7 @@ import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import java.util.TreeMap
 
 /**
  * What a device's navigation trace (the debug build's `NavTrace`, #1202) says
@@ -22,6 +23,7 @@ internal class DeviceTrace private constructor(
     private val route: RouteResult,
     private val destination: LatLon,
     private val answers: List<SimAnswer>,
+    private val clock: TreeMap<Long, Long>,
 ) {
     /**
      * The same session, headless, over the replay route file's [points]: a
@@ -29,11 +31,12 @@ internal class DeviceTrace private constructor(
      * `ReplayLocationSource` derives them. Guidance starts while the rider
      * stands at the first point, as on the device, so the first events are
      * before t=0. A reroute gets the device's answer, as late as the device
-     * got it; one the device never made fails.
+     * got it; one the device never made fails. Dwells and cooldowns run on the
+     * device's own clock readings, so its pacing is not a difference.
      */
     fun simulate(points: List<LatLon>): SimRun {
         val left = ArrayDeque(answers)
-        val session = SimNavSession(SimTrip(route, destination), rerunOnNewRoute = true) { _, _ ->
+        val session = SimNavSession(SimTrip(route, destination), rerunOnNewRoute = true, clockMs = ::clockAt) { _, _ ->
             left.removeFirstOrNull() ?: SimAnswer(null)
         }
         var along = 0.0
@@ -50,7 +53,19 @@ internal class DeviceTrace private constructor(
         return session.result()
     }
 
+    /** The device's drive clock at fix [t]; counted at a second a fix from the
+     *  nearest one it recorded, for the hold and for a fix it never saw. */
+    private fun clockAt(t: Long): Long {
+        val (index, ms) = clock.floorEntry(t) ?: clock.firstEntry() ?: return NO_CLOCK_START_MS + t * MS_PER_S
+        return ms + (t - index) * MS_PER_S
+    }
+
     companion object {
+        private const val MS_PER_S = 1_000L
+
+        /** For a trace from before `fix` lines: any time well past zero. */
+        private const val NO_CLOCK_START_MS = 10_000_000L
+
         /** Fixes stood at the start before the replay begins. */
         private const val HOLD_FIXES = 3
 
@@ -64,7 +79,8 @@ internal class DeviceTrace private constructor(
             val (lat, lon) = dest.removePrefix("dest=").split(',').map { it.toDouble() }
             val routes = lines.filter { it[1] == "route" }.map { route(Json.parseToJsonElement(it[2]).jsonObject) }
             check(routes.isNotEmpty()) { "the trace has no route" }
-            return DeviceTrace(routes.first(), LatLon(lat, lon), answers(lines, ArrayDeque(routes.drop(1))))
+            val answers = answers(lines, ArrayDeque(routes.drop(1)))
+            return DeviceTrace(routes.first(), LatLon(lat, lon), answers, clock(lines))
         }
 
         /** Requests and outcomes come in pairs: the app has one in flight at a time. */
@@ -79,6 +95,12 @@ internal class DeviceTrace private constructor(
                 }
             }
         }
+
+        /** Drive-clock ms by fix number. The hold before the route is a replay
+         *  too, so only what follows the last `replay` counts. */
+        private fun clock(lines: List<List<String>>): TreeMap<Long, Long> =
+            lines.drop(lines.indexOfLast { it[1] == "replay" } + 1).filter { it[1] == "fix" }
+                .associateTo(TreeMap()) { it[2].toLong() to it[3].toLong() }
 
         private fun route(json: JsonObject) = RouteResult(
             polyline = json.getValue("points").jsonArray.map { p ->

@@ -43,6 +43,8 @@ internal class SimNavSession(
     /** The phone's loop is also keyed on the route, so a new one is read against
      *  the fix already in hand. Off for the golden drives, which predate it. */
     private val rerunOnNewRoute: Boolean = false,
+    /** The drive clock at the fix received at a second. */
+    private val clockMs: (t: Long) -> Long = { CLOCK_START_MS + it * MS_PER_S },
     private val reroute: (pos: LatLon, heading: HeadingHint?) -> SimAnswer,
 ) {
     private val announcer = NavAnnouncer()
@@ -84,7 +86,7 @@ internal class SimNavSession(
 
     /** One pass of the loop over [fix]. */
     private fun run(t: Long, fix: SimFix, truth: SimTruth): Boolean {
-        val now = CLOCK_START_MS + t * MS_PER_S
+        val now = clockMs(t)
         val (progress, along) = progressOn(screen, current, fix.pos) ?: return false
         val headingOff = NavPolicy.headingOffRoute(fix.courseDeg, fix.speedMps, current.polyline, fix.pos, along)
         offRoute = NavPolicy.trackOffRoute(offRoute, progress.offRouteMeters, fix.accuracyM, headingOff, fixKey, now)

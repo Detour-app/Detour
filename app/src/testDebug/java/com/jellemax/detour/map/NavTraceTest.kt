@@ -9,6 +9,7 @@ import com.jellemax.detour.ui.MapScreenState
 import com.jellemax.detour.ui.SpinResult
 import com.jellemax.detour.ui.progressOn
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -36,7 +37,7 @@ class NavTraceTest {
         fixAt(route.polyline.first())
         assertEquals(listOf("start", "route", "banner"), events())
         assertTrue(lines.first().first)
-        assertTrue("a route is too long for logcat", lines[1].summary.length < 100)
+        assertTrue("a route is too long for logcat", lines[1].summary!!.length < 100)
     }
 
     @Test
@@ -85,6 +86,33 @@ class NavTraceTest {
         assertEquals("t=60\tafter", lines.last().full)
     }
 
+    @Test
+    fun aReplayedFixIsWrittenOnceWithTheDriveClockAndKeptOutOfLogcat() {
+        time.replayFix(7, 1_000L)
+        fixAt(route.polyline.first())
+        fixAt(route.polyline.first())
+        val fixes = lines.filter { "\tfix\t" in it.full }
+        assertEquals(listOf("t=7\tfix\t7\t5000"), fixes.map { it.full })
+        assertNull(fixes.single().summary)
+    }
+
+    /** Offline and off route, so the second request waits out a 30 s cooldown:
+     *  31 fixes at a second each (it must be over 30 s), 27 when the device's clock ran 15% fast. */
+    @Test
+    fun theSimulatorTimesACooldownOnTheDevicesClock() {
+        val start = route.polyline.first()
+        val away = List(OFFLINE_FIXES) { LatLon(start.lat + 0.01, start.lon) }
+        fun requestGap(clockLines: List<String>): Long {
+            val trace = lines.map { it.full } + "t=0\treplay" + clockLines
+            val asked = DeviceTrace.parse(trace.joinToString("\n")).simulate(away).transcript().lines()
+                .filter { "\treroute_request" in it }.map { it.substringBefore('\t').removePrefix("t=").toLong() }
+            return asked[1] - asked[0]
+        }
+        fixAt(start)
+        assertEquals(31L, requestGap(emptyList()))
+        assertEquals(27L, requestGap(away.indices.map { "t=$it\tfix\t$it\t${CLOCK_MS + it * 1_150L}" }))
+    }
+
     /** The two transcripts must be comparable line by line, so a session with
      *  nothing lost on the way comes out the same from both. */
     @Test
@@ -105,7 +133,7 @@ class NavTraceTest {
                 trace.spoken(it)
             }
         }
-        val device = lines.map { it.full }.filterNot { "\tstart" in it || "\troute\t" in it }
+        val device = lines.map { it.full }.filterNot { "\tstart" in it || "\troute\t" in it || "\tfix\t" in it }
         val simulated = DeviceTrace.parse(lines.joinToString("\n") { it.full }).simulate(points).transcript().lines()
             .filterNot { "\tarrive" in it }
         assertTrue("$device", device.size > MIN_EVENTS)
@@ -117,6 +145,8 @@ class NavTraceTest {
 
     private companion object {
         const val STEP_M = 15
+        const val OFFLINE_FIXES = 60
+        const val CLOCK_MS = 1_800_000_000_000L
         const val MIN_EVENTS = 20
     }
 }

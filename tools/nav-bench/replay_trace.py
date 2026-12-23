@@ -45,7 +45,7 @@ TIME_TOLERANCE_S = 2
 METERS_TOLERANCE = 120
 
 # Lines about the run itself, which the simulator does not write.
-DEVICE_ONLY = {"start", "route", "replay", "replay_end", "end"}
+DEVICE_ONLY = {"start", "route", "fix", "replay", "replay_end", "end"}
 
 
 class RunFailed(Exception):

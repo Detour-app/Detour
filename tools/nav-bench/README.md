@@ -142,7 +142,9 @@ in the background. The trip is recorded on the signed-in account like any other.
 
 `--speedup` defaults to 5 (50 minutes of route in 10). The 2 s tolerance is
 drive time, so 400 ms of wall time at 5x; rerun a doubtful difference at
-`--speedup 1` before calling it a bug.
+`--speedup 1` before calling it a bug. The replay keeps to the route's time at
+any factor, and the trace holds the drive clock at each fix (`fix` lines, not in
+logcat), which the simulator times cooldowns and dwells on.
 
 `--surface car` records Android Auto instead. The script holds the rider at the
 start and waits for you to start navigation on the head unit; no destination is
