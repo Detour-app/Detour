@@ -71,7 +71,7 @@ fun startupAsk(missing: Boolean, explainerShown: Boolean, locationGranted: Boole
  *
  * Only once [startup] is [StartupAsk.READY] and no sign-in is [signInBusy]: the
  * explainer, the denied-location way back and the login tab all live on the
- * phone, and the car screen sends the rider there to grant location. A lock
+ * phone, and Allow on the car screen opens its system dialog there. A lock
  * over them would leave a fresh install started on the car with no way in.
  */
 fun phoneDrivingLocked(projecting: Boolean, startup: StartupAsk, signInBusy: Boolean): Boolean =

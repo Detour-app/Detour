@@ -261,6 +261,9 @@ class NavScreen(
                 }
                 runCatching { navigationManager.clearNavigationManagerCallback() }
                 voice.stop()
+                // Drops [ride] with the walk, as [toggleSimulation] does: a host
+                // that brings this screen back resumes it on real fixes.
+                if (simulation != null) ride = null
                 simulation?.cancel()
                 simulation = null
                 // Navigation is leaving the front of the stack — end the trip
