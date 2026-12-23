@@ -1,6 +1,6 @@
 package com.jellemax.detour.data
 
-import kotlinx.datetime.Instant
+import kotlin.time.Instant
 import kotlinx.serialization.json.JsonObject
 
 /**

@@ -48,7 +48,7 @@ fun badgesStateFrom(
         if (forKind.isEmpty()) return@mapNotNull null
         BadgeGroup(
             kind = kind,
-            label = kind.label.uppercase(),
+            label = kind.label,
             tiles = forKind.map { s ->
                 BadgeTile(
                     id = s.def.id,

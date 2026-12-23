@@ -7,14 +7,20 @@ The whole stack from published images, rather than a development machine with an
 IDE attached. For what each configuration key means, see
 [`backend/INSTALL.md`](../../backend/INSTALL.md); this covers standing it up.
 
+> **Breaking change: Postgres 19.** Once the compose files here say
+> `postgres:19-alpine`, `docker compose pull && docker compose up -d` is not
+> enough: 19 refuses to start on an existing 18 or 17 volume, taking the API and
+> sign-in down. Dump both databases **before** you update the files:
+> [Postgres 19](#postgres-19-dump-and-restore).
+
 > **Breaking change (2026-09).** Keycloak is no longer in `docker-compose.yml`.
 > It moved to the `docker-compose.idp.yml` layer, and `keycloak-db` is now
 > Postgres 18 (was 17). If you were running
 > `docker compose -f docker/prod/docker-compose.yml up -d`, that now starts the
 > API and its database **only** — every authenticated request 401s until an
 > issuer is reachable. Set `COMPOSE_FILE` in `.env` (below) and a fresh copy is
-> correct. Upgrading an existing install: dump `keycloak-db` first — see
-> [Upgrading](#upgrading).
+> correct. Upgrading an existing install: dump `keycloak-db` first — the
+> [dump and restore](#postgres-19-dump-and-restore) steps work from 17 too.
 
 ## Before you start
 
@@ -202,6 +208,27 @@ Keycloak skips the import when a `detour` realm already exists, so a restart, an
 upgrade or an edit to the file changes nothing on a running server. Change a live
 realm in the admin console. With `+group`, `group-realm.json` is imported instead.
 
+The sign-in page uses the `detour` login theme from `config/keycloak/themes/`,
+which the `+idp` layer mounts into Keycloak. **A realm that already existed** keeps
+Keycloak's own page. To switch it, update the files, recreate Keycloak, then in the
+admin console pick realm `detour` → Realm settings → Themes → Login theme →
+`detour` → Save. Or run this from `docker/prod/`:
+
+```bash
+docker compose up -d keycloak
+docker compose exec keycloak sh -c '/opt/keycloak/bin/kcadm.sh update realms/detour -s loginTheme=detour \
+  --no-config --server "http://localhost:8080${KC_HTTP_RELATIVE_PATH%/}" --realm master \
+  --user "$KC_BOOTSTRAP_ADMIN_USERNAME" --password "$KC_BOOTSTRAP_ADMIN_PASSWORD"'
+```
+
+Keycloak keeps compressed copies of theme files in its data volume. If an update
+changes the theme and the page looks as before, clear them:
+
+```bash
+docker compose exec keycloak rm -rf /opt/keycloak/data/tmp/kc-gzip-cache
+docker compose restart keycloak
+```
+
 **A server set up before the planner** has a realm without `detour-web`. Set
 `DETOUR_HOSTNAME` in `.env`, then run this once from `docker/prod/`:
 
@@ -240,9 +267,21 @@ docker compose up -d
 `docker compose` reads `COMPOSE_FILE` from `.env`, so this pulls and recreates
 exactly the layers you run.
 
+With the `routing` layer, a release that changes `config/graphhopper/` (this one
+does, #1209) needs the graph rebuilt before `graphhopper` is recreated, or it
+refuses to load the old graph and routing stays down: run
+`./scripts/rebuild-graph.sh` first. See
+[Rebuilding after a config change](#rebuilding-after-a-config-change).
+
+If the new compose files move `db` or `keycloak-db` to a newer Postgres major,
+do [Postgres 19: dump and restore](#postgres-19-dump-and-restore) instead.
+
 `DETOUR_IMAGE_TAG=latest` follows `main`. Pin it to a commit sha for a deployment
 you can roll back to a known build — `latest` cannot be rolled back to, because it
 has already moved.
+
+With `+idp`, an existing realm keeps Keycloak's stock sign-in page after the
+update; [The realm](#the-realm) has the one command that switches it to Detour's.
 
 The API applies migrations on startup, so a `pull` that crosses a schema change
 applies it the moment the container comes up. Back up `postgres-data` first.
@@ -260,29 +299,67 @@ docker compose run --rm --no-deps --user root --entrypoint chown api -R 1654 /ke
 docker compose restart api
 ```
 
-This release moves `keycloak-db` from Postgres 17 to 18. Postgres does not
-upgrade its data directory across a major version in place. Before `pull`ing,
-dump the realm database:
+### Postgres 19: dump and restore
+
+Needed once, by every existing install, when `db` and `keycloak-db` move to
+`postgres:19-alpine`. Postgres does not upgrade its data directory across a
+major version in place. The same steps work from 18 and from 17. A fresh
+install needs none of this.
+
+Run everything from `docker/prod`. Without the `+idp` layer, leave out
+`keycloak`, `keycloak-db` and their volume.
+
+**1. Dump, with your old compose files still in place.** Stop the writers first,
+so nothing changes after the dump:
 
 ```bash
-docker compose exec -T keycloak-db pg_dump -U keycloak keycloak > kc.sql
+docker compose stop api keycloak
+umask 077   # the dumps hold accounts and every trip
+docker compose exec -T db sh -c 'pg_dump -U "$POSTGRES_USER" "$POSTGRES_DB"' > detour-db.sql
+docker compose exec -T keycloak-db sh -c 'pg_dump -U "$POSTGRES_USER" "$POSTGRES_DB"' > keycloak-db.sql
+tail -n 5 detour-db.sql keycloak-db.sql
 ```
 
-Then, after the new images are up, replace only the `keycloak-db` volume and
-restore into it — never `docker compose down -v`, which would also delete
-`postgres-data` and every trip and trace with it:
+Both files must show `PostgreSQL database dump complete` in those last lines. If one does not,
+stop here. Copy both somewhere off the server.
+
+**2. Remove the two database volumes.** This deletes the old databases; the
+dumps are now your only copy. Never use `docker compose down -v`, which deletes
+every other volume too.
 
 ```bash
-docker compose stop keycloak-db
-# The volume is named <project>_keycloak-db-data — "detour_keycloak-db-data" with
-# the default PROJECT_NAME. Confirm the exact name first with `docker volume ls`.
-docker volume rm detour_keycloak-db-data
-docker compose up -d keycloak-db
-docker compose exec -T keycloak-db psql -U keycloak keycloak < kc.sql
+docker compose rm -sf db keycloak-db
+docker volume ls   # confirm the names: <PROJECT_NAME>_postgres-data and so on
+docker volume rm detour_postgres-data detour_keycloak-db-data
 ```
 
-Or accept a fresh realm database: the next start imports the realm again, with no
-accounts (see "The realm" above).
+**3. Update the compose files** (`git pull`, or however you installed them),
+then start the databases alone and restore into them:
+
+```bash
+docker compose pull
+docker compose up -d db keycloak-db
+# -h: wait for the real server, not the temporary one that initialises the volume
+until docker compose exec -T db sh -c 'pg_isready -h localhost -U "$POSTGRES_USER"'; do sleep 2; done
+until docker compose exec -T keycloak-db sh -c 'pg_isready -h localhost -U "$POSTGRES_USER"'; do sleep 2; done
+docker compose exec -T db sh -c 'psql -q -v ON_ERROR_STOP=1 --single-transaction -U "$POSTGRES_USER" "$POSTGRES_DB"' < detour-db.sql
+docker compose exec -T keycloak-db sh -c 'psql -q -v ON_ERROR_STOP=1 --single-transaction -U "$POSTGRES_USER" "$POSTGRES_DB"' < keycloak-db.sql
+```
+
+Do not start the API or Keycloak before the restore: they would create their
+tables in the empty database, and the restore would then fail.
+
+**4. Start the rest** and check that you can sign in and see your trips:
+
+```bash
+docker compose up -d
+```
+
+**Already ran `up -d` on 19?** The databases refuse to start and nothing is
+lost. Set the `image:` of `db` and `keycloak-db` back to the version you had
+(`postgres:18-alpine`; an older `keycloak-db` may be on 17, with its volume
+mounted at `/var/lib/postgresql/data`), start them, and begin at step 1. Undo
+that edit before step 3, or `git pull` refuses to update the file.
 
 ### Keeping the routing graph current
 
@@ -329,6 +406,17 @@ so more often buys nothing worth a build.
 ```
 
 ### Rebuilding after a config change
+
+`config/graphhopper/closures.json` and the `car_temporal_access` encoded value
+(#1210) make both profiles avoid roads closed by a `*:conditional=no` tag. They
+change the graph too, so run `./scripts/rebuild-graph.sh` after pulling, as
+below. GraphHopper reads the date once, at import: a closure that only applies
+part of the year follows the last rebuild, so schedule one (above).
+
+`config/graphhopper/destination.json` (#1209) changed both profiles. A graph
+built before it does not match the new config, so after pulling run
+`./scripts/rebuild-graph.sh` straight away: until the new graph is in,
+recreating the `graphhopper` container leaves it unable to load the old one.
 
 `graph.encoded_values` in `config/graphhopper/config.yml` has grown twice:
 `toll` (#586), so the app's avoid-tolls, -unpaved and -ferries rules have
@@ -406,10 +494,10 @@ They are **request-time** rules, not server profiles: nothing mounts these files
 into the container, and adding one changes no route by itself. The app sends
 the preset with every curvy request, as `POST /route` with `profile: moto`,
 `"ch.disable": true` and the file's contents as `custom_model` (merged after any
-avoid rules). GraphHopper applies them on top of `car.json` + `moto.json`, and
-the files are what the app's `CurvyPreset` sends — keep the two in step. Fast is
-the normal `GET /route`, so it still uses the contraction hierarchy. To try one
-by hand:
+avoid rules). GraphHopper applies them on top of `car.json` +
+`destination.json` + `closures.json` + `moto.json`, and the files are what the app's
+`CurvyPreset` sends — keep the two in step. Fast is the normal `GET /route`,
+so it still uses the contraction hierarchy. To try one by hand:
 
 ```bash
 jq -n --slurpfile m config/graphhopper/presets/twisty.json \

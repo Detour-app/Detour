@@ -17,7 +17,11 @@ import kotlin.concurrent.Volatile
  *  internal, not private, so commonTest can feed/inspect it directly — same reason
  *  [CachedTile] is: [SpeedLimitStore.load]/[SpeedLimitStore.save] need a real account directory
  *  and cannot be exercised here. */
-internal data class CachedSpeedLimitTile(val key: String, val fetchedAtMs: Long, val ways: List<RoadRoulette.SpeedLimitWay>)
+internal data class CachedSpeedLimitTile(
+    val key: String,
+    val fetchedAtMs: Long,
+    val ways: List<RoadRoulette.SpeedLimitWay>,
+)
 
 /**
  * Disk cache for backend-sourced speed-limit-way data, so the ambient sign survives a process
@@ -75,7 +79,11 @@ object SpeedLimitStore {
     internal fun fresh(tile: CachedSpeedLimitTile, nowMs: Long): Boolean = nowMs - tile.fetchedAtMs <= TTL_MS
 
     /** `suspend`, taking [writeLock], for the same reason [SpeedCameraStore.save] is. */
-    suspend fun save(center: LatLon, radiusMeters: Double, ways: List<RoadRoulette.SpeedLimitWay>): Unit = writeLock.withLock {
+    suspend fun save(
+        center: LatLon,
+        radiusMeters: Double,
+        ways: List<RoadRoulette.SpeedLimitWay>,
+    ): Unit = writeLock.withLock {
         val tile = CachedSpeedLimitTile(key(center, radiusMeters), nowMs(), ways)
         val next = withTile(loadAll(), tile, nowMs())
         accountFile(FILE_NAME).writeText(serialise(next))
@@ -84,7 +92,11 @@ object SpeedLimitStore {
 
     /** [save]'s pure half: the tile list once [tile] lands — same replace-or-append-then-prune
      *  shape as [SpeedCameraStore.withTile], for the same reason. */
-    internal fun withTile(existing: List<CachedSpeedLimitTile>, tile: CachedSpeedLimitTile, nowMs: Long): List<CachedSpeedLimitTile> =
+    internal fun withTile(
+        existing: List<CachedSpeedLimitTile>,
+        tile: CachedSpeedLimitTile,
+        nowMs: Long,
+    ): List<CachedSpeedLimitTile> =
         existing.filterNot { it.key == tile.key || nowMs - it.fetchedAtMs > TTL_MS } + tile
 
     fun reset() {
@@ -96,7 +108,8 @@ object SpeedLimitStore {
         val fetchedAt = o.optLong("fetchedAtMs", 0L)
         val ways = (o.optArray("ways") ?: return null).objects().mapNotNull {
             val kmh = it.optDouble("kmh").takeIf { v -> !v.isNaN() } ?: return@mapNotNull null
-            val points = (it.optArray("points") ?: JsonArrayEmpty).arrays().map { p -> LatLon(p.optDouble(0), p.optDouble(1)) }
+            val points = (it.optArray("points") ?: JsonArrayEmpty).arrays()
+                .map { p -> LatLon(p.optDouble(0), p.optDouble(1)) }
             if (points.size < 2) null else RoadRoulette.SpeedLimitWay(kmh, points)
         }
         return CachedSpeedLimitTile(key, fetchedAt, ways)

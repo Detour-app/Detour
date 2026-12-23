@@ -1,7 +1,5 @@
 package com.jellemax.detour.car
 
-import android.content.Intent
-import android.net.Uri
 import androidx.car.app.CarContext
 import androidx.car.app.Screen
 import androidx.car.app.model.Action
@@ -56,11 +54,13 @@ class SearchScreen(
      *  that screen, not duplicated here, since it already holds the location,
      *  radius and preview state a spin needs. */
     private val onSpin: () -> Unit,
+    /** What a navigation intent asked for, searched on arrival. */
+    initialQuery: String = "",
 ) : Screen(carContext) {
 
     private val session = androidSearchSession()
-    private val queries = MutableStateFlow("")
-    private var query = ""
+    private val queries = MutableStateFlow(initialQuery)
+    private var query = initialQuery
     /** Routing to a picked result is in flight. */
     private var routing = false
     /** Why routing to a pick failed, or that there is no location to route from yet. */
@@ -204,10 +204,7 @@ class SearchScreen(
         }
     }
 
-    private fun handOff(dest: LatLon) {
-        val uri = Uri.parse("geo:${dest.lat},${dest.lon}?q=${dest.lat},${dest.lon}")
-        carContext.startCarApp(Intent(CarContext.ACTION_NAVIGATE, uri))
-    }
+    private fun handOff(dest: LatLon) = CarNavIntent.handOff(carContext, dest)
 
     private fun fetchLocation() {
         if (myLocation != null) return

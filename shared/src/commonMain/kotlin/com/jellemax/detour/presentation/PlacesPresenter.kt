@@ -1,5 +1,8 @@
 package com.jellemax.detour.presentation
 
+import com.jellemax.detour.data.Geocoder
+import com.jellemax.detour.data.LatLon
+import com.jellemax.detour.data.SavedPlaceLabels
 import com.jellemax.detour.data.SavedPlaces
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -28,13 +31,26 @@ import kotlinx.coroutines.flow.StateFlow
  * no dispatcher to hop off, so the off-main-thread guarantee rests entirely on
  * the CALLER wrapping this in `withContext(Dispatchers.IO)`. Called on the
  * main dispatcher, this janks the UI while the saved-places file is read.
+ *
+ * The rows' labels come from [SavedPlaceLabels], loaded alongside the places so
+ * the first frame already shows them; [fillLabels] then looks up the ones still
+ * missing, once per opening of the screen, never per render (#1155).
  */
-class PlacesPresenter {
+class PlacesPresenter(
+    private val reverse: suspend (LatLon) -> String? = Geocoder::reverse,
+) {
     private val _state = MutableStateFlow(PlacesState())
     val state: StateFlow<PlacesState> = _state
 
     suspend fun refresh() {
         SavedPlaces.ensureLoaded()
+        SavedPlaceLabels.ensureLoaded()
         _state.value = PlacesState(loaded = true)
+    }
+
+    /** Reverse-geocodes the places that have no label yet. Network and disk:
+     *  the caller picks the dispatcher, as for [refresh]. */
+    suspend fun fillLabels() {
+        SavedPlaceLabels.fill(SavedPlaces.places.value, reverse)
     }
 }

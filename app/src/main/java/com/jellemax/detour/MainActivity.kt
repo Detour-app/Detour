@@ -60,6 +60,7 @@ import com.jellemax.detour.data.ConvoyJoinStore
 import com.jellemax.detour.data.FeatureFlags
 import com.jellemax.detour.data.Flag
 import com.jellemax.detour.data.refreshQuietly
+import com.jellemax.detour.data.runBackfillQuietly
 import com.jellemax.detour.data.RouteStore
 import com.jellemax.detour.data.RoutingServer
 import com.jellemax.detour.data.RoutingSupport
@@ -387,7 +388,9 @@ private fun AppRoot() {
         if (SyncClient.configured() && Account.signedIn) {
             withContext(Dispatchers.IO) {
                 try {
-                    SyncClient.syncIfDue()
+                    // Only after a sync that ran: on a reinstall that is
+                    // what restores the traces the backfill reads.
+                    if (SyncClient.syncIfDue() != null) runBackfillQuietly()
                 } catch (e: Exception) {
                     // offline, server down, or signed out; next launch catches up
                 }

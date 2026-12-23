@@ -18,8 +18,6 @@ import kotlinx.serialization.json.addJsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
-import okio.ByteString.Companion.decodeBase64
-import okio.ByteString.Companion.toByteString
 
 /**
  * One convoy rider or circle member's last-known fix, as the relay reports it
@@ -49,9 +47,14 @@ data class FriendPosition(
     val vehicleName: String? = null,
 )
 
-/** One decoded `ptt_audio` frame: [riderId]'s raw PCM chunk, already
- *  base64-decoded off the wire. */
-data class IncomingAudioChunk(val riderId: RiderId, val pcm: ByteArray)
+/**
+ * One binary voice frame as the relay delivers it: [riderId] (the talker) sent
+ * [packets] - 1 to [RelayProtocol.MAX_VOICE_PACKETS] Opus packets, 20 ms each,
+ * in order - to convoy [groupId]. Ids are lowercase canonical UUID strings,
+ * the same form the JSON frames carry them in. Not a data class: its packets
+ * compare by reference.
+ */
+class IncomingVoice(val riderId: RiderId, val groupId: String, val packets: List<ByteArray>)
 
 /** One `spin_offer` candidate, wire shape - see the relay protocol comment
  *  near `_valid_spin_offer` server-side. [distanceM]/[durationS] are whatever
@@ -126,14 +129,12 @@ sealed class RelayEvent {
      *  kept - one bad row must not cost the whole update. */
     data class Positions(val peers: List<FriendPosition>) : RelayEvent()
 
-    /** [riderId] started transmitting push-to-talk audio. */
+    /** [riderId] started transmitting push-to-talk audio. The audio itself
+     *  arrives in binary frames - see [RelayProtocol.parseVoiceFrame]. */
     data class PttStart(val riderId: RiderId) : RelayEvent()
 
     /** [riderId] stopped transmitting. */
     data class PttEnd(val riderId: RiderId) : RelayEvent()
-
-    /** One push-to-talk audio chunk from [chunk]'s sender. */
-    data class PttAudio(val chunk: IncomingAudioChunk) : RelayEvent()
 
     /** A circle arrival/departure notification, for whichever circle this
      *  socket is joined to that produced it - see [RelayPlaceEvent]. */
@@ -210,7 +211,6 @@ object RelayProtocol {
             "positions" -> decodePositions(obj, nowMs)
             "ptt_start" -> obj.optString("user").takeIf { it.isNotBlank() }?.let { RelayEvent.PttStart(RiderId(it)) }
             "ptt_end" -> obj.optString("user").takeIf { it.isNotBlank() }?.let { RelayEvent.PttEnd(RiderId(it)) }
-            "ptt_audio" -> decodePttAudio(obj)
             "place_event" -> placeEventFromRelayFrame(obj)?.let { RelayEvent.PlaceEventReceived(it) }
             "spin_offer" -> decodeSpinOffer(obj)
             "spin_vote" -> decodeSpinVote(obj)
@@ -244,16 +244,6 @@ object RelayProtocol {
             )
         }
         return RelayEvent.Positions(peers)
-    }
-
-    private fun decodePttAudio(obj: JsonObject): RelayEvent.PttAudio? {
-        val user = obj.optString("user")
-        val chunk = obj.optString("chunk")
-        if (user.isBlank() || chunk.isBlank()) return null
-        // The server caps/validates chunk length but not that it's valid
-        // base64; a malformed chunk decodes to null rather than throwing.
-        val pcm = chunk.decodeBase64()?.toByteArray() ?: return null
-        return RelayEvent.PttAudio(IncomingAudioChunk(RiderId(user), pcm))
     }
 
     private fun decodeSpinOffer(obj: JsonObject): RelayEvent.SpinOffer? {
@@ -320,9 +310,13 @@ object RelayProtocol {
     // `groupId` at all - a fix belongs to whoever sent it, and the relay
     // resolves who may see it from that rider's memberships.
 
-    fun buildJoin(groupId: String): String = buildJsonObject {
+    /** [voice] adds `"voice":"opus1"`, which opts this connection into the
+     *  relay's binary voice frames and `ptt_*` frames (BACKEND_SPEC §11.3).
+     *  Left out, the relay sends this socket no voice traffic at all. */
+    fun buildJoin(groupId: String, voice: Boolean = false): String = buildJsonObject {
         put("type", "join")
         put("groupId", groupId)
+        if (voice) put("voice", VOICE_CODEC_OPUS1)
     }.string()
 
     fun buildLocation(
@@ -357,11 +351,121 @@ object RelayProtocol {
         put("groupId", groupId)
     }.string()
 
-    fun buildPttAudio(groupId: String, pcm: ByteArray): String = buildJsonObject {
-        put("type", "ptt_audio")
-        put("chunk", pcm.toByteString().base64())
-        put("groupId", groupId)
-    }.string()
+    // --- binary voice frames ------------------------------------------------
+    //
+    // BACKEND_SPEC §11.3. Up: `0x01` · 16-byte groupId · 1-6 × (u16 BE length ·
+    // Opus packet). Down: the same, with the 16-byte sender id after the
+    // groupId. Ids are RFC 4122 byte order (`00112233-4455-…` -> `00 11 22 …`),
+    // which is what .NET's `Guid(bytes, bigEndian: true)` reads.
+
+    /** Builds one upstream voice frame for convoy [groupId] carrying
+     *  [packets], or `null` when the frame would not be one the relay
+     *  accepts: [groupId] not a UUID, no packets or more than
+     *  [MAX_VOICE_PACKETS], an empty packet (RFC 6716 §3.1: every Opus packet
+     *  has at least its TOC byte), or more than [MAX_VOICE_FRAME_BYTES] in
+     *  total. Callers size batches with [voiceFrameBytes] first. */
+    fun buildVoiceFrame(groupId: String, packets: List<ByteArray>): ByteArray? {
+        val id = uuidBytes(groupId) ?: return null
+        if (packets.isEmpty() || packets.size > MAX_VOICE_PACKETS) return null
+        if (packets.any { it.isEmpty() || it.size > MAX_VOICE_PACKET_BYTES }) return null
+        val size = voiceFrameBytes(packets)
+        if (size > MAX_VOICE_FRAME_BYTES) return null
+        val out = ByteArray(size)
+        out[0] = VOICE_VERSION_1
+        id.copyInto(out, VOICE_ID_OFFSET)
+        var offset = VOICE_UP_HEADER_BYTES
+        for (p in packets) {
+            out[offset] = (p.size ushr 8).toByte()
+            out[offset + 1] = p.size.toByte()
+            p.copyInto(out, offset + 2)
+            offset += 2 + p.size
+        }
+        return out
+    }
+
+    /** The size of the upstream frame [buildVoiceFrame] would build for
+     *  [packets], header included. */
+    fun voiceFrameBytes(packets: List<ByteArray>): Int =
+        VOICE_UP_HEADER_BYTES + packets.sumOf { 2 + it.size }
+
+    /**
+     * Parses one downstream voice frame, or `null` for anything the relay
+     * would never have sent: a version other than `0x01`, a header cut short,
+     * no packets or more than [MAX_VOICE_PACKETS], an empty packet, lengths
+     * that overrun the frame or leave bytes over, or a frame larger than an
+     * upstream frame plus the sender id the relay inserts.
+     */
+    fun parseVoiceFrame(bytes: ByteArray): IncomingVoice? {
+        if (bytes.size <= VOICE_DOWN_HEADER_BYTES || bytes.size > MAX_VOICE_DOWN_FRAME_BYTES) return null
+        if (bytes[0] != VOICE_VERSION_1) return null
+        val packets = ArrayList<ByteArray>(MAX_VOICE_PACKETS)
+        var offset = VOICE_DOWN_HEADER_BYTES
+        while (offset < bytes.size) {
+            if (packets.size == MAX_VOICE_PACKETS || bytes.size - offset < 2) return null
+            val length = ((bytes[offset].toInt() and 0xFF) shl 8) or (bytes[offset + 1].toInt() and 0xFF)
+            offset += 2
+            if (length == 0 || length > bytes.size - offset) return null
+            packets += bytes.copyOfRange(offset, offset + length)
+            offset += length
+        }
+        return IncomingVoice(
+            riderId = RiderId(uuidString(bytes, VOICE_ID_OFFSET + UUID_BYTES)),
+            groupId = uuidString(bytes, VOICE_ID_OFFSET),
+            packets = packets,
+        )
+    }
+
+    /** [uuid]'s 16 bytes in RFC 4122 order, or `null` if it is not a
+     *  canonical 8-4-4-4-12 UUID. Hand-rolled: commonMain has no
+     *  `java.util.UUID`, and `kotlin.uuid` is still experimental. */
+    internal fun uuidBytes(uuid: String): ByteArray? {
+        if (uuid.length != UUID_STRING_LENGTH) return null
+        if (UUID_DASHES.any { uuid[it] != '-' }) return null
+        val hex = uuid.filter { it != '-' }
+        if (hex.length != UUID_BYTES * 2) return null
+        val out = ByteArray(UUID_BYTES)
+        for (i in 0 until UUID_BYTES) {
+            val hi = hex[i * 2].digitToIntOrNull(16) ?: return null
+            val lo = hex[i * 2 + 1].digitToIntOrNull(16) ?: return null
+            out[i] = ((hi shl 4) or lo).toByte()
+        }
+        return out
+    }
+
+    /** The 16 bytes at [offset] as a lowercase canonical UUID string. */
+    internal fun uuidString(bytes: ByteArray, offset: Int): String = buildString(UUID_STRING_LENGTH) {
+        for (i in 0 until UUID_BYTES) {
+            if (length in UUID_DASHES) append('-')
+            val b = bytes[offset + i].toInt() and 0xFF
+            append(HEX_DIGITS[b ushr 4])
+            append(HEX_DIGITS[b and 0xF])
+        }
+    }
+
+    /** `join`'s `voice` value for the one voice format there is. */
+    const val VOICE_CODEC_OPUS1 = "opus1"
+
+    /** The relay's `MaxVoiceFrameBytes`: the largest upstream frame it
+     *  forwards, header included. */
+    const val MAX_VOICE_FRAME_BYTES = 4 * 1024
+
+    /** The relay's `MaxVoicePacketsPerFrame`. */
+    const val MAX_VOICE_PACKETS = 6
+
+    private const val VOICE_VERSION_1: Byte = 0x01
+    private const val UUID_BYTES = 16
+    private const val UUID_STRING_LENGTH = 36
+    private val UUID_DASHES = setOf(8, 13, 18, 23)
+    private const val HEX_DIGITS = "0123456789abcdef"
+    private const val VOICE_ID_OFFSET = 1
+    private const val VOICE_UP_HEADER_BYTES = 1 + UUID_BYTES
+    private const val VOICE_DOWN_HEADER_BYTES = 1 + UUID_BYTES + UUID_BYTES
+
+    /** A downstream frame is an upstream one plus the sender id. */
+    private const val MAX_VOICE_DOWN_FRAME_BYTES = MAX_VOICE_FRAME_BYTES + UUID_BYTES
+
+    /** The biggest packet that still fits a one-packet frame. */
+    private const val MAX_VOICE_PACKET_BYTES = MAX_VOICE_FRAME_BYTES - VOICE_UP_HEADER_BYTES - 2
 
     fun buildSpinOffer(groupId: String, candidates: List<SpinCandidate>): String = buildJsonObject {
         put("type", "spin_offer")

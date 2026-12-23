@@ -1,14 +1,16 @@
 package com.jellemax.detour.car
 
-import android.content.Intent
-import android.net.Uri
+import android.Manifest
 import android.util.Log
+import androidx.car.app.AppManager
 import androidx.car.app.CarContext
+import androidx.car.app.CarToast
 import androidx.car.app.Screen
 import androidx.car.app.model.Action
 import androidx.car.app.model.ActionStrip
 import androidx.car.app.model.CarIcon
 import androidx.car.app.model.MessageTemplate
+import androidx.car.app.model.ParkedOnlyOnClickListener
 import androidx.car.app.model.Pane
 import androidx.car.app.model.PaneTemplate
 import androidx.car.app.model.Row
@@ -82,6 +84,8 @@ class SpinScreen(
     /** Start pressed and the fresh first line is in flight; ignores a second press. */
     private var starting = false
     private var errorText: String? = null
+    /** A place a navigation intent asked for, waiting on the first fix. */
+    private var pendingPlace: CarNavTarget.Place? = null
 
     // Ambient speed limit, for the HUD ring while no route is running. The
     // prefetch throttle, the snap and the three-miss clear are
@@ -93,18 +97,7 @@ class SpinScreen(
     init {
         lifecycle.addObserver(object : DefaultLifecycleObserver {
             override fun onStart(owner: LifecycleOwner) {
-                fetchLocation()
-                // A map someone is watching needs navigation-grade fixes; left
-                // to itself the tracker sits in its batched idle mode and the
-                // free-drive map crawls a step a minute. Same lever the phone
-                // map pulls. Wrapped for the same reason NavScreen wraps its
-                // start: a foreground service started from a locked phone in a
-                // cradle throws, and losing the map is better than losing the
-                // app mid-drive.
-                runCatching {
-                    TripTrackingService.startMonitoring(carContext)
-                    TripTrackingService.setUiVisible(carContext, MapSurface.CAR, true)
-                }.onFailure { Log.w(TAG, "could not start location updates", it) }
+                startLocation()
                 // Coming back from a drive: the last ambient sign is from
                 // wherever you set off, so show nothing until the next fix
                 // snaps rather than a stale limit from another town. reset()
@@ -124,6 +117,7 @@ class SpinScreen(
                     fix ?: return@collect
                     val pos = LatLon(fix.lat, fix.lon)
                     myLocation = pos
+                    routePending()
                     // No setPosition: the renderer interpolates the marker per tick
                     // from the fix `follow` receives below. See NavScreen's note.
                     renderer.follow(
@@ -150,13 +144,27 @@ class SpinScreen(
         CarBreakRegroup.watch(this) { invalidate() }
     }
 
+    /**
+     * Location for the free-drive map: on start, and again once a permission
+     * granted from the car screen comes back, since nothing else restarts it.
+     *
+     * A map someone is watching needs navigation-grade fixes; left to itself
+     * the tracker sits in its batched idle mode and the free-drive map crawls a
+     * step a minute. Same lever the phone map pulls. Wrapped for the same
+     * reason NavScreen wraps its start: a foreground service started from a
+     * locked phone in a cradle throws, and losing the map is better than losing
+     * the app mid-drive.
+     */
+    private fun startLocation() {
+        fetchLocation()
+        runCatching {
+            TripTrackingService.startMonitoring(carContext)
+            TripTrackingService.setUiVisible(carContext, MapSurface.CAR, true)
+        }.onFailure { Log.w(TAG, "could not start location updates", it) }
+    }
+
     override fun onGetTemplate(): Template {
-        if (!hasLocationPermission(carContext)) {
-            return MessageTemplate.Builder(
-                carContext.getString(R.string.car_spin_location_needed_text)
-            ).setTitle(carContext.getString(R.string.car_spin_location_needed_title))
-                .setHeaderAction(Action.APP_ICON).build()
-        }
+        if (!hasLocationPermission(carContext)) return permissionTemplate()
 
         val pane = Pane.Builder()
         pane.addRow(
@@ -223,6 +231,72 @@ class SpinScreen(
             .setContentTemplate(content.build())
             .setActionStrip(actionStrip(convoy, withRegroup = true))
             .build()
+    }
+
+    /**
+     * No location yet. The grant happens from here rather than by sending the
+     * driver to the phone app, which Google's Android Auto review rejected:
+     * Allow is parked-only, and the host itself shows the system permission
+     * dialog on the phone for a stopped car.
+     */
+    private fun permissionTemplate(): Template =
+        MessageTemplate.Builder(carContext.getString(R.string.car_spin_location_needed_text))
+            .setTitle(carContext.getString(R.string.car_spin_location_needed_title))
+            .setHeaderAction(Action.APP_ICON)
+            .addAction(
+                Action.Builder()
+                    .setTitle(carContext.getString(R.string.car_spin_location_allow))
+                    .setFlags(Action.FLAG_PRIMARY)
+                    .setOnClickListener(ParkedOnlyOnClickListener.create { requestLocation() })
+                    .build(),
+            )
+            .build()
+
+    private fun requestLocation() {
+        runCatching {
+            carContext.requestPermissions(
+                listOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION),
+            ) { granted, _ ->
+                if (granted.isNotEmpty()) startLocation()
+                invalidate()
+            }
+            toast(R.string.car_spin_location_check_phone)
+        }.onFailure { Log.w(TAG, "location permission request failed", it) }
+    }
+
+    /**
+     * A navigation intent's destination: words open the search screen already
+     * searching them, a point routes as soon as there is a fix to route from.
+     * Called by [DetourCarSession] with this screen on top.
+     */
+    internal fun handleNavTarget(target: CarNavTarget) {
+        when (target) {
+            is CarNavTarget.Query -> screenManager.push(
+                SearchScreen(carContext, renderer, onSpin = { spin() }, initialQuery = target.text),
+            )
+            is CarNavTarget.Place -> {
+                pendingPlace = target
+                routePending()
+            }
+        }
+    }
+
+    private fun routePending() {
+        val place = pendingPlace ?: return
+        if (myLocation == null) {
+            fetchLocation()
+            return
+        }
+        pendingPlace = null
+        val label = place.label ?: carContext.getString(R.string.car_nav_destination)
+        navigateTo(place.at, label, handOffOnFailure = false)
+    }
+
+    private fun toast(text: Int) {
+        runCatching {
+            carContext.getCarService(AppManager::class.java)
+                .showToast(carContext.getString(text), CarToast.LENGTH_LONG)
+        }
     }
 
     // The search icon: Spin used to sit here too, but a title action next
@@ -299,6 +373,7 @@ class SpinScreen(
             .addOnSuccessListener { loc ->
                 if (loc != null) {
                     myLocation = LatLon(loc.latitude, loc.longitude)
+                    routePending()
                     invalidate()
                 }
             }
@@ -394,9 +469,11 @@ class SpinScreen(
     /**
      * Turn-by-turn to [dest] from here — the regroup pin's Route (#657). A
      * fresh line steered by [startHeading], as Start and the search screen
-     * fetch; with no turn data or no route, the external handoff.
+     * fetch; with no turn data or no route, the external handoff — unless
+     * [handOffOnFailure] is off, for a destination another app handed us: the
+     * handoff could land straight back here.
      */
-    private fun navigateTo(dest: LatLon, name: String) {
+    private fun navigateTo(dest: LatLon, name: String, handOffOnFailure: Boolean = true) {
         if (starting) return
         val from = myLocation ?: run {
             errorText = carContext.getString(R.string.car_waiting_for_location)
@@ -424,12 +501,15 @@ class SpinScreen(
             } finally {
                 starting = false
             }
-            if (!started) navigate(dest)
+            if (started) return@launch
+            if (handOffOnFailure) {
+                navigate(dest)
+            } else {
+                errorText = carContext.getString(R.string.car_intent_route_failed)
+                invalidate()
+            }
         }
     }
 
-    private fun navigate(dest: LatLon) {
-        val uri = Uri.parse("geo:${dest.lat},${dest.lon}?q=${dest.lat},${dest.lon}")
-        carContext.startCarApp(Intent(CarContext.ACTION_NAVIGATE, uri))
-    }
+    private fun navigate(dest: LatLon) = CarNavIntent.handOff(carContext, dest)
 }

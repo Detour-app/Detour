@@ -5,7 +5,7 @@ import android.util.Log
 import com.jellemax.detour.data.LatLon
 import com.jellemax.detour.data.LatLonBox
 import com.jellemax.detour.data.RouteCorridor
-import com.jellemax.detour.ui.openFreeMapStyleUrl
+import com.jellemax.detour.ui.openFreeMapHostedStyleUrl
 import org.maplibre.android.offline.OfflineGeometryRegionDefinition
 import org.maplibre.android.offline.OfflineManager
 import org.maplibre.android.offline.OfflineRegion
@@ -84,7 +84,7 @@ object RouteTileCache {
                 return@findCorridors
             }
             val definition = OfflineGeometryRegionDefinition(
-                openFreeMapStyleUrl(darkTheme),
+                openFreeMapHostedStyleUrl(darkTheme),
                 MultiPolygon.fromLngLats(boxes.map { listOf(ring(it)) }),
                 RouteCorridor.MIN_ZOOM,
                 RouteCorridor.MAX_ZOOM,

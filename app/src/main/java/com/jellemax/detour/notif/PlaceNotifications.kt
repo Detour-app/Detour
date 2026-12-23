@@ -94,7 +94,7 @@ object PlaceNotifications {
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setContentTitle(context.getString(R.string.app_name))
             .setContentText(text)
-            .setSmallIcon(android.R.drawable.ic_menu_mylocation)
+            .setSmallIcon(R.drawable.ic_stat_detour)
             .setContentIntent(pending)
             .setAutoCancel(true)
             .build()

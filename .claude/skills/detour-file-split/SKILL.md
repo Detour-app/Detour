@@ -43,12 +43,12 @@ Verified sizes under `app/src/main/java/` (the precondition script reprints thes
 |---|---|---|
 | `ui/MapScreen.kt` | 1549 | already split once; what remains is the state layer, which is **not** a file-split problem — see `detour-staged-refactor` |
 | `tracking/TripTrackingService.kt` | 1334 | one service class, not a composable tail; a split here is a class-member move, harder |
-| `ui/SettingsScreen.kt` | 1199 | one entry composable + ~15 `private fun …Section()` composables — the same shape MapScreen had |
+| `ui/SettingsScreen.kt` | 175 | already split (#1104); the Settings shell only |
 | `ui/FriendsScreen.kt` | 939 | entry composable + `SignInSection`, `FriendsSection`, `ConvoysSection`, four dialogs, two rows |
 | `ui/MapLibreMap.kt` | 605 | the map wrapper; `FogView` was split out of it in #213 |
 | `ui/CirclesScreen.kt` | 716 | entry composable + `CircleListSection`, `CircleDetailSection`, four dialogs |
 
-`SettingsScreen`, `FriendsScreen` and `CirclesScreen` are the three best candidates, because
+`FriendsScreen` and `CirclesScreen` are the best candidates, because
 each is already a thin entry composable over a tail of independent private section composables
 that take everything they need as parameters — exactly the property that made MapScreen's tail
 free to move.

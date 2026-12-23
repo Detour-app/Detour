@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -54,6 +55,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
@@ -82,13 +84,11 @@ private val DESTINATION_ORANGE = Color(0xFFFF9800)
 /** The prototype's result callout: a spin's outcome, or a picked destination,
  *  in one highlighted row. Was inline in [SpinSheet]; moved out so the drive
  *  sheet (`RideSheet.kt`) shows the place a rider just searched for in the
- *  same row. [onRespin] draws the trailing "Re-spin" action; null leaves it
- *  out. [bends] adds a [BendsIndicator] under the subtitle. */
+ *  same row. [bends] adds a [BendsIndicator] under the subtitle. */
 @Composable
 internal fun ResultCallout(
     title: String,
     subtitle: String?,
-    onRespin: (() -> Unit)?,
     modifier: Modifier = Modifier,
     bends: Int? = null,
 ) {
@@ -113,15 +113,6 @@ internal fun ResultCallout(
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             bends?.let { BendsIndicator(it, Modifier.padding(top = 2.dp)) }
-        }
-        onRespin?.let {
-            Text(
-                stringResource(R.string.spin_respin),
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.clickable(onClick = it),
-            )
         }
     }
 }
@@ -173,8 +164,9 @@ internal fun loopLengthKm(timedMinutes: Float?, radiusKm: Float): Double =
  *  spin sheet and `MapBottomSlot` take one value for both
  *  (`docs/guidelines/boundaries.md` §8.4). */
 internal data class LoopResultActions(
-    /** The card's Re-spin; null hides it. On a "Loop via here" loop (#889)
-     *  it rebuilds through the same pin (#922), not an unrelated random roll. */
+    /** What "Spin again" runs once a result shows; null falls back to the
+     *  sheet's spin. On a "Loop via here" loop (#889) it rebuilds through the
+     *  same pin (#922), not an unrelated random roll. */
     val onRespin: (() -> Unit)?,
     /** Keeps the loop on screen in Routes (#589); null when there is none. */
     val onSave: (() -> Unit)?,
@@ -464,8 +456,10 @@ internal fun SpinSheet(
             }
 
             Text(stringResource(R.string.spin_direction), style = MaterialTheme.typography.labelLarge)
-            ChoiceRow(
-                options = listOf(stringResource(R.string.spin_direction_any)) + DIRECTION_NAMES,
+            CompassRose(
+                anyLabel = stringResource(R.string.spin_direction_any),
+                names = DIRECTION_NAMES,
+                shortNames = stringArrayResource(R.array.spin_direction_short).toList(),
                 selectedIndex = directionDeg?.let { (it / 45f).toInt() + 1 } ?: 0,
                 onSelect = { i -> onDirectionChange(if (i == 0) null else (i - 1) * 45f) },
             )
@@ -476,9 +470,9 @@ internal fun SpinSheet(
             // lines of text. Hidden while a spin runs: spin() only clears the
             // previous destination/route once its network work returns, so the
             // row would otherwise keep advertising the last result as if it
-            // were the pending one - and its Re-spin is normally onSpin, the
-            // button below, which toggles to Cancel while spinning. With the
-            // gate, Re-spin only renders when onSpin still rolls.
+            // were the pending one. The same gate (hasResult below) turns the
+            // spin button into Spin again, so it never offers a re-roll of a
+            // result that is already being replaced.
             // A loop also says how long it rides — the number a time-sized
             // spin was asked for, and worth knowing for a distance-sized one.
             val resultDistance = route?.let { r ->
@@ -496,7 +490,6 @@ internal fun SpinSheet(
                 ResultCallout(
                     title = destinationName ?: stringResource(R.string.spin_loop_found),
                     subtitle = resultDistance,
-                    onRespin = loop.onRespin,
                     bends = bends,
                 )
             }
@@ -508,12 +501,12 @@ internal fun SpinSheet(
                 }
             }
 
-            Button(
-                onClick = onSpin,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(48.dp),
-            ) {
+            // One filled button per sheet (#1152): Spin until there is a
+            // result, then Start takes the fill and Spin again is outlined.
+            val hasResult = !spinning && (destinationName != null || resultDistance != null)
+            val spinClick = if (hasResult) loop.onRespin ?: onSpin else onSpin
+            val spinModifier = Modifier.fillMaxWidth().height(48.dp)
+            val spinContent: @Composable RowScope.() -> Unit = {
                 if (spinning) {
                     CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
                 } else {
@@ -521,11 +514,17 @@ internal fun SpinSheet(
                 }
                 Spacer(Modifier.width(10.dp))
                 Text(
-                    if (spinning) stringResource(R.string.spin_cancel) else stringResource(R.string.spin_spin),
+                    stringResource(when {
+                        spinning -> R.string.spin_cancel
+                        hasResult -> R.string.spin_again
+                        else -> R.string.spin_spin
+                    }),
                     style = MaterialTheme.typography.titleMedium,
                     maxLines = 1,
                 )
             }
+            if (hasResult) OutlinedButton(onClick = spinClick, modifier = spinModifier, content = spinContent)
+            else Button(onClick = spinClick, modifier = spinModifier, content = spinContent)
 
             // Navigating is driving: the one action a destination offers. A
             // drive is recorded whichever nav app takes it, and the trip is
@@ -540,6 +539,7 @@ internal fun SpinSheet(
                 inAppAvailable = inAppAvailable,
                 onNavigateInApp = onNavigateInApp,
                 onNavigate = onNavigate,
+                filled = hasResult,
                 modifier = Modifier.fillMaxWidth(),
             )
         }

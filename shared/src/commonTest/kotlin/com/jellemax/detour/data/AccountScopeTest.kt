@@ -269,6 +269,8 @@ class SessionSwitchTest {
         SavedPlaces._places.value = listOf(
             SavedPlace(1L, "Previous rider's home", LatLon(51.05, 3.72)),
         )
+        SavedPlaceLabels.loaded = true
+        SavedPlaceLabels._labels.value = mapOf(1L to "Kerkstraat, Gent")
         RouteStore.loaded = true
         RouteStore._routes.value = listOf(
             SavedRoute(
@@ -287,6 +289,7 @@ class SessionSwitchTest {
         )
         MunicipalityStore.cache = emptyList()
         MunicipalityStore.misses = setOf(1L)
+        VisitedMunicipalities.memo = mapOf(1L to "Previous rider's town")
         RiderTotals.memo = RiderTotals.EMPTY.copy(
             totalDistanceMeters = 412_000.0,
             topSpeedMps = 48.2,
@@ -314,6 +317,12 @@ class SessionSwitchTest {
             SavedPlaces.places.value,
             "the shortcut chips still hold the previous rider's places",
         )
+        assertFalse(SavedPlaceLabels.loaded, "SavedPlaceLabels kept the previous rider's labels")
+        assertEquals(
+            emptyMap(),
+            SavedPlaceLabels.labels.value,
+            "the saved places list still holds the previous rider's place labels",
+        )
         assertFalse(RouteStore.loaded, "RouteStore kept the previous rider's routes")
         assertEquals(
             emptyList(),
@@ -322,6 +331,7 @@ class SessionSwitchTest {
         )
         assertNull(MunicipalityStore.cache, "MunicipalityStore kept the previous rider's learned boundaries")
         assertEquals(emptySet(), MunicipalityStore.misses, "MunicipalityStore kept the previous rider's misses")
+        assertNull(VisitedMunicipalities.memo, "VisitedMunicipalities kept the previous rider's visited towns")
         assertNull(SpeedCameraStore.cache, "SpeedCameraStore kept the previous rider's cached camera tiles")
         // The record is per-account on disk (accountFile), so only the in-memory
         // copy can outlive a session change — and it is the one Hub and Badges

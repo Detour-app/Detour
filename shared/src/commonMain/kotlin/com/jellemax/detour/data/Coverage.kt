@@ -203,6 +203,30 @@ object MunicipalityStore {
     @Throws(Exception::class)
     suspend fun discoverQuietly(p: LatLon) {
         if (!needsLookup(p)) return
+        resolve(p)
+    }
+
+    /** What one [resolve] call did. [FAILED] and [STALE] wrote nothing. */
+    internal enum class Lookup {
+        /** A boundary new to this rider was stored. */
+        ADDED,
+        /** The server named a boundary already in the cache. */
+        KNOWN,
+        /** The server named nothing; the bucket went into [misses]. */
+        MISS,
+        /** The request failed: offline, or the backend is down. */
+        FAILED,
+        /** The session moved while the request was in flight. */
+        STALE,
+    }
+
+    /**
+     * [discoverQuietly]'s lookup without the [needsLookup] gate, shared with
+     * [MunicipalityBackfill] (#1165) so both write through one locked,
+     * epoch-checked, deduped path. A failed fetch is reported, not thrown;
+     * [save] can still throw.
+     */
+    internal suspend fun resolve(p: LatLon): Lookup {
         // Captured before the suspension below, and checked again after it.
         // [fetch] resolves a boundary from *this* rider's fix; if the session
         // moves while it is in flight, both writes below would land in the
@@ -214,21 +238,23 @@ object MunicipalityStore {
         val found = try {
             fetch(p)
         } catch (e: Exception) {
-            return // offline or backend down; the next new cell tries again
+            return Lookup.FAILED // offline or backend down; the next new cell tries again
         }
         if (found == null) {
-            if (epoch == Auth.sessionEpoch.value) misses = misses + missKey(p)
-            return
+            if (epoch != Auth.sessionEpoch.value) return Lookup.STALE
+            misses = misses + missKey(p)
+            return Lookup.MISS
         }
         writeLock.withLock {
             // Inside the lock, not before it: the lock is itself a suspension
             // point, so a check outside it can go stale while this call waits
             // its turn behind another discovery.
-            if (epoch != Auth.sessionEpoch.value) return
+            if (epoch != Auth.sessionEpoch.value) return Lookup.STALE
             val existing = load()
-            if (existing.any { it.id == found.id }) return
+            if (existing.any { it.id == found.id }) return Lookup.KNOWN
             save(existing + found)
         }
+        return Lookup.ADDED
     }
 
     /**
@@ -268,8 +294,9 @@ object MunicipalityStore {
         return Municipality(m.optLong("id"), name, rings)
     }
 
-    /** ~2 km bucket: one failed lookup shouldn't silence the next town over. */
-    private fun missKey(p: LatLon): Long =
+    /** ~2 km bucket: one failed lookup shouldn't silence the next town over.
+     *  internal: [MunicipalityBackfill] samples the trace on the same grid. */
+    internal fun missKey(p: LatLon): Long =
         floor(p.lat * 50).toLong() * 100_000L + floor(p.lon * 50).toLong()
 
     private fun parse(o: JsonObject): Municipality? {

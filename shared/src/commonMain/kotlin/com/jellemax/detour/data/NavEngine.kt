@@ -1,6 +1,7 @@
 package com.jellemax.detour.data
 
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.max
@@ -12,8 +13,43 @@ object NavEngine {
 
     /** How many segments ahead [advance] looks. Sixteen covers a second of
      *  motorway at any vertex spacing the routers produce, and closes a
-     *  background-sized gap in a handful of frames. */
-    private const val ADVANCE_SEGMENTS = 16
+     *  background-sized gap in a handful of frames. Public because it is also
+     *  how far a tie on a road ridden twice can jump the snap onto the other
+     *  leg, which the app's heading check has to look past (#1009). */
+    const val ADVANCE_SEGMENTS = 16
+
+    /** How much nearer a later segment has to be before [advance] takes it
+     *  over an earlier one. Where a route rides the same road out and back,
+     *  the router hands both legs the same vertices, so a rider on the
+     *  outbound leg is as near the return leg as to their own, and floating
+     *  point picked the winner: it picked the return leg hundreds of metres
+     *  before the turnaround (#1084). Half a metre is far above that noise.
+     *  It costs lag past a vertex: half a metre for a fix on the line, and
+     *  for one `o` m off it about √o m (~3 m at 10 m off, ~4.5 m at 20 m).
+     *  Only in a window: a full search takes the nearest, as a reseed must. */
+    private const val LATER_LEG_MARGIN_METERS = 0.5
+
+    /** How much further along than twice its distance back [advance] may
+     *  move a fix that sits behind its start. [advance] can't snap behind
+     *  where it started, so such a fix scores worse on its own road than on
+     *  a return leg riding the same tarmac, and the snap would jump across
+     *  the turnaround on a metre of jitter (#1084). A real U-turn close to
+     *  the turnaround moves about twice the distance ridden back, plus the
+     *  bit still short of it; this covers the bit. */
+    private const val TURNAROUND_SLACK_METERS = 10.0
+
+    /** A turn sharper than this, in degrees, is a turnaround to [advance],
+     *  which keeps the earlier leg on a tie there; a gentler one is a corner,
+     *  past which the road after it takes over (#1068). */
+    private const val TURNAROUND_DEG = 135.0
+
+    /** How far behind where it started a fix has to be before [advance]
+     *  takes it as a U-turn rather than holding it (#1084). Above standstill
+     *  jitter and a predicted marker's overshoot, which are a few metres;
+     *  well under the 60 m off-route escape in `ViaStops.follow` and the
+     *  marker loop's unsnap, so an early U-turn reaches the return leg
+     *  before either fires. */
+    private const val U_TURN_BACK_METERS = 20.0
 
     /** [NavEngine.cut]'s two halves of a route: the road behind you and the
      *  road ahead, sharing only the point they meet at. */
@@ -341,8 +377,11 @@ object NavEngine {
      * displayed frame and is also what keeps it honest: a global nearest-point
      * search run at frame rate strobes between legs wherever a route rides the
      * same tarmac twice, because both legs are equally near. A forward window
-     * cannot pick the wrong one, and cannot go backwards past the vertex it
-     * started on.
+     * cannot go backwards past where it started. It can still reach
+     * past a turnaround onto the return leg, so of equally near segments the
+     * earliest wins ([LATER_LEG_MARGIN_METERS]), and a fix behind where it
+     * started only crosses to the return leg once it is far enough back to
+     * have turned ([U_TURN_BACK_METERS], [TURNAROUND_SLACK_METERS]).
      *
      * When [pos] is beyond the window — the app was in the background, or a fix
      * jumped — the snap clamps to the far end of the window and says so in
@@ -367,18 +406,34 @@ object NavEngine {
         val mPerLon = 111_320.0 * cos(pos.lat * PI / 180.0)
         var bestDist = Double.MAX_VALUE
         var bestT = 0.0
-        var best = Along(first, line[first], cum, total, segmentBearing(line, first), cum)
+        // What a window of only zero-length segments, which the loop skips,
+        // answers: the vertex they all sit on, and how far the fix is from it.
+        val offFirst = hypot((line[first].lon - pos.lon) * mPerLon, (line[first].lat - pos.lat) * mPerLat)
+        var best = Along(first, line[first], cum, total, segmentBearing(line, first), cum, offFirst)
+        // Not behind [from] on the segment it sat on, either: just past a
+        // turnaround the rider is as near the leg they rode in on as the one
+        // they are riding out on, and only going forward tells them apart.
+        // Applies to the window's first segment only.
+        var tFrom = startT(line, from.takeIf { windowed })
+        // Windowed only. A full search is a reseed, and nothing says the
+        // rider is on the earlier leg: with the margin it would always seed
+        // the outbound leg of an out-and-back, and a rider on the way back
+        // would be pinned there, facing the wrong way, by the window.
+        val margin = laterLegMargin(windowed)
         for (i in first until last) {
             val ax = (line[i].lon - pos.lon) * mPerLon
             val ay = (line[i].lat - pos.lat) * mPerLat
             val dx = (line[i + 1].lon - pos.lon) * mPerLon - ax
             val dy = (line[i + 1].lat - pos.lat) * mPerLat - ay
             val segLen2 = dx * dx + dy * dy
-            val t = if (segLen2 == 0.0) 0.0
-                else max(0.0, min(1.0, -(ax * dx + ay * dy) / segLen2))
-            val d = hypot(ax + t * dx, ay + t * dy)
             val segment = segmentMeters(line[i], line[i + 1])
-            if (d < bestDist) {
+            // A repeated point (GPX imports have them) is no road: it has no
+            // bearing to snap to, and its one point is its neighbours' ends.
+            // Its t is 0/0, so it is skipped before d is read.
+            val t = max(tFrom, min(1.0, -(ax * dx + ay * dy) / segLen2))
+            val d = hypot(ax + t * dx, ay + t * dy)
+            // Earliest wins a tie ([LATER_LEG_MARGIN_METERS]), but not past a corner.
+            if (segLen2 > 0.0 && takesOver(line, i, d, bestDist - margin, best, bestT)) {
                 bestDist = d
                 bestT = t
                 best = Along(
@@ -392,7 +447,15 @@ object NavEngine {
                 )
             }
             cum += segment
+            tFrom = 0.0
         }
+        // A fix behind [from] that only lost its own segment because the snap
+        // can't go back: a later segment it is no nearer to than that one,
+        // a turnaround away, is the same tarmac the other way. Taken only
+        // once the rider has come back far enough to have turned.
+        // (The held snap is at [from]'s own index, so the clamp test below
+        // never reads the stale bestT for it.)
+        best = heldAtTurnaround(line, pos, from.takeIf { windowed }, best, bestDist)
         // The far end of a window that stops short of the line's end is a
         // clamp, not a snap: the rider is further along than it could see. A
         // window that reaches the end clamps there because the rider is past
@@ -401,6 +464,98 @@ object NavEngine {
             best = best.copy(beyondWindow = true)
         }
         return best
+    }
+
+    /**
+     * [from] held, with [pos]'s distance to it, when [best], on a later
+     * segment, beat the road the rider is on only because [advance] can't
+     * go back along it: [pos] is less than [U_TURN_BACK_METERS] behind [from]
+     * on the road leading up to it, no further from that road than [bestDist]
+     * (within [LATER_LEG_MARGIN_METERS]), and [best] is further along than
+     * twice that distance back plus [TURNAROUND_SLACK_METERS]. That is the
+     * return leg of an out-and-back seen from jitter, not a rider who turned.
+     * [best] otherwise.
+     */
+    private fun heldAtTurnaround(line: List<LatLon>, pos: LatLon, from: Along?, best: Along, bestDist: Double): Along {
+        if (from == null || best.index == from.index) return best
+        val back = behindOnRoad(line, pos, from)
+        val held = back.first < U_TURN_BACK_METERS &&
+            back.second <= bestDist + LATER_LEG_MARGIN_METERS &&
+            best.meters - from.meters > 2.0 * back.first + TURNAROUND_SLACK_METERS
+        if (!held) return best
+        val mPerLon = 111_320.0 * cos(pos.lat * PI / 180.0)
+        val off = hypot((from.at.lon - pos.lon) * mPerLon, (from.at.lat - pos.lat) * 111_320.0)
+        return from.copy(offRouteMeters = off, beyondWindow = false)
+    }
+
+    /**
+     * [pos] snapped onto the road up to [from], from [from] back to
+     * [U_TURN_BACK_METERS] behind it (the segment reaching past that whole):
+     * how far behind [from] the snap is, and how far [pos] is from it.
+     */
+    private fun behindOnRoad(line: List<LatLon>, pos: LatLon, from: Along): Pair<Double, Double> {
+        val mPerLon = 111_320.0 * cos(pos.lat * PI / 180.0)
+        var behind = 0.0
+        var dist = Double.MAX_VALUE
+        var i = from.index
+        var segStart = from.indexMeters
+        var tEnd = startT(line, from)
+        while (i >= 0 && from.meters - segStart - tEnd * segmentMeters(line[i], line[i + 1]) < U_TURN_BACK_METERS) {
+            val segment = segmentMeters(line[i], line[i + 1])
+            val ax = (line[i].lon - pos.lon) * mPerLon
+            val ay = (line[i].lat - pos.lat) * 111_320.0
+            val dx = (line[i + 1].lon - pos.lon) * mPerLon - ax
+            val dy = (line[i + 1].lat - pos.lat) * 111_320.0 - ay
+            val segLen2 = dx * dx + dy * dy
+            val t = if (segLen2 == 0.0) 0.0 else (-(ax * dx + ay * dy) / segLen2).coerceIn(0.0, tEnd)
+            val d = hypot(ax + t * dx, ay + t * dy)
+            if (d < dist) {
+                dist = d
+                behind = from.meters - (segStart + t * segment)
+            }
+            i--
+            if (i >= 0) segStart -= segmentMeters(line[i], line[i + 1])
+            tEnd = 1.0
+        }
+        return behind to dist
+    }
+
+    /** Whether segment [i], [d] from the fix, beats [best]: nearer than
+     *  [bar], or [pastCorner]. */
+    private fun takesOver(line: List<LatLon>, i: Int, d: Double, bar: Double, best: Along, bestT: Double): Boolean =
+        d < bar || pastCorner(line, i, best, bestT)
+
+    /**
+     * Whether segment [i] takes over from [best], snapped [bestT] of the way
+     * along its own segment, whatever the margin: [best] is at the end of the
+     * segment just before, or before only repeated points, at a corner and
+     * not a turnaround ([turnsBack]).
+     * Segment [i]'s nearest point is then that same vertex or past it, never
+     * further, so the rider is past the corner and on it. Held back by the
+     * margin, a rider who rode straight on kept the bearing of the road
+     * before, and the heading check never saw them leave (#1068).
+     */
+    private fun pastCorner(line: List<LatLon>, i: Int, best: Along, bestT: Double): Boolean =
+        i > best.index && bestT >= 1.0 &&
+            (best.index + 1 until i).all { line[it] == line[it + 1] } && !turnsBack(line, best.index, i)
+
+    /** Whether the route doubles back, by more than [TURNAROUND_DEG], from
+     *  the segment at [from] to the one at [to]. */
+    private fun turnsBack(line: List<LatLon>, from: Int, to: Int): Boolean {
+        val before = segmentBearing(line, from) ?: return false
+        val after = segmentBearing(line, to) ?: return false
+        val diff = abs(after - before) % 360.0
+        return min(diff, 360.0 - diff) > TURNAROUND_DEG
+    }
+
+    /** [LATER_LEG_MARGIN_METERS] in a window, none in a full search. */
+    private fun laterLegMargin(windowed: Boolean): Double = if (windowed) LATER_LEG_MARGIN_METERS else 0.0
+
+    /** How far [from] is along the segment it sat on, 0..1; 0 with no [from]. */
+    private fun startT(line: List<LatLon>, from: Along?): Double {
+        if (from == null) return 0.0
+        val segment = segmentMeters(line[from.index], line[from.index + 1])
+        return if (segment > 0.0) ((from.meters - from.indexMeters) / segment).coerceIn(0.0, 1.0) else 0.0
     }
 
     /** The point [t] of the way from [a] to [b], 0..1. */

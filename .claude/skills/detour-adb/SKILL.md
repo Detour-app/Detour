@@ -187,6 +187,8 @@ adb shell run-as io.github.maxke24.detour.debug cat files/accounts/_local/trips.
 | `recent_searches.json` | `.../data/RecentSearchStore.kt:10` | the one file **not** under `accounts/<key>/` — stays at the `filesDir` root on purpose, so it stays out of the backed-up subtree |
 | `accounts/<key>/routes.json` | `.../data/Routes.kt:106` | |
 | `accounts/<key>/municipalities.json` | `.../data/Coverage.kt:116` | learned boundaries, cached |
+| `accounts/<key>/visited-municipalities.json` | `.../data/VisitedMunicipalities.kt:25` | append-only `{id, name}` of every municipality explored; the visited count |
+| `accounts/<key>/municipality-backfill.json` | `.../data/MunicipalityBackfill.kt:29` | backfill marker; delete it (or `municipalities.json`) to force a pass on the next sync |
 | `shared_prefs/settings.xml` | `.../data/Settings.kt:146,160,221` | holds `auth_token` |
 | `shared_prefs/routing_server.xml` | `.../data/RoutingServer.kt:65` | the rider's custom server URLs — no secret in it since the Cloudflare Access token was retired |
 

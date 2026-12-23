@@ -53,7 +53,12 @@ final class ConvoyLiveClient: ObservableObject {
     /// The one `ConvoyRelay` every convoy/circle caller shares, and the one
     /// `UrlSessionRelaySocket` it runs against — two of either would mean two
     /// location broadcasts, per `ConvoyRelay`'s class doc.
-    private let relay = ConvoyRelay()
+    ///
+    /// `voiceCapable: false`: iOS has no Opus path (push-to-talk is
+    /// Android-only until the iOS half is unparked), so it never opts into
+    /// voice on `join` and the relay sends it no voice traffic. Spelled out
+    /// because Kotlin's default argument does not reach Swift.
+    private let relay = ConvoyRelay(voiceCapable: false)
     private let socket = UrlSessionRelaySocket()
     private let watchers: ConvoyRelayWatchers
 
@@ -116,7 +121,6 @@ final class ConvoyLiveClient: ObservableObject {
     private let breakRequestsWatcher: BreakRequestsWatcher
     private let regroupPinWatcher: RegroupPinWatcher
     private let lastErrorWatcher: OptionalStringWatcher
-    private let audioChunkWatcher: AudioChunkWatcher
     private let placeEventWatcher: PlaceEventWatcher
 
     /// Ties this socket's whole lifetime to the session rather than to any
@@ -137,7 +141,6 @@ final class ConvoyLiveClient: ObservableObject {
         breakRequestsWatcher = watchers.breakRequests()
         regroupPinWatcher = watchers.regroupPin()
         lastErrorWatcher = watchers.lastError()
-        audioChunkWatcher = watchers.audioChunks()
         placeEventWatcher = watchers.placeEvents()
 
         // `self?.x = self?.watcher.value ?? default` used to read as a nil
@@ -172,19 +175,6 @@ final class ConvoyLiveClient: ObservableObject {
         }
         regroupPinWatcher.watch { [weak self] in self?.regroupPin = self?.regroupPinWatcher.value }
         lastErrorWatcher.watch { [weak self] in self?.updateLastError() }
-        audioChunkWatcher.watch { [weak self] in
-            guard let chunk = self?.audioChunkWatcher.value else { return }
-            // `IncomingAudioChunk.riderId` is the sender's account id now
-            // (#133), not their handle — `AudioChunkWatcher` hands Swift the
-            // whole chunk rather than rekeying it (see FlowWatcher.kt), and
-            // `PttAudio.play` never draws this value, only ignores it (see
-            // its own doc), so the id is passed through unresolved.
-            // `.riderIdValue`, not `.riderId.value` — the property itself is
-            // `RiderId`-typed and arrives in Swift erased to `Any` with no
-            // `.value` on it; `riderIdValue` is the iosMain accessor that
-            // unwraps it (see FlowWatcher.kt's "Model properties..." section).
-            PttAudio.shared.play(chunk.pcm.toData(), from: chunk.riderIdValue)
-        }
         placeEventWatcher.watch { [weak self] in
             guard let relayEvent = self?.placeEventWatcher.value else { return }
             CircleNotifications.shared.handleLiveEvent(groupId: relayEvent.groupId, event: relayEvent.event)
@@ -218,7 +208,7 @@ final class ConvoyLiveClient: ObservableObject {
 
     deinit {
         [connectedWatcher, peersWatcher, talkingWatcher, spinOfferWatcher, spinVotesWatcher, breakRequestsWatcher,
-         regroupPinWatcher, lastErrorWatcher, audioChunkWatcher, placeEventWatcher, sessionEpoch].forEach { $0.cancel() }
+         regroupPinWatcher, lastErrorWatcher, placeEventWatcher, sessionEpoch].forEach { $0.cancel() }
         locationTask?.cancel()
     }
 
@@ -295,10 +285,6 @@ final class ConvoyLiveClient: ObservableObject {
     }
 
     // MARK: Sending
-
-    func sendPttStart() { relay.sendPttStart() }
-    func sendPttEnd() { relay.sendPttEnd() }
-    func sendAudioChunk(_ pcm: Data) { relay.sendAudioChunk(pcm: pcm.toKotlinByteArray()) }
 
     func sendSpinOffer(_ candidates: [SpinCandidate]) { relay.sendSpinOffer(candidates: candidates) }
 
@@ -416,34 +402,5 @@ final class ConvoyLiveClient: ObservableObject {
 private final class AuthBearerSource: BearerSource {
     func bearer() async throws -> String {
         try await Auth.shared.bearer()
-    }
-}
-
-private extension KotlinByteArray {
-    /// Kotlin/Native maps `ByteArray` to `KotlinByteArray`, which no Swift
-    /// `Data` bridge fills in — same gap `SignIn.entropy()` works around in
-    /// the other direction. A ptt_audio chunk is 640 bytes at 16 kHz/25 Hz,
-    /// so a per-byte `get(index:)` loop here is a real but small cost, once
-    /// per 40 ms while transmitting or receiving — not a new hot path, the
-    /// old client converted the same bytes itself, just via `Data` directly.
-    func toData() -> Data {
-        var out = Data(capacity: Int(size))
-        for i in 0..<size {
-            out.append(UInt8(bitPattern: get(index: i)))
-        }
-        return out
-    }
-}
-
-private extension Data {
-    /// The write-direction counterpart of `KotlinByteArray.toData()` above,
-    /// for `sendAudioChunk` handing this device's own captured PCM to
-    /// `ConvoyRelay.sendAudioChunk(pcm: ByteArray)`.
-    func toKotlinByteArray() -> KotlinByteArray {
-        let out = KotlinByteArray(size: Int32(count))
-        for (index, byte) in enumerated() {
-            out.set(index: Int32(index), value: Int8(bitPattern: byte))
-        }
-        return out
     }
 }

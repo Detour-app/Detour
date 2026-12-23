@@ -1,0 +1,15 @@
+# The moto profile keeps off a motorway when a road beside it costs little more
+# (moto.json multiplies motorway priority by 0.3). A car takes the motorway.
+grid: 100 50
+map:
+a=======b
+|       |
+c-------d
+
+way ab highway=motorway name=E40
+way ac highway=secondary name=N1
+way cd highway=secondary name=N1
+way db highway=secondary name=N1
+
+route car  a -> b : exactly "a b"
+route moto a -> b : exactly "a c d b"

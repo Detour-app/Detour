@@ -1,0 +1,13 @@
+# oneway=-1: traffic runs against the way's node order.
+map:
+a-b-c
+|   |
+d---e
+
+way abc highway=residential name=Backwards oneway=-1
+way ad highway=residential name=West
+way de highway=residential name=South
+way ec highway=residential name=East
+
+route moto c -> a : via "c b a"
+route moto a -> c : not via "a b c"

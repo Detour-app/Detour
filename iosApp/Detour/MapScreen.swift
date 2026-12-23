@@ -492,11 +492,11 @@ struct MapScreen: View {
                 // Rerolling would only change this device's own three, not the
                 // sheet everyone else is voting on — hidden once shared.
                 if live.spinOffer == nil {
-                    Button("Reroll") {
+                    Button("Spin again") {
                         guard let here = recorder.lastFix?.coordinate else { return }
                         Task { await spin.spin(from: here, mode: modes.mode) }
                     }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.bordered)
                     .frame(maxWidth: .infinity)
                 }
             }

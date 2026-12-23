@@ -29,6 +29,7 @@ import androidx.compose.material.icons.outlined.Diversity3
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Route
 import androidx.compose.material.icons.outlined.Work
+import androidx.compose.material.icons.rounded.Casino
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.Icon
@@ -61,7 +62,6 @@ import com.jellemax.detour.data.GeocodeResult
 import com.jellemax.detour.data.RouteResult
 import com.jellemax.detour.data.SavedPlace
 import com.jellemax.detour.data.SavedPlaceKind
-import com.jellemax.detour.data.TravelMode
 import com.jellemax.detour.presentation.homeShortcutPlaces
 
 /**
@@ -112,13 +112,9 @@ private const val SHEET_ALPHA = 0.96f
  *  Shared with [SpinSheet]'s handle in `SpinCards.kt`, same package. */
 internal val SHEET_SWIPE_THRESHOLD = 24.dp
 
-/** The Spin chip's two readouts. [loopDistance] is set while a loop is still on
- *  the map (the sheet was folded away to see it), so the chip is the way back
- *  to its Re-spin and Go. */
-internal data class SpinChip(val mode: TravelMode, val loopDistance: String? = null)
-
-internal fun spinChipFor(mode: TravelMode, route: RouteResult?) =
-    SpinChip(mode, route?.distanceMeters?.let { formatDistanceKm(it) })
+/** The length the Spin chip reads out while a loop is still on the map. */
+internal fun loopDistanceLabel(route: RouteResult?): String? =
+    route?.distanceMeters?.let { formatDistanceKm(it) }
 
 /**
  * The map's idle home state: a bottom sheet carrying everywhere you might want
@@ -138,11 +134,9 @@ internal fun spinChipFor(mode: TravelMode, route: RouteResult?) =
  * shows once there is *no* destination, which is exactly when there would be
  * nothing to save.
  *
- * @param spin what the Spin chip reads out: the travel mode a spin would roll
- *   under, and the length of a loop still on the map. A readout, not a
- *   control — the switch itself lives in `SpinSheet`, one tap away through the
- *   same chip, which is where the Spin chip's glyph comes from; see
- *   [ShortcutChipRow].
+ * @param loopDistance set while a loop is still on the map (the sheet was
+ *   folded away to see it): the Spin chip reads it out, as the way back to that
+ *   loop's Re-spin and Go.
  */
 @Composable
 internal fun ColumnScope.HomeSheet(
@@ -153,7 +147,7 @@ internal fun ColumnScope.HomeSheet(
     onPickDestination: (GeocodeResult) -> Unit,
     savedPlaces: List<SavedPlace>,
     onPickPlace: (SavedPlace) -> Unit,
-    spin: SpinChip,
+    loopDistance: String?,
     onSpinSettings: () -> Unit,
     onOpenRoutes: () -> Unit,
     onOpenSocial: () -> Unit,
@@ -206,7 +200,7 @@ internal fun ColumnScope.HomeSheet(
                 ShortcutChipRow(
                     places = if (landscape) shortcuts.take(LANDSCAPE_MAX_PLACES) else shortcuts,
                     onPick = onPickPlace,
-                    spin = spin,
+                    loopDistance = loopDistance,
                     onSpinSettings = onSpinSettings,
                     onOpenRoutes = onOpenRoutes.takeIf { landscape },
                     onOpenSocial = onOpenSocial.takeIf { landscape },
@@ -310,21 +304,14 @@ internal fun DragHandle(onExpand: (() -> Unit)? = null) {
  *
  * [places] is what [homeShortcutPlaces] selected — Home, Work and the rider's
  * favourites, in that order — not the whole store the map's chips used to
- * render. The row scrolls, so any number of favourites is safe here.
+ * render. Chips are as wide as their names and the places scroll, so Spin stays
+ * on screen however many there are (#1153).
  *
- * The Spin chip still shows [SpinChip.mode], as its leading glyph rather than the
- * `Spin · Car` it used to spell out. The dock that used to show the mode went
- * with the mode switch into `SpinSheet`, and the idle map must say whether it
- * is about to roll a car route or a moto one — mode decides the radius default,
- * round-trip planning, the routing profile and whether lean and g-force get
- * recorded. The word was preferred to [TravelMode.icon] while it "cost
- * nothing"; with five chips to fit in 328 dp it costs 34 of them, which is the
- * premise that changed. The glyph keeps the mode on the idle sheet, the
- * segmented control it opens spells it out and announces it
- * (`SpinCards.kt`), and the dice it replaces was saying what the word `Spin`
- * beside it already says.
+ * The Spin chip wears the spin sheet's die and is filled, as an action rather
+ * than a selected filter. It does not show the travel mode: the sheet it opens
+ * does (owner decision on #1153).
  *
- * In landscape the Spin chip drops its words too, glyph alone: see
+ * In landscape the chips shrink: Spin, Home and Work are glyphs alone, see
  * [LANDSCAPE_MAX_PLACES] for the width that leaves. The words move to the
  * glyph's content description, so a screen reader still hears them.
  */
@@ -332,63 +319,54 @@ internal fun DragHandle(onExpand: (() -> Unit)? = null) {
 private fun ShortcutChipRow(
     places: List<SavedPlace>,
     onPick: (SavedPlace) -> Unit,
-    spin: SpinChip,
+    loopDistance: String?,
     onSpinSettings: () -> Unit,
     onOpenRoutes: (() -> Unit)?,
     onOpenSocial: (() -> Unit)?,
 ) {
     Row(
         Modifier.fillMaxWidth().padding(top = 12.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(CHIP_GAP),
     ) {
+        val landscape = isLandscape()
         // The places give way rather than push: they scroll inside whatever
         // the Spin chip after them leaves, so Spin is on screen however many
-        // favourites the rider has and however long a saved name is. An M3
-        // chip spends 50 dp on chrome before a character of label, so
-        // Home and Work show their glyph alone and each favourite is capped and
-        // ellipsized ([PLACE_CHIP_MAX_WIDTH]); the scroll carries the rest. The
-        // favourites the rider marked, in the store's order, are the row —
-        // whichever fall past the edge are the right thing to reach by
-        // scrolling, and the two fixed chips never move.
+        // favourites the rider has and however long a saved name is.
         if (places.isNotEmpty()) {
             Row(
                 Modifier
                     .weight(1f, fill = false)
                     .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(CHIP_GAP),
             ) {
-                places.forEach { p -> PlaceChip(p, onPick) }
+                places.forEach { p -> PlaceChip(p, compact = landscape, onPick) }
             }
         }
         // The dice moved into the spin sheet with the dock, so this is now the
         // only way to reach it — and, with it, the only way to roll a spin.
         // A loop still on the map (the sheet was folded away to see it)
         // says so here: this chip is the way back to its Re-spin and Go.
-        val spinGlyphOnly = isLandscape()
-        val spinLabel = stringResource(R.string.home_spin) + (spin.loopDistance?.let { " · $it" } ?: "")
+        val spinLabel = stringResource(R.string.home_spin) + (loopDistance?.let { " · $it" } ?: "")
         AssistChip(
             onClick = onSpinSettings,
             label = {
-                if (spinGlyphOnly) {
-                    Icon(spin.mode.icon, contentDescription = "$spinLabel, ${spin.mode.label}", Modifier.size(18.dp))
+                if (landscape) {
+                    Icon(Icons.Rounded.Casino, contentDescription = spinLabel, Modifier.size(18.dp))
                 } else {
                     Text(spinLabel, fontWeight = FontWeight.SemiBold, maxLines = 1)
                 }
             },
-            leadingIcon = if (spinGlyphOnly) {
+            leadingIcon = if (landscape) {
                 null
             } else {
-                { Icon(spin.mode.icon, contentDescription = spin.mode.label, Modifier.size(18.dp)) }
+                { Icon(Icons.Rounded.Casino, contentDescription = null, Modifier.size(18.dp)) }
             },
             colors = AssistChipDefaults.assistChipColors(
-                containerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
-                labelColor = MaterialTheme.colorScheme.primary,
-                leadingIconContentColor = MaterialTheme.colorScheme.primary,
+                containerColor = MaterialTheme.colorScheme.primary,
+                labelColor = MaterialTheme.colorScheme.onPrimary,
+                leadingIconContentColor = MaterialTheme.colorScheme.onPrimary,
             ),
-            border = BorderStroke(
-                1.dp,
-                MaterialTheme.colorScheme.primary.copy(alpha = 0.5f),
-            ),
+            border = null,
         )
         onOpenRoutes?.let { GlyphChip(Icons.Outlined.Route, stringResource(R.string.home_routes), it) }
         onOpenSocial?.let { GlyphChip(Icons.Outlined.Diversity3, stringResource(R.string.home_social), it) }
@@ -398,18 +376,19 @@ private fun ShortcutChipRow(
 /**
  * How many saved places the landscape row shows (#738). The landscape sheet is
  * `LANDSCAPE_HOME_SHEET_WIDTH` (`MapBottom.kt`), 336 dp, less 2 × 16 dp of sheet
- * padding: 304 dp for the row, at the same 50 dp of chip chrome
- * [PLACE_CHIP_MAX_WIDTH] counts. The widest pair is two named favourites:
+ * padding: 304 dp for the row. An `AssistChip` spends 32 dp on padding (8 dp
+ * each side for the chip and again for its label, material3 1.4.0 `Chip.kt`),
+ * so a glyph-only chip is 50 dp. The widest pair is two named favourites:
  *
  * ```
  *  50  Spin             glyph, no label
  *  50  Routes           glyph
  *  50  Social           glyph
- *  60  a favourite      capped at PLACE_CHIP_MAX_WIDTH
+ *  60  a favourite      capped at LANDSCAPE_PLACE_MAX_WIDTH
  *  60  a favourite
- *  32  four 8 dp gaps
+ *  24  four CHIP_GAP (6 dp) gaps
  * ---
- * 302, inside 304.
+ * 294, inside 304.
  * ```
  *
  * Home and Work are 50 each, so any other pair is narrower. A third place
@@ -430,65 +409,39 @@ private fun GlyphChip(icon: ImageVector, label: String, onClick: () -> Unit) {
     )
 }
 
-/**
- * How wide a named place chip may grow before its name ellipsizes.
- *
- * The row has to hold four chips inside the 328 dp a 360 dp screen leaves at
- * `fontScale` 1 (360 − 2 × 16 dp of sheet padding), and an `AssistChip` spends
- * **50 dp** on chrome before a character of label. That is two paddings, not
- * one: the chip pads itself 8 dp each side (`AssistChipPadding`, material3
- * 1.4.0 `Chip.kt:2958,2955`, applied at `:2059`) *and* the label slot pads
- * itself another 8 dp each side (`:2076`), with the measured width being the
- * plain sum of leading icon, padded label and trailing icon (`:2281`). So an
- * 18 dp glyph costs 16 + 18 + 16 whether it sits in the leading slot or is the
- * whole label, and a text-only chip still costs 16 + 16.
- *
- * ```
- *  50  Home             glyph, no label
- *  50  Work             glyph, no label
- *  60  the third place  32 + up to 28 dp of name — this constant
- *  80  Spin             50 + "Spin"
- *  24  three 8 dp gaps
- * ---
- * 264, inside 328 at the longest name this allows.
- * ```
- *
- * Save-pin used to be a fifth chip here; it moved to [NavigationDock] (#329),
- * which is the only state where there is ever a pin to save.
- *
- * 28 dp of name is four or five characters, which is the honest ceiling for
- * four chips on a 360 dp screen; anything longer ellipsizes and the region
- * scrolls.
- */
-private val PLACE_CHIP_MAX_WIDTH = 60.dp
+/** A favourite's cap in the landscape row, from [LANDSCAPE_MAX_PLACES]' sum. */
+private val LANDSCAPE_PLACE_MAX_WIDTH = 60.dp
 
-/** A saved place's chip. Home and Work are the glyph alone: the house and the
- *  briefcase say exactly what those two words say, and the row cannot afford
- *  to say it twice — their name goes to the screen reader as the icon's
- *  description instead. Selected by the rider's [SavedPlaceKind], the same mark
- *  that puts them at the head of the row.
+/** Between chips. 6 rather than M3's 8 so Home, Work, a two-word favourite and
+ *  Spin share one row on a 411 dp wide phone. */
+private val CHIP_GAP = 6.dp
+
+/** A saved place's chip: its name, led by the house or briefcase for the
+ *  rider's Home and Work.
  *
- *  Every other place is its name alone, capped and ellipsized: the name is the
- *  only thing that identifies it, and the pin glyph that used to lead it said
- *  nothing while costing 18 dp of that name (see [PLACE_CHIP_MAX_WIDTH]).
- *  Dropping it also settles the tint — every glyph in the row now renders at
- *  `labelColor`, leaving `primary` to the one chip that means it. */
+ *  [compact] is the landscape row, which has no width to spare: Home and Work
+ *  are the glyph alone, their name moving to its content description, and
+ *  other names ellipsize at [LANDSCAPE_PLACE_MAX_WIDTH]. */
 @Composable
-private fun PlaceChip(place: SavedPlace, onPick: (SavedPlace) -> Unit) {
+private fun PlaceChip(place: SavedPlace, compact: Boolean, onPick: (SavedPlace) -> Unit) {
     val glyph = when (place.kind) {
         SavedPlaceKind.HOME -> Icons.Outlined.Home
         SavedPlaceKind.WORK -> Icons.Outlined.Work
         else -> null
     }
+    val glyphOnly = compact && glyph != null
     AssistChip(
         onClick = { onPick(place) },
-        modifier = Modifier.widthIn(max = PLACE_CHIP_MAX_WIDTH),
+        modifier = if (compact) Modifier.widthIn(max = LANDSCAPE_PLACE_MAX_WIDTH) else Modifier,
         label = {
-            if (glyph != null) {
-                Icon(glyph, contentDescription = place.name, Modifier.size(18.dp))
+            if (glyphOnly) {
+                Icon(checkNotNull(glyph), contentDescription = place.name, Modifier.size(18.dp))
             } else {
                 Text(place.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
+        },
+        leadingIcon = glyph?.takeUnless { compact }?.let {
+            { Icon(it, contentDescription = null, Modifier.size(18.dp)) }
         },
         colors = AssistChipDefaults.assistChipColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,

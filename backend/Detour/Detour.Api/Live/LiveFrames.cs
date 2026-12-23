@@ -1,4 +1,6 @@
+using System.Buffers.Binary;
 using System.Text.Json.Serialization;
+using Detour.Domain;
 
 namespace Detour.Api.Live;
 
@@ -20,6 +22,17 @@ internal static class LiveFrameTypes
     public const string DestinationVote = "spin_vote";
     public const string BreakRequest = "break_request";
     public const string RegroupPin = "regroup_pin";
+
+    // Both directions: a client sends these to open and close a talk session, and the relay
+    // forwards them, stamped with the talker, to opted-in convoy members.
+    public const string PttStart = "ptt_start";
+    public const string PttEnd = "ptt_end";
+
+    /// <summary>
+    /// The value of <c>join</c>'s optional <c>voice</c> field that opts a connection into voice
+    /// traffic. A connection that never sent it gets no binary frame and no <c>ptt_*</c> frame.
+    /// </summary>
+    public const string VoiceOpus1 = "opus1";
 
     // Server -> client.
     public const string Joined = "joined";
@@ -65,6 +78,13 @@ public sealed record PeerPosition(
 
 /// <summary>A frame that is written as-is, in order, and never merged with its neighbours.</summary>
 public sealed record LiveMessage(object Payload) : LiveOutbound;
+
+/// <summary>
+/// A binary frame written untouched, in queue order like <see cref="LiveMessage"/>. Voice only:
+/// the bytes are built once by <see cref="VoiceFrame.Relay"/> and shared by every recipient, so
+/// nothing may mutate them after they are queued.
+/// </summary>
+public sealed record LiveBinary(byte[] Bytes) : LiveOutbound;
 
 internal sealed record PositionsFrame(
     [property: JsonPropertyName("peers")] IReadOnlyList<PeerPosition> Peers)
@@ -191,4 +211,85 @@ internal sealed record RegroupPinFrame(
     [JsonPropertyName("type")]
     [JsonPropertyOrder(-1)]
     public string Type => LiveFrameTypes.RegroupPin;
+}
+
+/// <summary>
+/// A talker starting or stopping, as relayed to the rest of the convoy. Inbound the client sends
+/// only <c>type</c> and <c>groupId</c>; the relay adds <c>user</c> from the connection.
+/// </summary>
+internal sealed record PttFrame(
+    [property: JsonIgnore] string FrameType,
+    [property: JsonPropertyName("user")] Guid User,
+    [property: JsonPropertyName("groupId")] Guid GroupId)
+{
+    [JsonPropertyName("type")]
+    [JsonPropertyOrder(-1)]
+    public string Type => FrameType;
+}
+
+/// <summary>
+/// The binary voice wire format (BACKEND_SPEC §11.3). The relay never decodes Opus: it checks the
+/// envelope adds up and forwards the packet block byte for byte.
+///
+/// Up: <c>0x01</c> · 16-byte groupId · 1–6 × (u16 BE length · packet).
+/// Down: <c>0x01</c> · 16-byte groupId · 16-byte sender id · the same packet block.
+///
+/// Ids are RFC 4122 big-endian (<c>bigEndian: true</c>), never <see cref="Guid.ToByteArray()"/>,
+/// whose mixed-endian layout would disagree with every client on every id.
+/// </summary>
+internal static class VoiceFrame
+{
+    public const byte Version1 = 0x01;
+
+    private const int GuidBytes = 16;
+    private const int UpHeaderBytes = 1 + GuidBytes;
+
+    /// <summary>
+    /// The groupId and packet block of a well-formed upstream frame, or false for anything else:
+    /// wrong version, oversized, no packets, more than <see cref="DetourLimits.MaxVoicePacketsPerFrame"/>,
+    /// an empty packet, or lengths that do not add up exactly.
+    /// </summary>
+    public static bool TryParse(ReadOnlySpan<byte> frame, out Guid groupId, out ReadOnlySpan<byte> packets)
+    {
+        groupId = Guid.Empty;
+        packets = default;
+
+        if (frame.Length <= UpHeaderBytes
+            || frame.Length > DetourLimits.MaxVoiceFrameBytes
+            || frame[0] != Version1)
+            return false;
+
+        var block = frame[UpHeaderBytes..];
+        var offset = 0;
+        var count = 0;
+        while (offset < block.Length)
+        {
+            if (++count > DetourLimits.MaxVoicePacketsPerFrame || block.Length - offset < 2)
+                return false;
+
+            var length = BinaryPrimitives.ReadUInt16BigEndian(block[offset..]);
+            offset += 2;
+
+            // RFC 6716 §3.1: an Opus packet is at least one byte (its TOC).
+            if (length == 0 || length > block.Length - offset)
+                return false;
+
+            offset += length;
+        }
+
+        groupId = new Guid(frame.Slice(1, GuidBytes), bigEndian: true);
+        packets = block;
+        return true;
+    }
+
+    /// <summary>The downstream frame for <paramref name="packets"/>, built once per talker frame.</summary>
+    public static byte[] Relay(Guid groupId, Guid senderId, ReadOnlySpan<byte> packets)
+    {
+        var bytes = new byte[1 + GuidBytes + GuidBytes + packets.Length];
+        bytes[0] = Version1;
+        groupId.TryWriteBytes(bytes.AsSpan(1, GuidBytes), bigEndian: true, out _);
+        senderId.TryWriteBytes(bytes.AsSpan(1 + GuidBytes, GuidBytes), bigEndian: true, out _);
+        packets.CopyTo(bytes.AsSpan(1 + GuidBytes + GuidBytes));
+        return bytes;
+    }
 }

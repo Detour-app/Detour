@@ -70,8 +70,10 @@ class PlaceGeofenceReceiver : BroadcastReceiver() {
             try {
                 for (g in event.triggeringGeofences.orEmpty()) {
                     val (circleId, placeId, fenceKind) = parsePlaceFenceId(g.requestId) ?: continue
-                    val expectedKind = if (fenceKind == PlaceFenceKind.ENTER) GeofenceKind.ARRIVE else GeofenceKind.DEPART
-                    if (expectedKind != kind) continue // a fence firing its own, unexpected transition — ignore rather than misreport
+                    val expectedKind =
+                        if (fenceKind == PlaceFenceKind.ENTER) GeofenceKind.ARRIVE else GeofenceKind.DEPART
+                    // a fence firing its own, unexpected transition — ignore rather than misreport
+                    if (expectedKind != kind) continue
                     val remainingMs = deadlineElapsedMs - SystemClock.elapsedRealtime()
                     if (remainingMs <= 0) {
                         // Budget already spent by an earlier geofence in this same

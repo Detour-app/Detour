@@ -102,8 +102,8 @@ fun needsBackgroundDisclosure(sdkInt: Int, backgroundGranted: Boolean): Boolean 
  * push-to-talk does. [hasActiveConvoy] is checked as well as [convoyConnected]
  * because the same socket also stays connected for a circle's arrival
  * notifications with no convoy joined at all, which needs no microphone — and
- * with [pushToTalkEnabled] off no talk button ever renders, so asking would buy
- * nothing in that build.
+ * with [pushToTalkEnabled] off (the flag, or a device with no Opus encoder) no
+ * talk button ever renders, so asking would buy nothing.
  */
 fun shouldRequestMic(
     pushToTalkEnabled: Boolean,

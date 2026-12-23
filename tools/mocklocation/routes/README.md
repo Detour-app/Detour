@@ -395,7 +395,7 @@ spacing entirely.
 
 **Standstills.** The app decimates its stored trace to 25 m spacing
 (`addTracePoint` in
-`app/src/main/java/com/jellemax/detour/tracking/TripTrackingService.kt`), so a
+`app/src/main/java/com/jellemax/detour/tracking/FogTraceRecorder.kt`), so a
 wait at a traffic light is **not** recorded as a run of identical fixes — it is
 one segment tens of seconds long covering barely more than 25 m, and the stop's
 position inside that segment is not recorded anywhere. Interpolating it linearly

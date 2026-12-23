@@ -11,6 +11,8 @@ import kotlin.time.Instant
 enum class EventKind {
     SERVICE_START, SERVICE_STOP, TRIP_STATE, PERMISSION, TRANSITION,
     GEOFENCE, DORMANCY, SYNC_ERROR, CRASH, APP_START,
+    /** Heap use and trip size, from [HeapLog] (#1065). */
+    HEAP,
 }
 
 /**
