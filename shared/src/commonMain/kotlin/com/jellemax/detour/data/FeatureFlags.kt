@@ -33,12 +33,18 @@ object Flag {
      *  (#906). Off until a two-rider check passes; remove once it has been on for everyone. */
     val CONVOY_ALERTS = FlagDef("convoy-alerts", false)
 
+    /** The external display link requires a bonded, MITM-protected (passkey) pairing, so an
+     *  unpaired central can't read nav or write telemetry (#837). Off until the board firmware
+     *  that pairs (moto_hud) has been checked on the bike; read when the display starts. */
+    val BLE_ENCRYPTED_LINK = FlagDef("ble-encrypted-link", false)
+
     /** The hold-to-talk button and its microphone prompt in a convoy (#1185). Hearing the
      *  others is not gated. Off until the production relay forwards voice (#1182) and a
      *  two-rider check passes; remove once it has been on for everyone. */
     val CONVOY_PTT = FlagDef("convoy-ptt", false)
 
-    val all: List<FlagDef> = listOf(SELFTEST, CONVOY_JOIN_LINK, CONVOY_ALERTS, CONVOY_PTT)
+    val all: List<FlagDef> =
+        listOf(SELFTEST, CONVOY_JOIN_LINK, CONVOY_ALERTS, BLE_ENCRYPTED_LINK, CONVOY_PTT)
 }
 
 /** Whether [def] is on in these readings; its own default when they don't list it. For a
@@ -100,8 +106,10 @@ object FeatureFlags {
     /** Reads the cache for the current account, once per session. */
     fun ensureLoaded() {
         if (loaded) return
-        loaded = true
+        // `loaded` last: a caller on another thread that sees it true must also see the cache's
+        // values, or it reads the compiled default (the #837 link would start unencrypted).
         _readings.value = overlay(Flag.all, cached().orEmpty())
+        loaded = true
     }
 
     /** Whether [def] is on for the current rider. A [FlagDef] that isn't in [Flag.all] reads
@@ -159,8 +167,9 @@ object FeatureFlags {
         } catch (e: Exception) {
             // refresh() promises never to throw but for cancellation, and Swift calls it.
         }
-        loaded = true
+        // `loaded` last, as in [ensureLoaded].
         _readings.value = overlay(Flag.all, server)
+        loaded = true
     }
 
     private fun persist(decision: FlagsRefresh) {
