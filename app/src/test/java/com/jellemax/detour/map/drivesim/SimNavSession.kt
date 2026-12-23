@@ -60,6 +60,9 @@ internal class SimNavSession(
 
     private var lastFix: Pair<SimFix, SimTruth>? = null
 
+    /** The off-route streak's key for the fix being read: a fix read again keeps its own. */
+    private var fixKey = 0L
+
     /** A reroute asked for and not answered yet: when it lands, and with what. */
     private var pending: Pair<Long, RouteResult?>? = null
 
@@ -75,6 +78,7 @@ internal class SimNavSession(
             if (last != null && run(t, last.first, last.second)) return true
         }
         lastFix = fix to truth
+        fixKey = t
         return run(t, fix, truth)
     }
 
@@ -83,7 +87,7 @@ internal class SimNavSession(
         val now = CLOCK_START_MS + t * MS_PER_S
         val (progress, along) = progressOn(screen, current, fix.pos) ?: return false
         val headingOff = NavPolicy.headingOffRoute(fix.courseDeg, fix.speedMps, current.polyline, fix.pos, along)
-        offRoute = NavPolicy.trackOffRoute(offRoute, progress.offRouteMeters, fix.accuracyM, headingOff, now, now)
+        offRoute = NavPolicy.trackOffRoute(offRoute, progress.offRouteMeters, fix.accuracyM, headingOff, fixKey, now)
         showOffRoute(t, NavPolicy.offRouteConfirmed(offRoute, now), truth)
         progress.nextInstruction?.takeIf { it != banner }?.let {
             banner = it
