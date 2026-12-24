@@ -9,7 +9,7 @@ services:
   # cadence, and a restore of one must never involve the other.
   # ---------------------------------------------------------------------------
   db:
-    image: postgres:18-alpine
+    image: postgres:19-alpine
     restart: unless-stopped
     networks:
       - detour-int
