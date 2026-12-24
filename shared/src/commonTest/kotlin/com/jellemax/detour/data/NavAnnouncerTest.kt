@@ -276,7 +276,7 @@ class NavAnnouncerTest {
         val a = NavAnnouncer()
         val v = 7.3 // far threshold ≈ 411 m, as in the replay that found this
         assertEquals("In 400 meters, Turn right", a.onProgress(progress(439.0), v))
-        assertNull(a.onProgress(progress(410.0), v))
+        assertNull(a.onProgress(progress(410.0), v), "same turn prompt spoken twice within seconds")
         // Only the far prompt is spent.
         assertEquals("In 200 meters, Turn right", a.onProgress(progress(160.0), v))
         assertEquals("Turn right", a.onProgress(progress(40.0), v))
@@ -289,7 +289,7 @@ class NavAnnouncerTest {
         a.onProgress(progress(3000.0), v)
         a.routeChanged()
         assertEquals("In 400 meters, Turn right", a.onProgress(progress(439.0), v))
-        assertNull(a.onProgress(progress(410.0), v))
+        assertNull(a.onProgress(progress(410.0), v), "same turn prompt spoken twice within seconds")
         assertEquals("In 200 meters, Turn right", a.onProgress(progress(160.0), v))
     }
 
@@ -297,7 +297,7 @@ class NavAnnouncerTest {
     fun theFixedLadderDoesNotRepeatACloseFirstPromptEither() {
         val a = NavAnnouncer()
         assertEquals("In 800 meters, Turn right", a.onProgress(turn(), 840.0))
-        assertNull(a.onProgress(turn(), 800.0))
+        assertNull(a.onProgress(turn(), 800.0), "same turn prompt spoken twice within seconds")
         assertEquals("In 300 meters, Turn right", a.onProgress(turn(), 300.0))
     }
 
@@ -306,7 +306,7 @@ class NavAnnouncerTest {
         // Fixed ladder: the margin ends at 800 * 1.2 = 960 m.
         val inside = NavAnnouncer()
         inside.onProgress(turn(), 959.0)
-        assertNull(inside.onProgress(turn(), 800.0))
+        assertNull(inside.onProgress(turn(), 800.0), "same turn prompt spoken twice within seconds")
         val outside = NavAnnouncer()
         outside.onProgress(turn(), 961.0)
         assertEquals("In 800 meters, Turn right", outside.onProgress(turn(), 800.0))
