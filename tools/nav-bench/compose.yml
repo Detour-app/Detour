@@ -2,7 +2,7 @@
 # run.sh, which sets the variables below; not meant to be started by hand.
 #
 # Same image and the repo's own dev config.yml + custom models as docker/dev, with
-# datareader.file pointed at the generated rules.osm and subnetwork removal
+# datareader.file pointed at the resolved rules.resolved.osm and subnetwork removal
 # turned off (run.sh) — so a scenario that fails here fails because of the
 # config every self-hoster runs, not a copy.
 
