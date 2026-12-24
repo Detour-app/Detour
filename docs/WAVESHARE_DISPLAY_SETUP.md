@@ -142,8 +142,11 @@ newly-subscribed display gets the current cover replayed immediately rather
 than waiting for the next track change.
 
 **Map** (`sendMap`, #1070) — the minimap, not JSON. One frame per GPS fix
-while the map screen is open and the display is on, chunked with art's
-3-byte header and at most 4 KB reassembled (the board's `map_link::MAX_BYTES`).
+while the display is on in Settings and subscribed to this characteristic,
+sent by the tracking service, so frames also flow with the phone locked. That
+is about 1 Hz while a trip records; outside a trip with the screen off, fixes
+are batched and so are the frames. Chunked with art's 3-byte header and at
+most 4 KB reassembled (the board's `map_link::MAX_BYTES`).
 Little-endian:
 ```
 u16 radiusMeters
@@ -155,10 +158,13 @@ the radius is 25 s of travel at the current speed, clamped to 300–1200 m.
 Lines are clipped to the radius with one point past the edge, thinned to a
 radius/100 step and split at 255 points. The route is last on the wire and
 first in the byte budget, so the board draws it on top and it is never the
-part cut. Roads are the speed-limit ways the phone already holds for the
-ambient sign: 70 km/h and up is major, a road with no `maxspeed` tag is not
-drawn. A newer frame replaces any of the previous one still queued, and a
-display that subscribes gets the last frame replayed.
+part cut. Roads come from the Detour server's `/api/roads`, fetched about once
+per km and cached on the phone, so without a server or a cached area there
+are none: motorways and arterials are major, local roads minor. The route is
+the one on the phone's map screen, previewed or navigated; leaving that
+screen drops it. A newer frame replaces any of the previous one still queued,
+and a display that subscribes gets the last frame replayed, unless a fix has
+come in since the last display left.
 
 **Telemetry** (board → phone, write): the one write-direction
 characteristic — the board's own GPS/IMU readings, which the phone prefers

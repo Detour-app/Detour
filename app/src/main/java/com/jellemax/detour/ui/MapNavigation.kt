@@ -1,16 +1,16 @@
 package com.jellemax.detour.ui
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.jellemax.detour.audio.NavVoice
 import com.jellemax.detour.ble.BleNavServer
+import com.jellemax.detour.ble.MinimapFeed
 import com.jellemax.detour.data.LatLon
 import com.jellemax.detour.data.NavAnnouncer
 import com.jellemax.detour.data.NavEngine
@@ -20,20 +20,13 @@ import com.jellemax.detour.data.RoutingClient
 import com.jellemax.detour.data.RoutingServer
 import com.jellemax.detour.data.Settings
 import com.jellemax.detour.data.TravelMode
-import com.jellemax.detour.drive.Minimap
-import com.jellemax.detour.drive.MinimapKind
-import com.jellemax.detour.drive.MinimapLine
-import com.jellemax.detour.drive.MinimapTracker
 import com.jellemax.detour.map.NavPolicy
 import com.jellemax.detour.map.RouteTileCache
 import com.jellemax.detour.map.fetchNavRoute
 import com.jellemax.detour.presentation.rerouteFailureText
-import com.jellemax.detour.tracking.Fix
 import com.jellemax.detour.tracking.TripTrackingService
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 /**
  * Where the rider at [pos] is along [route], and the windowed snap the heading
@@ -108,7 +101,7 @@ internal fun MapNavigationSession(
         )
     }
 
-    MapMinimapPush(liveFix, s, retained)
+    MinimapRoute(s.route)
 
     // Follow the route while navigating: progress, arrival, reroute.
     LaunchedEffect(s.navigating, liveFix, s.route) {
@@ -230,32 +223,14 @@ private fun PlannedRouteTileCache(s: MapScreenState, darkTheme: Boolean) {
 }
 
 /**
- * The external display's minimap (#1070), one frame per [fix], navigating or not. Takes the
- * map screen's own fix rather than collecting [TripTrackingService.lastFix] again. The route
- * and the nearby roads are read per fix, not keyed: both holders' fields are snapshot state.
+ * Hands the drawn route, previewed or navigated, to the external display's minimap. Only the
+ * route: the frames come from the tracking service through [MinimapFeed], which also runs with
+ * this screen stopped.
  */
 @Composable
-internal fun MapMinimapPush(fix: Fix?, s: MapScreenState, retained: RetainedMap) {
-    val context = LocalContext.current
-    // Survives a stop: a standstill fix's bearing is noise.
-    var heading by remember { mutableDoubleStateOf(0.0) }
-    LaunchedEffect(fix) {
-        if (fix == null || !Settings.externalDisplayEnabled.value) return@LaunchedEffect
-        if (fix.speedMps > MINIMAP_HEADING_MIN_MPS) fix.bearingDeg?.let { heading = it.toDouble() }
-        // ponytail: roads are the speed-limit ways already fetched for the sign, so a road
-        // without a maxspeed tag isn't drawn; a dedicated roads fetch if that shows.
-        val lines = retained.limitState.ways.map {
-            MinimapLine(if (it.kmh >= MINIMAP_MAJOR_KMH) MinimapKind.MAJOR else MinimapKind.MINOR, it.points)
-        } + listOfNotNull(s.route?.let { MinimapLine(MinimapKind.ROUTE, it.polyline) })
-        val facing = heading
-        val frame = withContext(Dispatchers.Default) {
-            Minimap.encode(LatLon(fix.lat, fix.lon), facing, MinimapTracker.radiusFor(fix.speedMps), lines)
-        }
-        BleNavServer.sendMap(context, frame)
+private fun MinimapRoute(route: RouteResult?) {
+    DisposableEffect(route) {
+        MinimapFeed.route = route?.polyline
+        onDispose { MinimapFeed.route = null }
     }
 }
-
-/** Below this a fix's bearing is noise, so the minimap keeps the last good heading. */
-private const val MINIMAP_HEADING_MIN_MPS = 1.5
-/** A posted limit at or above this draws the road as major on the minimap. */
-private const val MINIMAP_MAJOR_KMH = 70.0

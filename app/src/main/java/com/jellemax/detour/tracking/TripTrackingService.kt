@@ -20,6 +20,7 @@ import android.util.Log
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import com.jellemax.detour.ble.LeanLoggerRecorder
+import com.jellemax.detour.ble.MinimapFeed
 import com.jellemax.detour.data.syncQuietly
 import com.jellemax.detour.data.BadgeDef
 import com.jellemax.detour.data.BadgeStore
@@ -1095,6 +1096,7 @@ class TripTrackingService : Service() {
             elapsedRealtimeMs = location.elapsedRealtimeNanos / 1_000_000L,
         )
         _lastFix.value = fix
+        MinimapFeed.onFix(fix, serviceScope)
         _displaySpeedMps.value = fix.speedMps
         val stats = _stats.value
         if (stats == null) {
