@@ -119,8 +119,8 @@ RIG_EXTRACT_URL=https://download.geofabrik.de/europe/belgium-latest.osm.pbf RIG_
 ```
 
 Changing the extract (or the GraphHopper config) drops the rig's graph volume
-and rebuilds it; `up.sh` keys the graph on the md5 of the extract, the resolver and the GraphHopper config files. Belgium is
-~660 MB and wants a much bigger heap and a much longer first build than
+and rebuilds it; `up.sh` keys the graph on the md5 of the extract, the resolver
+and the GraphHopper config files. Belgium is ~660 MB and wants a much bigger heap and a much longer first build than
 Luxembourg's — budget as `docker/dev/README.md` describes.
 
 The extract is not refreshed on its own: Geofabrik republishes daily, and a new

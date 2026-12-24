@@ -28,7 +28,7 @@ python3 osm_import.py <region.resolved.osm.pbf> --region <name> --out <out.json>
 
 Many Belgian ways carry only `maxspeed:type` (for example `BE-VLG:rural`) and no
 `maxspeed`. This importer keeps only ways with a `maxspeed`, so on the raw
-extract the speed sign stays blank on roads the router already limits.
+extract the speed sign stays blank on those roads.
 
 Self-check (downloads the Luxembourg extract, the smallest Geofabrik region):
 
