@@ -112,6 +112,13 @@ data class BoardTelemetry(
 object BleNavServer {
     private var gattServer: BluetoothGattServer? = null
     private var advertiser: BluetoothLeAdvertiser? = null
+    // One instance for start and stop: Android finds the running advertiser by its
+    // callback, and stopping with another one silently does nothing (#1287).
+    private val advertiseCallback = object : AdvertiseCallback() {
+        override fun onStartFailure(errorCode: Int) {
+            Log.w(TAG, "advertising failed to start: error $errorCode")
+        }
+    }
     private var navCharacteristic: BluetoothGattCharacteristic? = null
     private var musicCharacteristic: BluetoothGattCharacteristic? = null
     private var timeCharacteristic: BluetoothGattCharacteristic? = null
@@ -342,7 +349,7 @@ object BleNavServer {
                 .setIncludeDeviceName(false)
                 .addServiceUuid(ParcelUuid(NAV_SERVICE_UUID))
                 .build(),
-            object : AdvertiseCallback() {},
+            advertiseCallback,
         )
     }
 
@@ -368,7 +375,7 @@ object BleNavServer {
     fun stop(context: Context) {
         DisplayPin.forget()
         if (hasPermissions(context)) {
-            advertiser?.stopAdvertising(object : AdvertiseCallback() {})
+            advertiser?.stopAdvertising(advertiseCallback)
             gattServer?.close()
         }
         mainHandler.removeCallbacks(timeTicker)
