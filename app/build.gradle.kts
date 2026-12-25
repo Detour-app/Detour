@@ -367,4 +367,10 @@ tasks.withType<Test>().configureEach {
     val update = providers.environmentVariable("DETOUR_GOLDEN_UPDATE").orElse("")
     inputs.property("navGoldenUpdate", update)
     systemProperty("detour.navGoldenUpdate", update.get())
+    // A device's navigation trace to simulate, set by tools/nav-bench/replay_trace.py
+    // (DeviceTraceSimulation, T5); that script passes --rerun, so the directory's
+    // contents need not be an input.
+    val trace = providers.environmentVariable("DETOUR_NAV_TRACE").orElse("")
+    inputs.property("navTrace", trace)
+    systemProperty("detour.navTraceDir", trace.get())
 }

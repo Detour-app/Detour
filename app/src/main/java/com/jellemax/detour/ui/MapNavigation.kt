@@ -21,6 +21,7 @@ import com.jellemax.detour.data.RoutingServer
 import com.jellemax.detour.data.Settings
 import com.jellemax.detour.data.TravelMode
 import com.jellemax.detour.map.NavPolicy
+import com.jellemax.detour.map.NavTrace
 import com.jellemax.detour.map.RouteTileCache
 import com.jellemax.detour.map.fetchNavRoute
 import com.jellemax.detour.presentation.rerouteFailureText
@@ -107,6 +108,7 @@ internal fun MapNavigationSession(
     LaunchedEffect(s.navigating, liveFix, s.route) {
         if (!s.navigating) {
             // A new session starts with no off-route run behind it.
+            NavTrace.phone.end()
             s.offRoute = null
             s.offRouteShown = false
             s.stoppedSinceMs = null
@@ -133,6 +135,7 @@ internal fun MapNavigationSession(
         s.stoppedSinceMs = NavPolicy.trackStopped(s.stoppedSinceMs, fix.speedMps, now)
         s.rerouteAttempts = s.rerouteAttempts.afterFix(s.offRoute)
         s.navProgress = progress
+        NavTrace.phone.fix(r, s.destination, progress, s.offRouteShown, fix.elapsedRealtimeMs, now)
         // No setDrivenFraction here: the marker's frame loop (MapCamera.kt) fades
         // the road behind you off its own eased position. A per-fix write would
         // fight that, dragging the seam back to the raw fix once a second under a
@@ -141,7 +144,10 @@ internal fun MapNavigationSession(
 
         // Same policy the head unit and iOS read, so the three surfaces cannot
         // word one maneuver three ways.
-        announcer.onProgress(progress, fix.speedMps)?.let { announce(it) }
+        announcer.onProgress(progress, fix.speedMps)?.let {
+            NavTrace.phone.prompt(it)
+            announce(it)
+        }
 
         // Arrival and reroute are NavPolicy's call, shared with car/NavScreen.kt.
         val dest = s.destination
@@ -156,6 +162,7 @@ internal fun MapNavigationSession(
         )) {
             // Point-to-point only; loops end back at the start on their own.
             NavPolicy.Decision.Arrived -> {
+                NavTrace.phone.arrived(pos)
                 arrive()
                 return@LaunchedEffect
             }
@@ -168,7 +175,11 @@ internal fun MapNavigationSession(
                 s.rerouting = true
                 // Spoken once per off-route episode: offline, every retry
                 // saying it was the bug (#1010). The bar says why instead.
-                if (s.rerouteAttempts.announce) announce(announcer.rerouting())
+                if (s.rerouteAttempts.announce) {
+                    NavTrace.phone.prompt(announcer.rerouting())
+                    announce(announcer.rerouting())
+                }
+                NavTrace.phone.rerouteRequested()
                 s.rerouteAttempts = s.rerouteAttempts.started(now)
                 // Continue in the direction of travel: keeps the fresh line from
                 // opening with a U-turn, and the penalty scales up with speed so
@@ -178,6 +189,7 @@ internal fun MapNavigationSession(
                 scope.launch {
                     try {
                         val fresh = fetchNavRoute(serverConfig, pos, target, mode, heading, s.vias)
+                        NavTrace.phone.rerouted(fresh)
                         s.route = fresh
                         s.rerouteAttempts = s.rerouteAttempts.succeeded()
                         // #737: the new line may leave the corridor cached at the start,
@@ -191,6 +203,7 @@ internal fun MapNavigationSession(
                         // "Off route"; a snackbar mid-ride has no moment to announce.
                         // Stay on the old line; retried after a cooldown that
                         // grows per failure (NavPolicy.rerouteCooldownMs).
+                        NavTrace.phone.rerouted(null)
                         s.rerouteAttempts = s.rerouteAttempts.failed(rerouteFailureText(e))
                     } finally {
                         s.rerouting = false

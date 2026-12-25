@@ -9,7 +9,7 @@
     <ID>CyclomaticComplexMethod:MapCamera.kt$@Composable internal fun MapCameraLoops(s: MapScreenState, retained: RetainedMap)</ID>
     <ID>CyclomaticComplexMethod:MapCamera.kt$@Composable internal fun MapPositionMarker(s: MapScreenState, retained: RetainedMap)</ID>
     <ID>CyclomaticComplexMethod:MapScreen.kt$@Composable fun MapScreen( onOpenHub: () -&gt; Unit, onOpenRoutes: () -&gt; Unit, onOpenSocial: () -&gt; Unit, retained: RetainedMap, )</ID>
-    <ID>CyclomaticComplexMethod:NavScreen.kt$private fun maneuverType(sign: Int, exitNumber: Int): Int</ID>
+    <ID>CyclomaticComplexMethod:CarManeuvers.kt$private fun maneuverType(sign: Int, exitNumber: Int): Int</ID>
     <ID>CyclomaticComplexMethod:Obd2Connection.kt$Obd2Connection$private suspend fun pollLoop( input: InputStream, output: OutputStream, fuelType: FuelType, calibrationPct: Int, )</ID>
     <ID>CyclomaticComplexMethod:Obd2PairingScreen.kt$@Composable fun Obd2PairingScreen()</ID>
     <ID>CyclomaticComplexMethod:PlaceGeofenceReceiver.kt$PlaceGeofenceReceiver$override fun onReceive(context: Context, intent: Intent)</ID>

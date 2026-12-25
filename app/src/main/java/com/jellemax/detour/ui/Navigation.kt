@@ -54,7 +54,7 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
-/** GraphHopper sign code → maneuver arrow. Same table as `car/NavScreen.kt`'s
+/** GraphHopper sign code → maneuver arrow. Same table as `car/CarManeuvers.kt`'s
  *  `maneuverType()`. Roundabouts (6, -6) are not here — they get [RoundaboutGlyph],
  *  drawn to the measured exit angle rather than a fixed arrow. */
 private fun signIcon(sign: Int): ImageVector = when (sign) {

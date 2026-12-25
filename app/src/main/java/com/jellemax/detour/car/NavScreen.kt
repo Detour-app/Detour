@@ -4,7 +4,6 @@ import android.media.AudioManager
 import android.media.ToneGenerator
 import android.os.SystemClock
 import android.util.Log
-import androidx.annotation.DrawableRes
 import androidx.car.app.AppManager
 import androidx.car.app.CarContext
 import androidx.car.app.CarToast
@@ -19,10 +18,8 @@ import androidx.car.app.model.Template
 import androidx.car.app.navigation.NavigationManager
 import androidx.car.app.navigation.NavigationManagerCallback
 import androidx.car.app.navigation.model.Destination
-import androidx.car.app.navigation.model.Maneuver
 import androidx.car.app.navigation.model.NavigationTemplate
 import androidx.car.app.navigation.model.RoutingInfo
-import androidx.car.app.navigation.model.Step
 import androidx.car.app.navigation.model.TravelEstimate
 import androidx.car.app.navigation.model.Trip
 import androidx.car.app.versioning.CarAppApiLevels
@@ -38,7 +35,6 @@ import com.jellemax.detour.data.HereTrafficClient
 import com.jellemax.detour.data.LatLon
 import com.jellemax.detour.data.NavAnnouncer
 import com.jellemax.detour.data.NavEngine
-import com.jellemax.detour.data.NavInstruction
 import com.jellemax.detour.data.RouteCandidate
 import com.jellemax.detour.data.RoadRoulette
 import com.jellemax.detour.data.RouteResult
@@ -55,6 +51,7 @@ import com.jellemax.detour.drive.TrafficCorridor
 import com.jellemax.detour.drive.TrafficRound
 import com.jellemax.detour.drive.cameraWarnerOptions
 import com.jellemax.detour.map.NavPolicy
+import com.jellemax.detour.map.NavTrace
 import com.jellemax.detour.map.RouteTileCache
 import com.jellemax.detour.presentation.TrafficOnRoute
 import com.jellemax.detour.presentation.rerouteFailureText
@@ -130,7 +127,7 @@ class NavScreen(
     private val clock: DriveClock = DriveClocks.current
 
     private val navigationManager = carContext.getCarService(NavigationManager::class.java)
-    private val voice = NavVoice(carContext)
+    private val voice = NavVoice(carContext, onSpoken = { NavTrace.car.spoken(it) })
 
     /** The ladder, the latch and the wording: `:shared`'s, so the head unit,
      *  the phone and iOS cannot word the same maneuver differently. One per
@@ -277,6 +274,7 @@ class NavScreen(
                 renderer.setTraffic(null)
             }
             override fun onDestroy(owner: LifecycleOwner) {
+                NavTrace.car.end()
                 // Not renderer.destroy(): the session owns it.
                 toneGen?.release()
                 voice.shutdown()
@@ -338,6 +336,7 @@ class NavScreen(
         offRoute = NavPolicy.trackOffRoute(
             offRoute, p.offRouteMeters, accuracyMeters, headingOff, fixElapsedMs, now)
         offRouteShown = NavPolicy.offRouteConfirmed(offRoute, now)
+        NavTrace.car.fix(route, destination, p, offRouteShown, fixElapsedMs, now)
         stoppedSinceMs = NavPolicy.trackStopped(stoppedSinceMs, speedMps, now)
         rerouteAttempts = rerouteAttempts.afterFix(offRoute)
 
@@ -396,13 +395,15 @@ class NavScreen(
         )) {
             NavPolicy.Decision.Arrived -> if (!arrived) {
                 arrived = true
+                NavTrace.car.arrived(pos)
                 screenManager.pop()
             }
             NavPolicy.Decision.Reroute -> {
                 rerouting = true
                 // Spoken once per off-route episode: offline, every retry
                 // saying it was the bug (#1010). The trip card says why instead.
-                if (rerouteAttempts.announce) speak(announcer.rerouting())
+                if (rerouteAttempts.announce) prompt(announcer.rerouting())
+                NavTrace.car.rerouteRequested()
                 rerouteAttempts = rerouteAttempts.started(now)
                 // Continue in the direction of travel: the fresh line does not
                 // open with a U-turn, and the penalty scales with speed so a
@@ -415,6 +416,7 @@ class NavScreen(
                             RoutingClient.route(serverConfig, pos, destination, TravelMode.CAR.ghProfile,
                                 Settings.routePreferences(), heading)
                         }
+                        NavTrace.car.rerouted(fresh)
                         route = fresh
                         rerouteAttempts = rerouteAttempts.succeeded()
                         // The line on the map is only pushed when it changes, so a
@@ -433,6 +435,7 @@ class NavScreen(
                         // Stay on the old line; retried after a cooldown that
                         // grows per failure (NavPolicy.rerouteCooldownMs).
                         Log.w(TAG, "reroute failed", e)
+                        NavTrace.car.rerouted(null)
                         rerouteAttempts = rerouteAttempts.failed(rerouteFailureText(e))
                     } finally {
                         rerouting = false
@@ -534,7 +537,13 @@ class NavScreen(
      *  and the words are the core's; this screen only decides that speech is
      *  how the head unit delivers them. */
     private fun announce(p: NavEngine.Progress, speedMps: Double) {
-        announcer.onProgress(p, speedMps)?.let { speak(it) }
+        announcer.onProgress(p, speedMps)?.let { prompt(it) }
+    }
+
+    /** [speak] for a navigation prompt, which the trace expects to hear. */
+    private fun prompt(text: String) {
+        NavTrace.car.prompt(text)
+        speak(text)
     }
 
     // ---- host state -------------------------------------------------------
@@ -903,96 +912,3 @@ internal fun carDistance(meters: Double): Distance {
 private fun displayMeters(meters: Double): Long =
     if (meters < 1000.0) (meters / 10.0).roundToLong() * 10
     else (meters / 100.0).roundToLong() * 100
-
-/** A car [Step] for [instruction]: the spoken/written cue plus a maneuver icon,
- *  [fallbackCue] when the router gave no text. Null when there is no
- *  instruction to show. */
-private fun stepFor(context: CarContext, instruction: NavInstruction?, fallbackCue: String): Step? {
-    instruction ?: return null
-    val cue = instruction.text.ifBlank { fallbackCue }
-    return runCatching {
-        Step.Builder(cue)
-            .apply { maneuverFor(context, instruction)?.let { setManeuver(it) } }
-            .build()
-    }.getOrNull()
-}
-
-/**
- * The car maneuver for a GraphHopper instruction.
- *
- * Roundabouts are why this returns a nullable [Maneuver] built inside a
- * runCatching rather than a bare type int: the enter-and-exit types are the
- * only ones the host will not accept without an exit number, and
- * `Maneuver.Builder(TYPE_ROUNDABOUT_ENTER_AND_EXIT_CCW).build()` throws
- * `IllegalArgumentException("Maneuver missing roundaboutExitNumber")`. Building
- * one on the first roundabout of the drive is what was killing the car app —
- * GraphHopper *does* send the exit number (`NavInstruction.exitNumber`), it was
- * simply never passed on, and where it is missing (0, or negative when the
- * router can't tell) the plain enter type is used instead.
- *
- * The icon is not optional either, though nothing says so: the host accepts a
- * maneuver without one and then draws no turn card at all (#1082).
- */
-private fun maneuverFor(context: CarContext, instruction: NavInstruction): Maneuver? {
-    val exit = instruction.exitNumber
-    val type = maneuverType(instruction.sign, exit)
-    return runCatching {
-        Maneuver.Builder(type)
-            .setIcon(CarIcon.Builder(IconCompat.createWithResource(context, maneuverIcon(type))).build())
-            .apply {
-                if (type == Maneuver.TYPE_ROUNDABOUT_ENTER_AND_EXIT_CW ||
-                    type == Maneuver.TYPE_ROUNDABOUT_ENTER_AND_EXIT_CCW
-                ) {
-                    setRoundaboutExitNumber(exit)
-                }
-            }
-            .build()
-    }.getOrNull()
-}
-
-/** GraphHopper sign code → car maneuver type, same table as
- *  ui/Navigation.kt's signIcon(). Roundabout direction assumes right-hand
- *  traffic (Benelux) — CCW when entering. */
-private fun maneuverType(sign: Int, exitNumber: Int): Int = when (sign) {
-    -98, -8 -> Maneuver.TYPE_U_TURN_LEFT
-    8 -> Maneuver.TYPE_U_TURN_RIGHT
-    -7 -> Maneuver.TYPE_KEEP_LEFT
-    7 -> Maneuver.TYPE_KEEP_RIGHT
-    -6 -> Maneuver.TYPE_ROUNDABOUT_EXIT_CCW
-    -3 -> Maneuver.TYPE_TURN_SHARP_LEFT
-    -2 -> Maneuver.TYPE_TURN_NORMAL_LEFT
-    -1 -> Maneuver.TYPE_TURN_SLIGHT_LEFT
-    1 -> Maneuver.TYPE_TURN_SLIGHT_RIGHT
-    2 -> Maneuver.TYPE_TURN_NORMAL_RIGHT
-    3 -> Maneuver.TYPE_TURN_SHARP_RIGHT
-    4, 5 -> Maneuver.TYPE_DESTINATION
-    6 -> {
-        if (exitNumber > 0) Maneuver.TYPE_ROUNDABOUT_ENTER_AND_EXIT_CCW
-        else Maneuver.TYPE_ROUNDABOUT_ENTER_CCW
-    }
-    else -> Maneuver.TYPE_STRAIGHT
-}
-
-/** The turn-card glyph for a car maneuver [type] — the arrow ui/Navigation.kt's
- *  signIcon() draws for the same GraphHopper sign, so the car and the phone
- *  point the same way. One roundabout glyph for every roundabout type: the
- *  phone draws its own to the exit angle, which a fixed drawable cannot. */
-@DrawableRes
-internal fun maneuverIcon(type: Int): Int = when (type) {
-    Maneuver.TYPE_U_TURN_LEFT -> R.drawable.ic_car_maneuver_u_turn_left
-    Maneuver.TYPE_U_TURN_RIGHT -> R.drawable.ic_car_maneuver_u_turn_right
-    Maneuver.TYPE_KEEP_LEFT -> R.drawable.ic_car_maneuver_keep_left
-    Maneuver.TYPE_KEEP_RIGHT -> R.drawable.ic_car_maneuver_keep_right
-    Maneuver.TYPE_TURN_SHARP_LEFT -> R.drawable.ic_car_maneuver_turn_sharp_left
-    Maneuver.TYPE_TURN_NORMAL_LEFT -> R.drawable.ic_car_maneuver_turn_left
-    Maneuver.TYPE_TURN_SLIGHT_LEFT -> R.drawable.ic_car_maneuver_turn_slight_left
-    Maneuver.TYPE_TURN_SLIGHT_RIGHT -> R.drawable.ic_car_maneuver_turn_slight_right
-    Maneuver.TYPE_TURN_NORMAL_RIGHT -> R.drawable.ic_car_maneuver_turn_right
-    Maneuver.TYPE_TURN_SHARP_RIGHT -> R.drawable.ic_car_maneuver_turn_sharp_right
-    Maneuver.TYPE_DESTINATION -> R.drawable.ic_car_maneuver_destination
-    Maneuver.TYPE_ROUNDABOUT_ENTER_CCW,
-    Maneuver.TYPE_ROUNDABOUT_ENTER_AND_EXIT_CCW,
-    Maneuver.TYPE_ROUNDABOUT_EXIT_CCW,
-    -> R.drawable.ic_car_maneuver_roundabout
-    else -> R.drawable.ic_car_maneuver_straight
-}

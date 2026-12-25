@@ -32,8 +32,10 @@ private const val TAG = "DetourNavVoice"
  * Focus is taken per prompt ([AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK])
  * and given back when the utterance finishes, so music keeps playing quietly
  * underneath rather than stopping for the whole drive.
+ *
+ * [onSpoken] gets each text the speech engine took.
  */
-class NavVoice(context: Context) {
+class NavVoice(context: Context, private val onSpoken: (String) -> Unit) {
 
     private val appContext = context.applicationContext
     private val main = Handler(Looper.getMainLooper())
@@ -140,7 +142,10 @@ class NavVoice(context: Context) {
         // which prompt was spoken is the thing under test, and deliberately
         // sits after the call so it records what happened rather than what was
         // attempted.
-        if (result == TextToSpeech.SUCCESS) Log.d(TAG, "spoke: $text")
+        if (result == TextToSpeech.SUCCESS) {
+            Log.d(TAG, "spoke: $text")
+            onSpoken(text)
+        }
         // No utterance means no onDone, so nothing would hand the focus back.
         if (result != TextToSpeech.SUCCESS) abandonFocus()
     }

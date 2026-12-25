@@ -5,6 +5,7 @@ import android.os.SystemClock
 import android.util.Log
 import com.jellemax.detour.data.LatLon
 import com.jellemax.detour.data.RoadRoulette
+import com.jellemax.detour.map.NavTrace
 import com.jellemax.detour.tracking.TripTrackingService.LocationMode
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -34,7 +35,8 @@ import java.io.File
  * `intervalMs / 5` and still reports the speed the recorded drive was done at,
  * exactly as `MockService` does; [arm] moves the drive clock by the same factor
  * so the app's own dwells and durations stay in the drive's time (#307). The two
- * halves have to agree, which is why one call sets both.
+ * halves have to agree, which is why one call sets both. [ReplayPace] keeps them
+ * agreeing over a run: the work done per fix comes out of the sleep.
  *
  * **There is no delivery ceiling here.** Fused thinned the mock rig to 5-9 fixes
  * a second whatever the factor, so 5x was the fastest lossless replay. Nothing
@@ -114,6 +116,7 @@ internal class ReplayLocationSource(
 
     /** Stop replaying and hand the app back to the platform. */
     fun disarm() {
+        if (armed) NavTrace.replayEnded()
         run?.cancel()
         run = null
         lastEmitted = null
@@ -122,7 +125,7 @@ internal class ReplayLocationSource(
     }
 
     private suspend fun emit(points: List<LatLon>, intervalMs: Long, factor: Int) {
-        val stepMs = (intervalMs / factor).coerceAtLeast(1L)
+        val pace = ReplayPace(SystemClock.elapsedRealtime(), intervalMs, factor)
         val nominalSec = intervalMs / 1000.0
         for (i in points.indices) {
             val here = points[i]
@@ -131,8 +134,9 @@ internal class ReplayLocationSource(
             val next = points[(i + 1).coerceAtMost(points.lastIndex)]
             val meters = RoadRoulette.distanceMeters(here, next)
             lastEmitted = here
+            NavTrace.replayFix(i, intervalMs)
             listener.onFixes(listOf(fixAt(here, meters / nominalSec, next)))
-            delay(stepMs)
+            delay(pace.waitMs(i + 1, SystemClock.elapsedRealtime()))
         }
         // pushed vs delivered, the quantity #306 is measured by. Written where
         // a script can read it, the same file and format the mock rig uses, so
@@ -143,6 +147,7 @@ internal class ReplayLocationSource(
         Log.i(TAG, "port replay finished at point ${points.size}/${points.size}, $line")
         // A route that runs to its end leaves the app exactly as a disarm would,
         // so a finished run cannot strand a scaled clock or a flipped setting.
+        NavTrace.replayEnded()
         clock.setScale(1)
         ReplayAutoDetect.restore()
     }

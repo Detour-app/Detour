@@ -2,15 +2,8 @@ package com.jellemax.detour.map.drivesim
 
 import com.jellemax.detour.data.HeadingHint
 import com.jellemax.detour.data.LatLon
-import com.jellemax.detour.data.NavAnnouncer
-import com.jellemax.detour.data.NavEngine
 import com.jellemax.detour.data.NavInstruction
-import com.jellemax.detour.data.RoadRoulette
 import com.jellemax.detour.data.RouteResult
-import com.jellemax.detour.map.NavPolicy
-import com.jellemax.detour.ui.MapScreenState
-import com.jellemax.detour.ui.SpinResult
-import com.jellemax.detour.ui.progressOn
 import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.min
@@ -79,6 +72,12 @@ internal sealed interface SimEvent {
     /** The "Off route" banner came on. */
     data class OffRouteShown(override val t: Long, val trueAlongMeters: Double) : SimEvent
 
+    /** ...and went off again. */
+    data class OffRouteCleared(override val t: Long, val trueAlongMeters: Double) : SimEvent
+
+    data class RerouteRequested(override val t: Long) : SimEvent
+
+    /** The request's answer: a fresh route, or none. */
     data class Rerouted(override val t: Long, val trueAlongMeters: Double, val succeeded: Boolean) : SimEvent
 
     data class Arrived(override val t: Long, val metersFromDestination: Double) : SimEvent
@@ -101,6 +100,8 @@ internal data class SimRun(val events: List<SimEvent>, val fixes: Int, val route
             is SimEvent.Spoken -> "t=${e.t}\tspeak\t\"${e.text}\"" +
                 (e.trueMetersToTurn?.let { "\tturn_in=${it.toInt()}m" } ?: "")
             is SimEvent.OffRouteShown -> "t=${e.t}\toff_route\tat=${e.trueAlongMeters.toInt()}m"
+            is SimEvent.OffRouteCleared -> "t=${e.t}\ton_route\tat=${e.trueAlongMeters.toInt()}m"
+            is SimEvent.RerouteRequested -> "t=${e.t}\treroute_request"
             is SimEvent.Rerouted -> "t=${e.t}\treroute\tat=${e.trueAlongMeters.toInt()}m\tok=${e.succeeded}"
             is SimEvent.Arrived -> "t=${e.t}\tarrive\tfrom_dest=${e.metersFromDestination.toInt()}m"
         }
@@ -116,60 +117,34 @@ internal data class SimRun(val events: List<SimEvent>, val fixes: Int, val route
 internal data class SimTrip(val route: RouteResult, val destination: LatLon, val routePath: SimPath? = null)
 
 /**
- * A navigation session run headless: the phone's per-fix loop
- * (`ui/MapNavigation.kt`, `MapNavigationSession`) for an A→B route with no
- * planned stops, with the I/O taken out — speech is recorded, the reroute
- * request is [reroute] and answers at once.
- *
- * What it runs: the app's own `progressOn` (`ui/MapNavigation.kt`) on a
- * [MapScreenState], which places the rider forward only ([NavEngine.progressAlong]
- * on `MapScreenState.followRoute`) and gives the windowed snap the heading
- * check reads; then [NavPolicy.trackOffRoute], [NavPolicy.trackStopped],
- * [NavAnnouncer.onProgress] and [NavPolicy.decide], in that order, on the
- * drive clock. If that loop changes, this has to follow — the bench tests the
- * shared rules, not a copy of them, but the order they are called in is
- * copied here.
- *
- * Not mirrored: planned via stops, the
- * marker's per-frame snap, and the reroute's network latency.
+ * A rider on a road, simulated: [rider] moves along their path a second at a
+ * time, [gps] says where the receiver puts them, and each fix goes through
+ * [SimNavSession], the app's per-fix loop.
  */
 internal class DriveSimulator(
     private val trip: SimTrip,
     private val rider: SimRider,
     private val gps: GpsErrorModel,
     private val seed: Long,
-    /** A fresh route from where the rider is, or null for a failed request. */
+    /** A fresh route from where the rider is, or null for a failed request.
+     *  Answers at once. */
     private val reroute: (pos: LatLon, heading: HeadingHint?) -> RouteResult? = { _, _ -> null },
 ) {
     /** Ride until arrival, until [SimRider.dwellAtEndS] after the end of the
      *  rider's path, or for [maxSeconds]. */
-    fun run(maxSeconds: Int = 3_600): SimRun = Session().run(maxSeconds)
+    fun run(maxSeconds: Int = 3_600): SimRun = Ride().run(maxSeconds)
 
-    /** One run's state: the rider's, the receiver's and the app's. */
-    private inner class Session {
+    /** One run's state: the rider's and the receiver's. */
+    private inner class Ride {
         private val receiver = SimReceiver(gps, Random(seed))
         private val enu = rider.path.enu
-        private val announcer = NavAnnouncer()
-        private val events = mutableListOf<SimEvent>()
-        private val routes = mutableListOf(trip.route)
-        private var fixes = 0
+        private val session = SimNavSession(trip) { pos, heading -> SimAnswer(reroute(pos, heading)) }
 
-        // The rider.
         private var s = 0.0
         private var routeS = 0.0
         private var stopIdx = 0
         private var stoppedLeft = 0.0
         private var dwell = 0.0
-
-        // The app, as MapNavigationSession holds it.
-        private var current = trip.route
-        private var onPlannedRoute = true
-        private val screen = MapScreenState(SpinResult(trip.destination, route = trip.route, navigating = true), null)
-        private var offRoute: NavPolicy.OffRouteStreak? = null
-        private var stoppedSince: Long? = null
-        private var attempts = NavPolicy.RerouteAttempts()
-        private var shown = false
-        private var banner: NavInstruction? = null
 
         fun run(maxSeconds: Int): SimRun {
             var t = 0
@@ -187,10 +162,10 @@ internal class DriveSimulator(
                     routeS = it.nearestS(at, near = routeS, behind = TRUTH_BEHIND_M)
                 }
                 val inDropout = rider.dropouts.any { s in it }
-                arrived = !inDropout && onFix(t, v, truth)
+                arrived = !inDropout && session.onFix(t.toLong(), receive(truth, v), truthAt(truth))
                 t++
             }
-            return SimRun(events, fixes, routes)
+            return session.result()
         }
 
         /** Moves the rider one second on; returns the speed held. */
@@ -216,82 +191,24 @@ internal class DriveSimulator(
             return v
         }
 
-        /** One fix through the app's loop; true once the session arrived. */
-        private fun onFix(t: Int, v: Double, truth: Pair<Double, Double>): Boolean {
+        /** The fix the receiver reports for a rider at [truth] doing [v]. */
+        private fun receive(truth: Pair<Double, Double>, v: Double): SimFix {
             val (ee, en) = receiver.error(1.0)
-            val pos = enu.toLatLon(truth.first + ee, truth.second + en)
             val course = if (v >= 0.5) {
                 ((rider.path.courseAt(s) + receiver.courseError() + 360.0) % 360.0).toFloat()
             } else null
-            val now = CLOCK_START_MS + t * 1_000L
-            fixes++
-
-            val (progress, along) = progressOn(screen, current, pos) ?: return false
-            val headingOff = NavPolicy.headingOffRoute(course, v, current.polyline, pos, along)
-            offRoute = NavPolicy.trackOffRoute(
-                offRoute, progress.offRouteMeters, gps.reportedAccuracy, headingOff, now, now,
-            )
-            val nowShown = NavPolicy.offRouteConfirmed(offRoute, now)
-            if (nowShown && !shown) events += SimEvent.OffRouteShown(t.toLong(), s)
-            shown = nowShown
-            progress.nextInstruction?.takeIf { it != banner }?.let {
-                banner = it
-                events += SimEvent.Banner(t.toLong(), it, progress.distanceToTurnMeters, s)
-            }
-            stoppedSince = NavPolicy.trackStopped(stoppedSince, v, now)
-            attempts = attempts.afterFix(offRoute)
-
-            announcer.onProgress(progress, v)?.let { text -> spoke(t, text, progress.nextInstruction, v) }
-
-            val toDest = NavPolicy.ToDestination(RoadRoulette.distanceMeters(pos, trip.destination), stoppedSince)
-            return when (NavPolicy.decide(progress, toDest, false, offRoute, false, attempts, now)) {
-                NavPolicy.Decision.Arrived -> {
-                    val dest = enu.east(trip.destination) to enu.north(trip.destination)
-                    events += SimEvent.Arrived(t.toLong(), hypot(truth.first - dest.first, truth.second - dest.second))
-                    true
-                }
-                NavPolicy.Decision.Reroute -> {
-                    reroute(t, now, pos, course, v)
-                    false
-                }
-                NavPolicy.Decision.Continue -> false
-            }
+            return SimFix(enu.toLatLon(truth.first + ee, truth.second + en), course, v, gps.reportedAccuracy)
         }
 
-        /** Records a prompt, with how far the rider truly was from its turn —
-         *  measured on the route's own geometry, since the rider's rounded
-         *  path is a few metres shorter per corner. [routeS] is this fix's. */
-        private fun spoke(t: Int, text: String, ins: NavInstruction?, v: Double) {
-            val path = trip.routePath
-            val toTurn = if (ins != null && path != null && onPlannedRoute) {
-                path.cum[ins.startIndex] - routeS
-            } else null
-            events += SimEvent.Spoken(t.toLong(), text, ins, toTurn, v)
-        }
-
-        private fun reroute(t: Int, now: Long, pos: LatLon, course: Float?, v: Double) {
-            if (attempts.announce) events += SimEvent.Spoken(t.toLong(), announcer.rerouting(), null, null, v)
-            attempts = attempts.started(now)
-            val fresh = reroute(pos, NavPolicy.headingHint(course, v))
-            if (fresh != null) {
-                current = fresh
-                screen.route = fresh
-                onPlannedRoute = false
-                routes += fresh
-                attempts = attempts.succeeded()
-                announcer.routeChanged()
-            } else {
-                attempts = attempts.failed("No route")
-            }
-            events += SimEvent.Rerouted(t.toLong(), s, fresh != null)
+        /** Measured on the route's own geometry where it has one, since the
+         *  rider's rounded path is a few metres shorter per corner. */
+        private fun truthAt(at: Pair<Double, Double>): SimTruth {
+            val dest = enu.east(trip.destination) to enu.north(trip.destination)
+            return SimTruth(s, routeS, hypot(at.first - dest.first, at.second - dest.second))
         }
     }
 
     companion object {
-        /** The drive clock at the first fix: well past zero, as a real one is,
-         *  so the first reroute is not held by a cooldown from "time 0". */
-        private const val CLOCK_START_MS = 10_000_000L
-
         /** How far back along the route the rider's true position may be
          *  found from the last fix's: a rider who obeys rides forward. */
         private const val TRUTH_BEHIND_M = 5.0
