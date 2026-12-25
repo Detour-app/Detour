@@ -14,6 +14,7 @@
 # Steps, each one stopping the script on failure with the live graph untouched
 # until step 4:
 #   1. osm-extract with OSM_REFRESH=1: download the current extract if it changed.
+#      Then osm-maxspeed: rewrite the resolved copy the graph is built from.
 #   2. A one-off GraphHopper container builds the graph into /graph/.next on the
 #      same volume, next to the one being served. It publishes no port and takes
 #      no network alias, so nothing routes to it. It runs with the current .env
@@ -84,6 +85,7 @@ trap 'exit 143' TERM
 
 log "1/5 refreshing the OSM extract"
 docker compose run --rm --no-deps -T -e OSM_REFRESH=1 osm-extract
+docker compose run --rm --no-deps -T osm-maxspeed
 
 if [ -n "$STOP_FIRST" ]; then
     log "stopping graphhopper for the build (--stop-first): routing is down until step 5"

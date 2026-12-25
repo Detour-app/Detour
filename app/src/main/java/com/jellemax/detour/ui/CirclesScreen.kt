@@ -111,6 +111,7 @@ private const val DEFAULT_CIRCLE_PLACE_RADIUS_M = 150.0
 private fun CirclesScaffold(
     title: String,
     onBack: () -> Unit,
+    modifier: Modifier = Modifier,
     actions: @Composable RowScope.() -> Unit = {},
     content: @Composable ColumnScope.() -> Unit,
 ) {
@@ -131,7 +132,7 @@ private fun CirclesScaffold(
     val ready = SyncClient.configured() && username.isNotBlank() && riderId.value.isNotBlank()
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
     Scaffold(
-        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
+        modifier = modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = { SubScreenTopBar(title, onBack, scrollBehavior) { if (ready) actions() } },
     ) { padding ->
         Column(
@@ -184,7 +185,11 @@ private fun CirclesScaffold(
  * the store telling the UI where it is.
  */
 @Composable
-fun CirclesScreen(onBack: () -> Unit, onOpenCircle: (String) -> Unit) {
+fun CirclesScreen(
+    onBack: () -> Unit,
+    onOpenCircle: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val state by CirclesStore.state.collectAsStateWithLifecycle()
@@ -211,6 +216,7 @@ fun CirclesScreen(onBack: () -> Unit, onOpenCircle: (String) -> Unit) {
     CirclesScaffold(
         title = stringResource(R.string.circles_title),
         onBack = onBack,
+        modifier = modifier,
         actions = {
             IconButton(onClick = { createOpen = true }, modifier = Modifier.padding(end = 8.dp)) {
                 Box(
@@ -280,7 +286,12 @@ fun CirclesScreen(onBack: () -> Unit, onOpenCircle: (String) -> Unit) {
  * during the first frame of a legitimate open.
  */
 @Composable
-fun CircleDetailScreen(circleId: String, onBack: () -> Unit, onFocusRider: (RiderId, String) -> Unit) {
+fun CircleDetailScreen(
+    circleId: String,
+    onBack: () -> Unit,
+    onFocusRider: (RiderId, String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val riderId by Account.riderId.collectAsStateWithLifecycle()
@@ -310,6 +321,7 @@ fun CircleDetailScreen(circleId: String, onBack: () -> Unit, onFocusRider: (Ride
     CirclesScaffold(
         title = circle?.name ?: stringResource(R.string.circles_circle),
         onBack = onBack,
+        modifier = modifier,
         actions = {
             // The prototype's top-bar person_add, same treatment as the
             // list's "New circle" button above: the label survives as the

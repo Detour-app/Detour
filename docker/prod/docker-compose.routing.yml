@@ -66,6 +66,36 @@ services:
     entrypoint: ["sh", "/fetch-extract.sh"]
 
   # ---------------------------------------------------------------------------
+  # One-shot: copy the extract with maxspeed filled from the Belgian
+  # maxspeed:type, which GraphHopper cannot read itself (#1211). The graph is
+  # built from that copy. scripts/resolve-extract.sh does nothing when the copy
+  # is current, so this too costs nothing at a plain `up`. graphhopper waits on
+  # it completing successfully: a failed resolve stops the stack rather than
+  # building from the raw extract.
+  # ---------------------------------------------------------------------------
+  osm-maxspeed:
+    # The full image, not -slim, as tools/dev-rig runs the importers.
+    image: python:3.12-bookworm
+    restart: "no"
+    # Root, as osm-extract: it writes beside that container's download.
+    user: "0:0"
+    networks:
+      - detour-int
+    volumes:
+      - osm-data:/osm
+      - maxspeed-pip-cache:/root/.cache/pip
+      - ./scripts/resolve-extract.sh:/scripts/resolve-extract.sh:ro
+      - ./scripts/resolve_maxspeed.py:/scripts/resolve_maxspeed.py:ro
+      - ./scripts/requirements-maxspeed.txt:/scripts/requirements-maxspeed.txt:ro
+    environment:
+      PIP_DISABLE_PIP_VERSION_CHECK: "1"
+      TZ: ${TZ:-Europe/Brussels}
+    entrypoint: ["sh", "/scripts/resolve-extract.sh"]
+    depends_on:
+      osm-extract:
+        condition: service_completed_successfully
+
+  # ---------------------------------------------------------------------------
   # The router. Profile names `car` and `moto` come from config/graphhopper/
   # config.yml and are what the app sends as `profile` — see that file.
   # ---------------------------------------------------------------------------
@@ -121,6 +151,8 @@ services:
     depends_on:
       osm-extract:
         condition: service_completed_successfully
+      osm-maxspeed:
+        condition: service_completed_successfully
     healthcheck:
       # /health reports up only once the graph is loaded, so this stays unhealthy
       # through the whole first build rather than flapping. start_period is that
@@ -138,3 +170,4 @@ networks:
 volumes:
   osm-data:
   graphhopper-data:
+  maxspeed-pip-cache:

@@ -88,7 +88,12 @@ import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun FriendsScreen(onBack: () -> Unit, onOpenServerSettings: () -> Unit, onOpenCircles: () -> Unit) {
+fun FriendsScreen(
+    onBack: () -> Unit,
+    onOpenServerSettings: () -> Unit,
+    onOpenCircles: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val username by Account.username.collectAsStateWithLifecycle()
     var addOpen by remember { mutableStateOf(false) }
 
@@ -102,7 +107,7 @@ fun FriendsScreen(onBack: () -> Unit, onOpenServerSettings: () -> Unit, onOpenCi
 
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
     Scaffold(
-        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
+        modifier = modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
             SubScreenTopBar(
                 if (username.isBlank()) stringResource(R.string.friends_title_account)
