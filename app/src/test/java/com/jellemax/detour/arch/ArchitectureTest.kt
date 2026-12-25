@@ -119,7 +119,8 @@ class ArchitectureTest {
             // +2: LeanLogger stop when the trip's mode stops tracking lean, and its comment line
             // +1: LeanLoggerRecorder::freshLeanDeg arg to RideMotionSensors (wraps the call to a second line)
             // -4: lean speed gate uses the shared LeanGaugeTracker.MIN_PEAK_SPEED_MPS (its KDoc says why)
-            "app/src/main/java/com/jellemax/detour/tracking/TripTrackingService.kt" to 1397,
+            // +2: #1230 MinimapFeed call in onLocation and its import (body in ble/MinimapFeed.kt)
+            "app/src/main/java/com/jellemax/detour/tracking/TripTrackingService.kt" to 1399,
             // +3: #456 stale-destination guard; +1: #485 MapSurface import; -1: #432 route-fetch guard
             // -14: #531 fitTo + SpeedIsland extraction; +11: #532 location recovery; +1: #511 R import
             // +2: #549 camera banner and the island's gap under it
@@ -139,7 +140,8 @@ class ArchitectureTest {
             // +35: #648 break/regroup flows and sends (the state itself is in ConvoyBreakRegroup.kt)
             "shared/src/commonMain/kotlin/com/jellemax/detour/drive/ConvoyRelay.kt" to 1243,
             // +10: #653 traffic layers held and refilled on a replacement surface, as cameras are
-            "app/src/main/java/com/jellemax/detour/car/CarMapRenderer.kt" to 1015,
+            // +12: night mode, setDarkTheme restyles the live map on a head-unit day/night flip
+            "app/src/main/java/com/jellemax/detour/car/CarMapRenderer.kt" to 1027,
             // +11: #902 dimMapWhenIdle (flow, load, setter), 9 over the limit; one bag of
             // independent prefs with no second owner to hand a slice to yet
             // +11: #977 notificationsEnabled (flow, load, setter), same bag; the
@@ -184,7 +186,7 @@ class ArchitectureTest {
     @Test
     fun `detekt baselines only shrink`() {
         val pinned = mapOf(
-            "config/detekt/baseline-app.xml" to 86,
+            "config/detekt/baseline-app.xml" to 79,
             "config/detekt/baseline-shared.xml" to 50,
         )
         val errors = pinned.mapNotNull { (path, ceiling) ->

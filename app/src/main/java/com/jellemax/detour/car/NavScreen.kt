@@ -262,6 +262,9 @@ class NavScreen(
                 }
                 runCatching { navigationManager.clearNavigationManagerCallback() }
                 voice.stop()
+                // A host that brings this screen back resumes it on real fixes.
+                // Only after a walk: a real drive would hear its prompts again.
+                if (simulation != null) forgetWalk()
                 simulation?.cancel()
                 simulation = null
                 // Navigation is leaving the front of the stack — end the trip
@@ -759,6 +762,7 @@ class NavScreen(
      * the destination and arrives.
      */
     private fun toggleSimulation() {
+        forgetWalk()
         if (simulation?.isActive == true) {
             simulation?.cancel()
             simulation = null
@@ -791,6 +795,18 @@ class NavScreen(
             }
         }
         invalidate()
+    }
+
+    /**
+     * Drops what starting or stopping the test drive makes stale.
+     * [ride] only moves forward, so one left at the walk's position would hold
+     * the turn card, voice and ETA there when a real fix, or a fresh walk from
+     * the start, comes in behind it. [announcer] says each prompt once per
+     * instruction, so turns the walk passed would stay silent.
+     */
+    private fun forgetWalk() {
+        ride = null
+        announcer.routeChanged()
     }
 
     private fun showToast(text: Int) {

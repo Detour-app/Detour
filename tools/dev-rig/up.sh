@@ -80,13 +80,37 @@ else
 fi
 PBF_MD5="$(md5sum "$PBF" | cut -d' ' -f1)"
 
-# --- 2. GraphHopper config ---------------------------------------------------
+# --- 2. Resolve maxspeed:type -------------------------------------------------
+# GraphHopper and the speed-limit importer read numeric maxspeed, not
+# maxspeed:type, so both get a copy of the extract with the Belgian types
+# resolved (#1211).
+RESOLVED="$DATA/osm/region.resolved.osm.pbf"
+RESOLVER_MD5="$(cat "$REPO/docker/prod/scripts/resolve_maxspeed.py" "$REPO/docker/prod/scripts/requirements-maxspeed.txt" | md5sum | cut -d' ' -f1)"
+RESOLVE_KEY="$PBF_MD5 $RESOLVER_MD5"
+if [ -s "$RESOLVED" ] && [ "$(cat "$DATA/osm/resolved-key" 2>/dev/null)" = "$RESOLVE_KEY" ]; then
+    log "maxspeed: extract already resolved, skipping"
+else
+    log "maxspeed: resolving maxspeed:type in the extract"
+    docker run --rm \
+        -v "$REPO/docker/prod/scripts:/scripts:ro" \
+        -v "$DATA/osm:/osm" \
+        -v "${PROJECT}_pip-cache:/root/.cache/pip" \
+        -e PIP_DISABLE_PIP_VERSION_CHECK=1 \
+        --user 0:0 \
+        python:3.12-bookworm sh -c "
+            pip install -q --root-user-action=ignore -r /scripts/requirements-maxspeed.txt &&
+            python3 -I /scripts/resolve_maxspeed.py /osm/region.osm.pbf /osm/region.resolved.osm.pbf &&
+            chown $(id -u):$(id -g) /osm/region.resolved.osm.pbf"
+    printf '%s\n' "$RESOLVE_KEY" > "$DATA/osm/resolved-key"
+fi
+
+# --- 3. GraphHopper config ---------------------------------------------------
 # The repo's dev config with only datareader.file rewritten, regenerated every
 # run so it can never drift from docker/dev/config/graphhopper/config.yml.
 GH_CFG="$DATA/graphhopper-config.yml"
-sed 's|^\(  datareader\.file:\).*|\1 /osm/region.osm.pbf|' \
+sed 's|^\(  datareader\.file:\).*|\1 /osm/region.resolved.osm.pbf|' \
     "$REPO/docker/dev/config/graphhopper/config.yml" > "$GH_CFG"
-grep -q '^  datareader.file: /osm/region.osm.pbf$' "$GH_CFG" \
+grep -q '^  datareader.file: /osm/region.resolved.osm.pbf$' "$GH_CFG" \
     || die "could not rewrite datareader.file in the dev GraphHopper config — has its layout changed?"
 # The app's avoid rules read these three (#586); a graph without them answers
 # a request naming one with HTTP 400. Fail here rather than in the app.
@@ -98,7 +122,7 @@ done
 # A graph is keyed to the extract and the config. When either changed since it
 # was built, drop the volume so GraphHopper rebuilds instead of serving a stale
 # graph (it loads whatever is in /graph and never re-reads the extract).
-GRAPH_KEY="$PBF_MD5 $(md5sum "$GH_CFG" "$REPO/docker/dev/config/graphhopper/moto.json" "$REPO/docker/dev/config/graphhopper/destination.json" "$REPO/docker/dev/config/graphhopper/closures.json" | cut -d' ' -f1 | tr '\n' ' ')"
+GRAPH_KEY="$PBF_MD5 $RESOLVER_MD5 $(md5sum "$GH_CFG" "$REPO/docker/dev/config/graphhopper/moto.json" "$REPO/docker/dev/config/graphhopper/destination.json" "$REPO/docker/dev/config/graphhopper/closures.json" | cut -d' ' -f1 | tr '\n' ' ')"
 if [ -f "$DATA/graph-key" ] && [ "$(cat "$DATA/graph-key")" != "$GRAPH_KEY" ]; then
     log "graphhopper: extract or config changed — dropping the old graph"
     compose rm -sf graphhopper >/dev/null
@@ -106,7 +130,7 @@ if [ -f "$DATA/graph-key" ] && [ "$(cat "$DATA/graph-key")" != "$GRAPH_KEY" ]; t
 fi
 printf '%s\n' "$GRAPH_KEY" > "$DATA/graph-key"
 
-# --- 3. The stack ------------------------------------------------------------
+# --- 4. The stack ------------------------------------------------------------
 # db + api first, and waited on: the API applies migrations at startup, and the
 # import-* commands do not, so importing into a fresh database before the API
 # has booted once fails on a missing table. GraphHopper starts alongside and
@@ -115,13 +139,13 @@ log "stack: building the API image and starting db, api, graphhopper"
 compose up -d --build --wait --wait-timeout 600 db api
 compose up -d graphhopper
 
-# --- 4. Importers ------------------------------------------------------------
+# --- 5. Importers ------------------------------------------------------------
 # Run in a throwaway python container so the host needs no pyosmium. The
 # full image, not -slim: pyosmium's wheel links libexpat, which -slim lacks. Each
-# output is regenerated only when it is missing or older than the extract.
-run_importer() {  # <tool-dir> <out-name>
-    local tool="$1" out="$DATA/import/$2.json"
-    if [ -s "$out" ] && [ "$out" -nt "$PBF" ]; then
+# output is regenerated only when it is missing or older than the file it reads.
+run_importer() {  # <tool-dir> <out-name> [extract]
+    local tool="$1" out="$DATA/import/$2.json" src="${3:-$PBF}"
+    if [ -s "$out" ] && [ "$out" -nt "$src" ]; then
         echo "  $2.json: up to date"
         return
     fi
@@ -135,7 +159,7 @@ run_importer() {  # <tool-dir> <out-name>
         --user 0:0 \
         python:3.12-bookworm sh -c "
             pip install -q --root-user-action=ignore -r /tool/requirements.txt &&
-            python3 -I /tool/osm_import.py /osm/region.osm.pbf --region '$RIG_REGION' --out /out/$2.json.part &&
+            python3 -I /tool/osm_import.py /osm/${src##*/} --region '$RIG_REGION' --out /out/$2.json.part &&
             chown $(id -u):$(id -g) /out/$2.json.part" \
         >/dev/null
     mv "$out.part" "$out"
@@ -143,9 +167,9 @@ run_importer() {  # <tool-dir> <out-name>
 log "importers: extracting roads, POIs and speed limits from $RIG_REGION"
 run_importer roads-importer roads
 run_importer poi-importer pois
-run_importer speedlimit-importer speedlimits
+run_importer speedlimit-importer speedlimits "$RESOLVED"
 
-# --- 5. Load into the LOCAL API ---------------------------------------------
+# --- 6. Load into the LOCAL API ---------------------------------------------
 # `compose exec` into this project's own api container — never a remote host.
 # The import-* commands upsert, so a re-run is safe; it is skipped anyway when
 # the same file was already loaded into the same database volume, because a
@@ -169,7 +193,7 @@ load import-roads roads
 load import-pois pois
 load import-speedlimits speedlimits
 
-# --- 6. Wait for the graph, then prove both halves answer --------------------
+# --- 7. Wait for the graph, then prove both halves answer --------------------
 log "graphhopper: waiting for the graph (Luxembourg builds in under a minute; seconds once cached)"
 deadline=$(( $(date +%s) + 1800 ))
 until curl -fsS "http://127.0.0.1:$GH_PORT/health" >/dev/null 2>&1; do
@@ -206,7 +230,7 @@ ways="$(curl -fsS "http://127.0.0.1:$API_PORT/api/roads?$bbox" | python3 -I -c '
 [ "$ways" -gt 0 ] || die "/api/roads answered no ways near $LAT0,$LON0 — the import did not land (#535)"
 echo "  /api/roads around the centre: $ways ways"
 
-# --- 7. Point the emulator at it ---------------------------------------------
+# --- 8. Point the emulator at it ---------------------------------------------
 cat <<EOF
 
 Rig is up ($RIG_REGION, centre $LAT0,$LON0).

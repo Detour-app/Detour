@@ -1,6 +1,7 @@
 package com.jellemax.detour.car
 
 import android.content.Intent
+import android.content.res.Configuration
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
@@ -15,6 +16,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import com.jellemax.detour.R
 import com.jellemax.detour.convoy.ConvoyGapAlerts
 import com.jellemax.detour.data.Settings
 import com.jellemax.detour.tracking.DriveClocks
@@ -50,6 +52,7 @@ class DetourCarSession : Session() {
             override fun onDestroy(owner: LifecycleOwner) {
                 map.destroy()
                 renderer = null
+                home = null
             }
         })
         toastConvoyGapAlerts()
@@ -63,7 +66,11 @@ class DetourCarSession : Session() {
         return spin
     }
 
-    /** "Navigate to X" with Detour already running: back to the root and go. */
+    /**
+     * "Navigate to X" with Detour already running: back to the root and go.
+     * Everything above home is popped first: a [NavScreen] left underneath
+     * keeps collecting fixes after it stops, so two screens would guide at once.
+     */
     override fun onNewIntent(intent: Intent) {
         val target = navTarget(intent) ?: return
         val spin = home ?: return
@@ -71,16 +78,40 @@ class DetourCarSession : Session() {
         spin.handleNavTarget(target)
     }
 
+    /** Head unit flipped day/night: the map style has to follow (the host
+     *  only re-themes its own templates). */
+    override fun onCarConfigurationChanged(newConfiguration: Configuration) {
+        renderer?.setDarkTheme(carContext.isDarkMode)
+    }
+
     /**
      * The destination of a [CarContext.ACTION_NAVIGATE] intent, or null for any
      * other intent and for the echo of our own handoff (see
-     * [CarNavIntent.handOff]).
+     * [CarNavIntent.handOff]). The echo and an intent naming no place are both
+     * said on screen, so neither looks like Detour ignoring the driver.
      */
     private fun navTarget(intent: Intent): CarNavTarget? {
         if (intent.action != CarContext.ACTION_NAVIGATE) return null
-        if (CarNavIntent.isOwnEcho()) return null
-        return CarNavIntent.parse(intent.dataString)
-            .also { Log.i(TAG, "navigation intent: ${if (it == null) "unreadable" else it::class.simpleName}") }
+        val target = CarNavIntent.parse(intent.dataString)
+        Log.i(TAG, "navigation intent: ${if (target == null) "unreadable" else target::class.simpleName}")
+        if (target == null) {
+            toast(R.string.car_search_nothing_found)
+            return null
+        }
+        if (CarNavIntent.isOwnEcho(target)) {
+            // Detour is the car's navigation app, so there is nowhere else to
+            // send a route without turn data.
+            toast(R.string.car_handoff_no_other_app)
+            return null
+        }
+        return target
+    }
+
+    private fun toast(text: Int) {
+        runCatching {
+            carContext.getCarService(AppManager::class.java)
+                .showToast(carContext.getString(text), CarToast.LENGTH_LONG)
+        }.onFailure { Log.w(TAG, "navigation intent toast failed", it) }
     }
 
     /**

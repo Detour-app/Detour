@@ -69,6 +69,12 @@ class NavAnnouncer {
         // up to a second until the fix that crosses a threshold arrives.
         const val SPEECH_LEAD_SECONDS = 1.5
 
+        // A first prompt within this factor of the far threshold counts as the
+        // far prompt (#1265): otherwise the same words come again seconds
+        // later, when the threshold is crossed. Relative, so it holds for both
+        // ladders and grows with speed.
+        const val FIRST_AS_FAR_FACTOR = 1.2
+
         // A following maneuver this close behind the announced one — in time
         // at the current speed or in distance, whichever is larger — rides
         // along on the near and now prompts as ", then …".
@@ -161,7 +167,8 @@ class NavAnnouncer {
         // voice being broken.
         if (!startAnnounced) {
             startAnnounced = true
-            phases[instruction.startIndex] = next
+            val closeToFar = distanceMeters <= ladder.farMeters * FIRST_AS_FAR_FACTOR
+            phases[instruction.startIndex] = if (closeToFar) maxOf(next, 1) else next
             return prompt(next, distanceMeters, cue, then)
         }
         if (next == 0 || next <= phase) return null

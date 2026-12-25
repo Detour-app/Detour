@@ -73,6 +73,18 @@ class RoadTypeStoreTest {
     }
 
     @Test
+    fun theTileListStaysAtTheCapAndTheOldestTileGoesFirst() {
+        val nowMs = 1_700_000_000_000L
+        val saved = List(RoadTypeStore.MAX_TILES + 2) { tile("$it:435:1500", fetchedAtMs = nowMs + it) }
+
+        val next = saved.fold(emptyList<CachedRoadTypeTile>()) { tiles, t ->
+            RoadTypeStore.withTile(tiles, t, t.fetchedAtMs)
+        }
+
+        assertEquals(saved.drop(2), next)
+    }
+
+    @Test
     fun corruptJsonReadsBackAsEmptyRatherThanCrashing() {
         assertEquals(emptyList(), RoadTypeStore.parseAll("not json at all { { ["))
     }
