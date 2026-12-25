@@ -24,6 +24,10 @@ services:
   #   curl -L -o docker/dev/data/graphhopper/belgium-latest.osm.pbf \
   #     https://download.geofabrik.de/europe/belgium-latest.osm.pbf
   #
+  # Dev imports it raw; prod first resolves the Belgian maxspeed:type into
+  # maxspeed (#1211). The one-liner that does the same here is in
+  # ../config/graphhopper/config.yml.
+  #
   # Swap regions by putting a different .pbf there and pointing config.yml's
   # datareader.file at it. Routing only answers inside the extract's bounds; a
   # request outside them returns "Cannot find point", which reads in the app
