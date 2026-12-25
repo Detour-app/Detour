@@ -127,13 +127,15 @@ internal class NavTraceRecorder(private val time: NavTraceTime, private val sink
     private var session: Session? = null
 
     /** What the surface shows for the fix stamped [fixElapsedMs]: [progress] on
-     *  [route], and whether its "Off route" is up. */
+     *  [route], and whether its "Off route" is up. [nowMs] is the drive clock
+     *  the surface decided on. */
     fun fix(
         route: RouteResult,
         destination: LatLon?,
         progress: NavEngine.Progress,
         offRouteShown: Boolean,
         fixElapsedMs: Long,
+        nowMs: Long,
     ) {
         val s = session ?: Session(time.nowMs(), destination).also {
             session = it
@@ -148,7 +150,7 @@ internal class NavTraceRecorder(private val time: NavTraceTime, private val sink
                 "t=${seconds(s)}\troute\tpoints=${route.polyline.size}\tinstructions=${route.instructions.size}",
             ))
         }
-        fixClock(s, fixElapsedMs)
+        fixClock(s, fixElapsedMs, nowMs)
         if (offRouteShown != s.offRoute) {
             s.offRoute = offRouteShown
             line(s, (if (offRouteShown) "off_route" else "on_route") + "\tat=${s.alongMeters}m")
@@ -163,15 +165,17 @@ internal class NavTraceRecorder(private val time: NavTraceTime, private val sink
 
     /** The drive clock at each replayed fix, once: the rules time their dwells
      *  and cooldowns on it, and it is never exactly the route's own time. The
-     *  simulator reads it back, so both decide on the same readings. Nothing
+     *  simulator reads it back, so both decide on the same readings: the
+     *  surface's own, as one taken here is a few ms later, enough to land on
+     *  the other side of a cooldown. Nothing
      *  for a fix read again: the replay can be one ahead of what the surface
      *  has, and a line then would say the new route was read on the next fix. */
-    private fun fixClock(s: Session, fixElapsedMs: Long) {
+    private fun fixClock(s: Session, fixElapsedMs: Long, nowMs: Long) {
         if (fixElapsedMs == s.fixElapsedMs) return
         s.fixElapsedMs = fixElapsedMs
         val index = time.fixIndex?.takeIf { it != s.fixIndex } ?: return
         s.fixIndex = index
-        sink(NavTraceLine("t=${seconds(s)}\tfix\t$index\t${time.nowMs()}", summary = null))
+        sink(NavTraceLine("t=${seconds(s)}\tfix\t$index\t$nowMs", summary = null))
     }
 
     /** A turn prompt is due. Written by [spoken], once the voice takes it, so

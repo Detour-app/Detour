@@ -30,11 +30,16 @@ class NavTraceTest {
 
     private var fixElapsedMs = 0L
 
+    /** Drive clock that passes between the surface taking its `now` and the trace. */
+    private var workMs = 0L
+
     /** The surface reads a new fix at [pos], or the one it has [again]. */
     private fun fixAt(pos: LatLon, onRoute: RouteResult = route, offRoute: Boolean = false, again: Boolean = false) {
         if (!again) fixElapsedMs++
+        val now = clockMs
+        clockMs += workMs
         val screen = MapScreenState(SpinResult(golden.destination, route = onRoute, navigating = true), null)
-        trace.fix(onRoute, golden.destination, progressOn(screen, onRoute, pos)!!.first, offRoute, fixElapsedMs)
+        trace.fix(onRoute, golden.destination, progressOn(screen, onRoute, pos)!!.first, offRoute, fixElapsedMs, now)
     }
 
     @Test
@@ -101,6 +106,16 @@ class NavTraceTest {
         val fixes = lines.filter { "\tfix\t" in it.full }
         assertEquals(listOf("t=7\tfix\t7\t5000"), fixes.map { it.full })
         assertNull(fixes.single().summary)
+    }
+
+    /** A reroute hung on this: 15 000 ms by the trace, a few more by the app's
+     *  own clock, and the cooldown is over only past 15 000 (#1202). */
+    @Test
+    fun theDriveClockWrittenIsTheOneTheSurfaceDecidedOn() {
+        time.replayFix(7, 1_000L)
+        workMs = 5L
+        fixAt(route.polyline.first())
+        assertEquals("t=7\tfix\t7\t5000", lines.single { "\tfix\t" in it.full }.full)
     }
 
     /** The replay's fix 8 is out before the surface has it, so the new route is
@@ -245,7 +260,7 @@ class NavTraceTest {
             if (t >= 0) time.replayFix(t, 1_000L)
             val pos = points[t.coerceAtLeast(0)]
             val progress = progressOn(screen, route, pos)!!.first
-            trace.fix(route, golden.destination, progress, offRouteShown = false, fixElapsedMs = t.toLong())
+            trace.fix(route, golden.destination, progress, offRouteShown = false, fixElapsedMs = t.toLong(), nowMs = clockMs)
             announcer.onProgress(progress, if (t in 0 until points.lastIndex) STEP_M.toDouble() else 0.0)?.let {
                 trace.prompt(it)
                 trace.spoken(it)

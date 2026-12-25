@@ -135,7 +135,7 @@ internal fun MapNavigationSession(
         s.stoppedSinceMs = NavPolicy.trackStopped(s.stoppedSinceMs, fix.speedMps, now)
         s.rerouteAttempts = s.rerouteAttempts.afterFix(s.offRoute)
         s.navProgress = progress
-        NavTrace.phone.fix(r, s.destination, progress, s.offRouteShown, fix.elapsedRealtimeMs)
+        NavTrace.phone.fix(r, s.destination, progress, s.offRouteShown, fix.elapsedRealtimeMs, now)
         // No setDrivenFraction here: the marker's frame loop (MapCamera.kt) fades
         // the road behind you off its own eased position. A per-fix write would
         // fight that, dragging the seam back to the raw fix once a second under a

@@ -25,6 +25,7 @@ internal object NoNavTrace {
         progress: NavEngine.Progress,
         offRouteShown: Boolean,
         fixElapsedMs: Long,
+        nowMs: Long,
     ) = Unit
     fun prompt(text: String) = Unit
     fun spoken(text: String) = Unit

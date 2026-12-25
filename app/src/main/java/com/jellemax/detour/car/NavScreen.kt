@@ -336,7 +336,7 @@ class NavScreen(
         offRoute = NavPolicy.trackOffRoute(
             offRoute, p.offRouteMeters, accuracyMeters, headingOff, fixElapsedMs, now)
         offRouteShown = NavPolicy.offRouteConfirmed(offRoute, now)
-        NavTrace.car.fix(route, destination, p, offRouteShown, fixElapsedMs)
+        NavTrace.car.fix(route, destination, p, offRouteShown, fixElapsedMs, now)
         stoppedSinceMs = NavPolicy.trackStopped(stoppedSinceMs, speedMps, now)
         rerouteAttempts = rerouteAttempts.afterFix(offRoute)
 
