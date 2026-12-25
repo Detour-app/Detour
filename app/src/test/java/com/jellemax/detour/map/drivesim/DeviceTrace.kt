@@ -101,17 +101,21 @@ internal class DeviceTrace private constructor(
          * the map's state doesn't change for an equal route, so the app doesn't
          * read the fix in hand again. A `route` line with the next `fix` right
          * behind it means that fix reached the map in the same frame, so the one
-         * in hand wasn't read again either.
+         * in hand wasn't read again either. A `fix` of the answer's own second
+         * between the request and the answer was read on the old route.
          */
         private fun answers(lines: List<List<String>>): List<SimAnswer> {
             var asked = 0L
+            var askedAt = 0
             var shownRoute = ""
             return lines.mapIndexedNotNull { i, f ->
                 val t = f[0].removePrefix("t=").toLong()
                 when (f[1]) {
                     "route" -> null.also { shownRoute = f[2] }
-                    "reroute_request" -> null.also { asked = t }
-                    "reroute" -> if ("ok=true" !in f) SimAnswer(null, t - asked) else {
+                    "reroute_request" -> null.also { asked = t; askedAt = i }
+                    "reroute" -> {
+                        val afterFix = lines.subList(askedAt, i).any { it[1] == "fix" && it[0] == f[0] }
+                        if ("ok=true" !in f) return@mapIndexedNotNull SimAnswer(null, t - asked, afterFix = afterFix)
                         val since = lines.drop(i + 1).takeWhile { it[1] != "reroute_request" }
                         val shown = since.indexOfFirst { it[1] == "route" }
                         val answer = checkNotNull(f.getOrNull(ANSWER_FIELD)) {
@@ -121,6 +125,7 @@ internal class DeviceTrace private constructor(
                             route = route(if (answer == "same") shownRoute else answer),
                             delayS = t - asked,
                             rereadsFix = shown >= 0 && since.getOrNull(shown + 1)?.get(1) != "fix",
+                            afterFix = afterFix,
                         )
                     }
                     else -> null

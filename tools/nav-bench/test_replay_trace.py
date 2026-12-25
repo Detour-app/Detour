@@ -103,12 +103,10 @@ class CompareTest(unittest.TestCase):
         self.assertEqual(1, count, text)
         self.assertIn("- t=122\ton_route", text)
 
-    def test_guidance_that_missed_the_hold_is_noticed(self):
-        self.assertFalse(rt.held_at_start(DEVICE))
-        held = DEVICE.replace("t=14\treplay_end\n", "t=13\tfix\t13\t1800000000000\nt=14\treplay_end\n")
-        self.assertTrue(rt.held_at_start(held))
-        late = DEVICE.replace("t=0\treplay\n", "t=0\treplay\nt=0\tfix\t0\t1800000000000\n")
-        self.assertFalse(rt.held_at_start(late))
+    def test_guidance_started_away_from_the_route_is_measured(self):
+        trace = DEVICE.replace("\troute\t{}", '\troute\t{"points":[[50.0,4.0],[50.1,4.0]]}', 1)
+        self.assertLess(rt.meters_from_start(trace, "4.0001 50.0\n4.1 50.1\n"), rt.START_TOLERANCE_M)
+        self.assertGreater(rt.meters_from_start(trace, "4.01 50.0\n4.1 50.1\n"), rt.START_TOLERANCE_M)
 
     def test_a_trace_without_a_replay_is_refused(self):
         with self.assertRaises(rt.RunFailed):

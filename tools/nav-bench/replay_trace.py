@@ -18,6 +18,8 @@ Standard library only.
 """
 
 import argparse
+import json
+import math
 import os
 import re
 import subprocess
@@ -43,6 +45,10 @@ POLL_S = 2
 TIME_TOLERANCE_S = 2
 # What 2 s is worth at the fastest a checked-in route goes (54 m/s), plus rounding.
 METERS_TOLERANCE = 120
+
+# Further than this is more than the router snapping the start to a road.
+START_TOLERANCE_M = 100
+METERS_PER_DEGREE = 111_195
 
 # Lines about the run itself, which the simulator does not write.
 DEVICE_ONLY = {"start", "route", "fix", "replay", "replay_end", "end"}
@@ -103,12 +109,13 @@ def device_events(text):
     return events
 
 
-def held_at_start(text):
-    """Whether guidance read a replayed fix before the route began. If not, it
-    started from wherever the phone was, not at the route's start."""
-    lines = [line for line in text.splitlines() if line.strip()]
-    kinds = [line.split("\t")[1] for line in lines]
-    return "fix" in kinds[:len(kinds) - 1 - kinds[::-1].index("replay")]
+def meters_from_start(trace, fixes):
+    """How far the device's first route begins from the first replayed fix."""
+    route = next(line.split("\t")[2] for line in trace.splitlines() if "\troute\t" in line)
+    lat, lon = json.loads(route)["points"][0]
+    fix_lon, fix_lat = map(float, fixes.split()[:2])
+    east = (lon - fix_lon) * math.cos(math.radians(lat))
+    return math.hypot(lat - fix_lat, east) * METERS_PER_DEGREE
 
 
 def simulated_events(text):
@@ -182,8 +189,9 @@ def compare(directory):
     differences, text = report(simulated_events((directory / "simulated.txt").read_text()), device)
     (directory / "diff.txt").write_text(text + "\n")
     print(text)
-    if not held_at_start(device_text):
-        print("\nWARNING: guidance started before any replayed fix, so not at the route's start. "
+    away = meters_from_start(device_text, (directory / "fixes.txt").read_text())
+    if away > START_TOLERANCE_M:
+        print(f"\nWARNING: guidance started {away:.0f} m from the replay's first fix. "
               "Differences before the first reroute may come from that; record again.")
     print(f"\n{differences} difference(s) in {len(device)} device events; kept in {directory}")
     return 1 if differences else 0

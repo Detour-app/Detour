@@ -167,9 +167,10 @@ and how long it took, so the router is not under test. The answer is on the
 `reroute` line as the app received it (`same` for the route it already showed),
 so a new route that never reaches the screen is a difference. The simulator also follows the trace
 on whether a new route was first read against the fix in hand or the next one,
-which at 5x is down to which came first within a frame. A warning about guidance
-starting before any replayed fix means Start was pressed before the hold reached
-the app: record again. `device.txt` holds those
+which at 5x is down to which came first within a frame. It does the same for a
+fix that beat the answer by less than a second. A warning that guidance started
+away from the replay's first fix means the hold was not running when Start was
+pressed: record again. `device.txt` holds those
 routes, so don't post it for a personal drive; `diff.txt` still names streets.
 
 The app writes the trace on every navigation in a debug build:

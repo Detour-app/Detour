@@ -20,8 +20,14 @@ internal data class SimTruth(val alongMeters: Double, val routeMeters: Double?, 
 
 /** The answer to a reroute request, [delayS] after it: 0 is within the same fix.
  *  [rereadsFix]: the new route is first read against the fix already in hand,
- *  rather than the next one (only with `rerunOnNewRoute`). */
-internal data class SimAnswer(val route: RouteResult?, val delayS: Long = 0L, val rereadsFix: Boolean = true)
+ *  rather than the next one (only with `rerunOnNewRoute`). [afterFix]: a delayed
+ *  answer lands once the fix of its second was read on the old route, not before. */
+internal data class SimAnswer(
+    val route: RouteResult?,
+    val delayS: Long = 0L,
+    val rereadsFix: Boolean = true,
+    val afterFix: Boolean = false,
+)
 
 /**
  * A navigation session run headless: the phone's per-fix loop
@@ -75,15 +81,19 @@ internal class SimNavSession(
     /** The fix received at second [t]; true once the session arrived. */
     fun onFix(t: Long, fix: SimFix, truth: SimTruth): Boolean {
         fixes++
-        pending?.takeIf { (due, _) -> t >= due }?.let { (_, answer) ->
-            answered(t, answer.route, truth)
-            // The answer landed between fixes: the phone reads the last one again.
-            val last = lastFix.takeIf { rerunOnNewRoute && answer.route != null && answer.rereadsFix }
-            if (last != null && run(t, last.first, last.second)) return true
-        }
+        if (land(t, truth) { (due, answer) -> t > due || t == due && !answer.afterFix }) return true
         lastFix = fix to truth
         fixKey = t
-        return run(t, fix, truth)
+        return run(t, fix, truth) || land(t, truth) { (due, _) -> t >= due }
+    }
+
+    /** Takes the answer in flight if it [isDue]; true once the session arrived.
+     *  It landed between fixes, so the phone reads the last one again. */
+    private fun land(t: Long, truth: SimTruth, isDue: (Pair<Long, SimAnswer>) -> Boolean): Boolean {
+        val answer = pending?.takeIf(isDue)?.second ?: return false
+        answered(t, answer.route, truth)
+        val last = lastFix.takeIf { rerunOnNewRoute && answer.route != null && answer.rereadsFix }
+        return last != null && run(t, last.first, last.second)
     }
 
     /** One pass of the loop over [fix]. */

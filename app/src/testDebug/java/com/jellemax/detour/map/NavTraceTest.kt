@@ -147,9 +147,13 @@ class NavTraceTest {
         assertEquals(27L, requestGap(away.indices.map { "t=$it\tfix\t$it\t${CLOCK_MS + it * 1_150L}" }))
     }
 
-    /** A drive off the route from its first fix, on [between]'s answers. There,
-     *  "route" is the line that shows [other], and [OTHER_ROUTE] its JSON. */
-    private fun driveAway(vararg between: String, held: Boolean = true): SimRun {
+    /** A drive off the route from its first fix (or [at] each second), on
+     *  [between]'s answers. There, "route" is the line that shows [other], and [OTHER_ROUTE] its JSON. */
+    private fun driveAway(
+        vararg between: String,
+        held: Boolean = true,
+        at: (Int) -> LatLon = { LatLon(route.polyline.first().lat + 0.01, route.polyline.first().lon) },
+    ): SimRun {
         fixAt(route.polyline.first())
         val opening = lines.map { it.full }
         fixAt(route.polyline.first(), onRoute = other)
@@ -157,8 +161,7 @@ class NavTraceTest {
         val hold = if (held) listOf("t=9\tfix\t9\t${CLOCK_MS - 1_000L}") else emptyList()
         val replayed = listOf("t=0\treplay", "t=0\tfix\t0\t$CLOCK_MS") +
             between.map { if (it == "route") otherLine else it.replace(OTHER_ROUTE, otherLine.substringAfterLast('\t')) }
-        val away = LatLon(route.polyline.first().lat + 0.01, route.polyline.first().lon)
-        return DeviceTrace.parse((opening + hold + replayed).joinToString("\n")).simulate(List(AWAY_FIXES) { away })
+        return DeviceTrace.parse((opening + hold + replayed).joinToString("\n")).simulate(List(AWAY_FIXES, at))
     }
 
     private fun SimRun.secondOf(event: String): Long =
@@ -198,6 +201,24 @@ class NavTraceTest {
         lines.clear()
         val together = driveAway(*asked, "t=3\tfix\t3\t${CLOCK_MS + 3_000L}")
         assertEquals(together.secondOf("\treroute\t") + 1, together.secondOf(OTHER))
+    }
+
+    /** The next fix can beat the answer within a second. The app reads it on the
+     *  old route, here back on that route, before the answer replaces it. */
+    @Test
+    fun aFixThatBeatTheAnswerIsReadOnTheOldRoute() {
+        val asked = "t=2\treroute_request"
+        val fix = "t=3\tfix\t3\t${CLOCK_MS + 3_000L}"
+        val answer = "t=3\treroute\tat=0m\tok=true\t$OTHER_ROUTE"
+        fun order(vararg between: String): List<String> {
+            trace.end()
+            lines.clear()
+            val start = route.polyline.first()
+            val run = driveAway(*between, held = false) { t -> if (t < 3) LatLon(start.lat + 0.01, start.lon) else start }
+            return run.transcript().lines().map { it.split('\t')[1] }.filter { it == "on_route" || it == "reroute" }
+        }
+        assertEquals(listOf("on_route", "reroute"), order(asked, fix, answer, "route", "t=3\tbanner"))
+        assertEquals(listOf("reroute", "on_route"), order(asked, answer, "route", fix))
     }
 
     /** Guidance that began before any replayed fix began where its route does,
