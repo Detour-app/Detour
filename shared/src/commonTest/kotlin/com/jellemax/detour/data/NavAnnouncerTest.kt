@@ -167,6 +167,10 @@ class NavAnnouncerTest {
         distanceToNextNextMeters = followingAt,
     )
 
+    /** A fix on the line with no reroute under way. */
+    private fun NavAnnouncer.onRoute(progress: NavEngine.Progress, speedMps: Double): String? =
+        onProgress(progress, speedMps, offRoute = false, rerouting = false)
+
     private fun assertLadder(expected: Ladder, actual: Ladder, at: String) {
         assertEquals(expected.farMeters, actual.farMeters, 1e-9, "far at $at")
         assertEquals(expected.nearMeters, actual.nearMeters, 1e-9, "near at $at")
@@ -190,25 +194,25 @@ class NavAnnouncerTest {
     fun townSpeedNoLongerWarnsAMinuteAndAHalfAhead() {
         val a = NavAnnouncer()
         val v = 30.0 / 3.6
-        a.onProgress(progress(3000.0), v) // burns the start prompt
+        a.onRoute(progress(3000.0), v) // burns the start prompt
         // 800 m used to fire here: 96 s out at 30 km/h.
-        assertNull(a.onProgress(progress(800.0), v))
-        assertEquals("In 400 meters, Turn right", a.onProgress(progress(400.0), v))
-        assertEquals("In 200 meters, Turn right", a.onProgress(progress(160.0), v))
-        assertNull(a.onProgress(progress(60.0), v))
-        assertEquals("Turn right", a.onProgress(progress(40.0), v))
-        assertNull(a.onProgress(progress(5.0), v))
+        assertNull(a.onRoute(progress(800.0), v))
+        assertEquals("In 400 meters, Turn right", a.onRoute(progress(400.0), v))
+        assertEquals("In 200 meters, Turn right", a.onRoute(progress(160.0), v))
+        assertNull(a.onRoute(progress(60.0), v))
+        assertEquals("Turn right", a.onRoute(progress(40.0), v))
+        assertNull(a.onRoute(progress(5.0), v))
     }
 
     @Test
     fun motorwaySpeedWarnsEarlierAndCallsTheExitInTime() {
         val a = NavAnnouncer()
         val v = 120.0 / 3.6
-        a.onProgress(progress(5000.0), v)
-        assertEquals("In 900 meters, Turn right", a.onProgress(progress(880.0), v))
-        assertEquals("In 400 meters, Turn right", a.onProgress(progress(380.0), v))
+        a.onRoute(progress(5000.0), v)
+        assertEquals("In 900 meters, Turn right", a.onRoute(progress(880.0), v))
+        assertEquals("In 400 meters, Turn right", a.onRoute(progress(380.0), v))
         // 80 m would be 2.4 s before the turn; the now prompt fires at ~150 m.
-        assertEquals("Turn right", a.onProgress(progress(140.0), v))
+        assertEquals("Turn right", a.onRoute(progress(140.0), v))
     }
 
     @Test
@@ -216,19 +220,19 @@ class NavAnnouncerTest {
         val a = NavAnnouncer()
         val v = 30.0 / 3.6
         val left = turn("Turn left onto Kerkstraat", startIndex = 5)
-        a.onProgress(progress(3000.0, following = left, followingAt = 3100.0), v)
+        a.onRoute(progress(3000.0, following = left, followingAt = 3100.0), v)
         // Far prompt: just this turn — the next one would be forgotten by then.
         assertEquals(
             "In 400 meters, Turn right",
-            a.onProgress(progress(400.0, following = left, followingAt = 500.0), v),
+            a.onRoute(progress(400.0, following = left, followingAt = 500.0), v),
         )
         assertEquals(
             "In 200 meters, Turn right, then turn left onto Kerkstraat",
-            a.onProgress(progress(160.0, following = left, followingAt = 260.0), v),
+            a.onRoute(progress(160.0, following = left, followingAt = 260.0), v),
         )
         assertEquals(
             "Turn right, then turn left onto Kerkstraat",
-            a.onProgress(progress(40.0, following = left, followingAt = 140.0), v),
+            a.onRoute(progress(40.0, following = left, followingAt = 140.0), v),
         )
     }
 
@@ -237,9 +241,9 @@ class NavAnnouncerTest {
         val a = NavAnnouncer()
         val v = 30.0 / 3.6
         val left = turn("Turn left", startIndex = 5)
-        a.onProgress(progress(3000.0), v)
+        a.onRoute(progress(3000.0), v)
         // 151 m apart at 30 km/h: past both the 150 m floor and 8 s (67 m).
-        assertEquals("Turn right", a.onProgress(progress(40.0, following = left, followingAt = 191.0), v))
+        assertEquals("Turn right", a.onRoute(progress(40.0, following = left, followingAt = 191.0), v))
     }
 
     @Test
@@ -247,10 +251,10 @@ class NavAnnouncerTest {
         val a = NavAnnouncer()
         val v = 120.0 / 3.6 // 8 s ≈ 267 m
         val left = turn("Keep left", startIndex = 5)
-        a.onProgress(progress(5000.0), v)
+        a.onRoute(progress(5000.0), v)
         assertEquals(
             "Turn right, then keep left",
-            a.onProgress(progress(140.0, following = left, followingAt = 400.0), v),
+            a.onRoute(progress(140.0, following = left, followingAt = 400.0), v),
         )
     }
 
@@ -258,15 +262,15 @@ class NavAnnouncerTest {
     fun anUnusableSpeedCountsAsStandingStill() {
         for (bad in listOf(-1.0, Double.NaN, Double.POSITIVE_INFINITY)) {
             val a = NavAnnouncer()
-            a.onProgress(progress(3000.0), bad)
-            assertNull(a.onProgress(progress(401.0), bad), "speed $bad")
-            assertEquals("In 400 meters, Turn right", a.onProgress(progress(400.0), bad), "speed $bad")
+            a.onRoute(progress(3000.0), bad)
+            assertNull(a.onRoute(progress(401.0), bad), "speed $bad")
+            assertEquals("In 400 meters, Turn right", a.onRoute(progress(400.0), bad), "speed $bad")
         }
     }
 
     @Test
     fun noInstructionIsSilentOnTheTimedPathToo() {
-        assertNull(NavAnnouncer().onProgress(progress(100.0, instruction = null), 10.0))
+        assertNull(NavAnnouncer().onRoute(progress(100.0, instruction = null), 10.0))
     }
 
     // ---- first prompt just beyond the far threshold (#1265) ----------------
@@ -275,22 +279,22 @@ class NavAnnouncerTest {
     fun aFirstPromptJustBeyondFarIsNotRepeatedAtTheThreshold() {
         val a = NavAnnouncer()
         val v = 7.3 // far threshold ≈ 411 m, as in the replay that found this
-        assertEquals("In 400 meters, Turn right", a.onProgress(progress(439.0), v))
-        assertNull(a.onProgress(progress(410.0), v), "same turn prompt spoken twice within seconds")
+        assertEquals("In 400 meters, Turn right", a.onRoute(progress(439.0), v))
+        assertNull(a.onRoute(progress(410.0), v), "same turn prompt spoken twice within seconds")
         // Only the far prompt is spent.
-        assertEquals("In 200 meters, Turn right", a.onProgress(progress(160.0), v))
-        assertEquals("Turn right", a.onProgress(progress(40.0), v))
+        assertEquals("In 200 meters, Turn right", a.onRoute(progress(160.0), v))
+        assertEquals("Turn right", a.onRoute(progress(40.0), v))
     }
 
     @Test
     fun aRerouteJustBeyondFarIsNotRepeatedEither() {
         val a = NavAnnouncer()
         val v = 7.3
-        a.onProgress(progress(3000.0), v)
+        a.onRoute(progress(3000.0), v)
         a.routeChanged()
-        assertEquals("In 400 meters, Turn right", a.onProgress(progress(439.0), v))
-        assertNull(a.onProgress(progress(410.0), v), "same turn prompt spoken twice within seconds")
-        assertEquals("In 200 meters, Turn right", a.onProgress(progress(160.0), v))
+        assertEquals("In 400 meters, Turn right", a.onRoute(progress(439.0), v))
+        assertNull(a.onRoute(progress(410.0), v), "same turn prompt spoken twice within seconds")
+        assertEquals("In 200 meters, Turn right", a.onRoute(progress(160.0), v))
     }
 
     @Test
@@ -310,5 +314,39 @@ class NavAnnouncerTest {
         val outside = NavAnnouncer()
         outside.onProgress(turn(), 961.0)
         assertEquals("In 800 meters, Turn right", outside.onProgress(turn(), 800.0))
+    }
+
+    // ---- off route or rerouting (#1283) ------------------------------------
+
+    @Test
+    fun noTurnIsSpokenWhileOffRouteOrRerouting() {
+        for ((offRoute, rerouting) in listOf(true to false, false to true, true to true)) {
+            val a = NavAnnouncer()
+            val at = "offRoute=$offRoute rerouting=$rerouting"
+            assertNull(a.onProgress(progress(3000.0), 10.0, offRoute, rerouting), "start prompt, $at")
+            a.onRoute(progress(3000.0), 10.0)
+            for (meters in listOf(300.0, 150.0, 30.0)) {
+                assertNull(a.onProgress(progress(meters), 10.0, offRoute, rerouting), "$meters m, $at")
+            }
+        }
+    }
+
+    @Test
+    fun aRiderBackOnTheOldLineHearsThePromptThatWasHeld() {
+        val a = NavAnnouncer()
+        a.onRoute(progress(3000.0), 10.0)
+        assertNull(a.onProgress(progress(160.0), 10.0, offRoute = true, rerouting = false))
+        // The held fix spent nothing: the near prompt is still due, once.
+        assertEquals("In 200 meters, Turn right", a.onRoute(progress(155.0), 10.0))
+        assertNull(a.onRoute(progress(150.0), 10.0))
+    }
+
+    @Test
+    fun theNewRoutesFirstPromptComesAfterTheHold() {
+        val a = NavAnnouncer()
+        a.onRoute(progress(3000.0), 10.0)
+        assertNull(a.onProgress(progress(160.0), 10.0, offRoute = true, rerouting = true))
+        a.routeChanged()
+        assertEquals("In 2 kilometers, Turn right", a.onRoute(progress(2000.0), 10.0))
     }
 }

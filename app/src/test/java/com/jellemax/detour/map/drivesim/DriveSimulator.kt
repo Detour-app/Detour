@@ -241,7 +241,9 @@ internal class DriveSimulator(
             stoppedSince = NavPolicy.trackStopped(stoppedSince, v, now)
             attempts = attempts.afterFix(offRoute)
 
-            announcer.onProgress(progress, v)?.let { text -> spoke(t, text, progress.nextInstruction, v) }
+            // The reroute answers at once here, so none is ever in flight.
+            announcer.onProgress(progress, v, offRoute = shown, rerouting = false)
+                ?.let { text -> spoke(t, text, progress.nextInstruction, v) }
 
             val toDest = NavPolicy.ToDestination(RoadRoulette.distanceMeters(pos, trip.destination), stoppedSince)
             return when (NavPolicy.decide(progress, toDest, false, offRoute, false, attempts, now)) {
@@ -279,6 +281,7 @@ internal class DriveSimulator(
                 onPlannedRoute = false
                 routes += fresh
                 attempts = attempts.succeeded()
+                offRoute = null
                 announcer.routeChanged()
             } else {
                 attempts = attempts.failed("No route")

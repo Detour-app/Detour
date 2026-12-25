@@ -3122,8 +3122,8 @@ check 'iOS still keys search rows by name' 1 \
 **New with `#1012`** — recorded because iOS is parked (owner decision 2026-10-27) and the rule is
 written for both.
 
-**What.** `NavAnnouncer.onProgress(progress, speedMps)` places the three prompts 25/10/3 s before
-the turn at the current speed (floors 400/150/30 m, far capped at 2 km, plus 1.5 s of speech lead),
+**What.** `NavAnnouncer.onProgress(progress, speedMps, offRoute, rerouting)` places the three
+prompts 25/10/3 s before the turn at the current speed (floors 400/150/30 m, far capped at 2 km, plus 1.5 s of speech lead),
 and adds ", then <cue>" to the near and now prompts when the following maneuver is within
 `max(8 s, 150 m)`. The phone (`ui/MapNavigation.kt`) and the head unit (`car/NavScreen.kt`) call it.
 
@@ -3131,8 +3131,8 @@ and adds ", then <cue>" to the near and now prompts when the following maneuver 
 `NavScreen.swift` still calls the speed-less overload `onProgress(instruction:distanceMeters:)`,
 which keeps the fixed 800/300/80 m ladder and never chains.
 
-**Verdict: catch-up on iOS.** Not a product question: call `onProgress(progress, speedMps)` with the fix speed,
-then delete the speed-less overload and `FIXED_LADDER`.
+**Verdict: catch-up on iOS.** Not a product question: call the timed overload with the fix
+speed (and entry 47's two flags), then delete the speed-less overload and `FIXED_LADDER`.
 
 **Fence.**
 
@@ -3140,7 +3140,7 @@ then delete the speed-less overload and `FIXED_LADDER`.
 # Entry 40 — voice timing. Measured against the #1012 branch. A changed count means a surface
 # moved to the other overload.
 check 'Android surfaces pass speed to the announcer' 2 \
-    "$(grep -c 'announcer.onProgress(p, speedMps)\|announcer.onProgress(progress, fix.speedMps)' \
+    "$(grep -c 'announcer.onProgress(p, speedMps,\|announcer.onProgress(progress, fix.speedMps,' \
         app/src/main/java/com/jellemax/detour/car/NavScreen.kt app/src/main/java/com/jellemax/detour/ui/MapNavigation.kt \
         | awk -F: '{s+=$2} END {print s}')"
 check 'iOS still uses the speed-less overload' 1 \
@@ -3344,6 +3344,37 @@ check 'Android saved places rows map labels and distance' 1 \
     "$(grep -c 'placesStateFrom(places, labels, here)' app/src/main/java/com/jellemax/detour/ui/SavedPlacesScreen.kt)"
 check 'iOS saved places rows still print coordinates' 1 \
     "$(grep -c '"%.5f, %.5f"' iosApp/Detour/SavedPlacesScreen.swift)"
+```
+
+---
+
+## 47. Turn prompts off route: Android holds them, iOS keeps speaking the old line
+
+**New with `#1283`** — recorded because iOS is parked (owner decision 2026-10-27) and the rule is
+shared.
+
+**What.** `NavAnnouncer.onProgress(progress, speedMps, offRoute, rerouting)` says nothing while the
+rider is confirmed off route or a reroute is in flight, and spends no prompt doing so. The phone
+(`ui/MapNavigation.kt`) and the head unit (`car/NavScreen.kt`) pass both flags, and drop their
+off-route run when a fresh route arrives, so its first prompt is not held by the old line's.
+
+**Copies.** The rule is not duplicated: it is in `shared/…/data/NavAnnouncer.kt`. iOS's
+`NavScreen.swift` calls the speed-less overload (entry 40), which has no such check: iOS navigation
+does not detect off route or reroute (entry 27), so it has nothing to pass.
+
+**Verdict: catch-up on iOS.** Comes with off-route detection there; until then a rider who leaves
+the line keeps hearing its turns.
+
+**Fence.**
+
+```sh
+# Entry 47 — prompts held off route. Measured against the #1283 branch.
+check 'the phone hands off-route state to the announcer' 1 \
+    "$(grep -c 'fix.speedMps, s.offRouteShown, s.rerouting)' app/src/main/java/com/jellemax/detour/ui/MapNavigation.kt)"
+check 'the car hands off-route state to the announcer' 1 \
+    "$(grep -c 'onProgress(p, speedMps, offRouteShown, rerouting)' app/src/main/java/com/jellemax/detour/car/NavScreen.kt)"
+check 'iOS navigation still knows no off-route state' 0 \
+    "$(grep -ci 'offRoute' iosApp/Detour/NavScreen.swift)"
 ```
 
 ---

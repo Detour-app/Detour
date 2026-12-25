@@ -120,8 +120,19 @@ class NavAnnouncer {
      * a maneuver closely following the next one is added to the near and now
      * prompts as ", then …". A negative or non-finite speed counts as standing
      * still.
+     *
+     * Silent while [offRoute] (confirmed, not one stray fix) or [rerouting] (a
+     * request is in flight): the turns are those of a line the rider has left,
+     * or that is about to be replaced (#1283). A held fix spends no prompt, so
+     * a rider who rejoins the old line hears what is still due.
      */
-    fun onProgress(progress: NavEngine.Progress, speedMps: Double): String? {
+    fun onProgress(
+        progress: NavEngine.Progress,
+        speedMps: Double,
+        offRoute: Boolean,
+        rerouting: Boolean,
+    ): String? {
+        if (offRoute || rerouting) return null
         val v = if (speedMps.isFinite()) speedMps.coerceAtLeast(0.0) else 0.0
         val following = progress.nextNextInstruction
         val followingAt = progress.distanceToNextNextMeters
