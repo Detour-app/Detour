@@ -15,6 +15,7 @@ import io.ktor.http.HttpMethod
 import io.ktor.http.contentType
 import io.ktor.http.ContentType
 import io.ktor.utils.io.errors.IOException as KtorIOException
+import kotlinx.serialization.json.JsonObject
 import okio.Buffer
 import okio.BufferedSink
 import okio.GzipSink
@@ -171,10 +172,10 @@ internal object Http {
     }
 
     /**
-     * [gzipBody] compresses the request body, for the sync upload that resends
-     * the whole trip/trace history each time. The paired server always
-     * decompresses Content-Encoding: gzip, so this stays a caller's choice
-     * rather than something negotiated.
+     * [gzipJson] is a JSON body sent compressed, for the sync upload that
+     * resends the whole trip/trace history each time; [body] is any other one,
+     * sent as is. The paired server always decompresses Content-Encoding: gzip,
+     * so this stays a caller's choice rather than something negotiated.
      */
     suspend fun request(
         method: String,
@@ -188,7 +189,7 @@ internal object Http {
         // decompress-and-merge) can ask for 120s while every small social call
         // keeps the 30s default.
         readTimeoutMs: Long = 30_000,
-        gzipBody: Boolean = false,
+        gzipJson: JsonObject? = null,
         contentType: String = ContentType.Application.Json.toString(),
     ): String {
         // The body read is inside too: a connection can drop mid-body.
@@ -200,14 +201,13 @@ internal object Http {
                     requestTimeoutMillis = readTimeoutMs
                     socketTimeoutMillis = readTimeoutMs
                 }
-                if (body != null) {
+                if (gzipJson != null) {
+                    contentType(ContentType.Application.Json)
+                    header("Content-Encoding", "gzip")
+                    setBody(gzip(gzipJson))
+                } else if (body != null) {
                     contentType(ContentType.parse(contentType))
-                    if (gzipBody) {
-                        header("Content-Encoding", "gzip")
-                        setBody(gzip(body))
-                    } else {
-                        setBody(body)
-                    }
+                    setBody(body)
                 }
             }
             response.status.value to response.bodyAsText()
@@ -237,11 +237,12 @@ internal object Http {
         readTimeoutMs: Long = 30_000,
     ): String = request("GET", url, null, headers, readTimeoutMs)
 
-    /** okio rather than java.util.zip: this has to run on Kotlin/Native too. */
-    private fun gzip(text: String): ByteArray {
+    /** okio rather than java.util.zip: this has to run on Kotlin/Native too.
+     *  Encoded into the gzip stream, so only compressed bytes pile up (#1291). */
+    internal fun gzip(body: JsonObject): ByteArray {
         val out = Buffer()
         val sink: BufferedSink = GzipSink(out).buffer()
-        sink.writeUtf8(text)
+        sink.writeJson(body)
         sink.close() // flushes the gzip trailer; without it the body is truncated
         return out.readByteArray()
     }
