@@ -1,5 +1,6 @@
 package com.jellemax.detour.data
 
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -12,6 +13,8 @@ import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.longOrNull
+import kotlinx.serialization.json.okio.encodeToBufferedSink
+import okio.BufferedSink
 
 /**
  * The lenient, forgiving half of org.json, rebuilt on kotlinx.serialization.
@@ -120,3 +123,9 @@ internal val JsonArrayEmpty = JsonArray(emptyList())
 
 /** Renders back to wire format. */
 internal fun JsonElement.string(): String = json.encodeToString(JsonElement.serializer(), this)
+
+/** Writes the same bytes as [string] straight to the sink, so a multi-megabyte
+ *  body is never held as one String (#1291). */
+@OptIn(ExperimentalSerializationApi::class)
+internal fun BufferedSink.writeJson(element: JsonElement) =
+    json.encodeToBufferedSink(JsonElement.serializer(), element, this)

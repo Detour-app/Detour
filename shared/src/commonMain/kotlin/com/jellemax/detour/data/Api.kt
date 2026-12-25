@@ -54,14 +54,13 @@ internal object Api {
                 Http.request(
                     method = method,
                     url = url,
-                    body = body?.string(),
                     headers = headers,
                     // A sync upload re-sends the whole trip/trace history every
                     // time (traces.jsonl alone is 1MB+ after a year of riding),
                     // and JSON compresses roughly 10:1. The server decompresses
                     // Content-Encoding: gzip with a bound on the decompressed
                     // size, so this is unconditional rather than negotiated.
-                    gzipBody = body != null,
+                    gzipJson = body,
                     readTimeoutMs = readTimeoutMs,
                 )
             }
