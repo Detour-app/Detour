@@ -417,6 +417,7 @@ class NavScreen(
                         }
                         route = fresh
                         rerouteAttempts = rerouteAttempts.succeeded()
+                        offRoute = null // the old line's run would hold the new one's first prompt (#1283)
                         // The line on the map is only pushed when it changes, so a
                         // reroute is the one moment it has to be pushed again.
                         renderer.setRoute(fresh.polyline, destination)
@@ -534,7 +535,7 @@ class NavScreen(
      *  and the words are the core's; this screen only decides that speech is
      *  how the head unit delivers them. */
     private fun announce(p: NavEngine.Progress, speedMps: Double) {
-        announcer.onProgress(p, speedMps)?.let { speak(it) }
+        announcer.onProgress(p, speedMps, offRouteShown, rerouting)?.let { speak(it) }
     }
 
     // ---- host state -------------------------------------------------------

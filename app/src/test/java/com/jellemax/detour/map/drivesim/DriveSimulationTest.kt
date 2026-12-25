@@ -272,6 +272,61 @@ class DriveSimulationTest {
         }
     }
 
+    /**
+     * #1283: the line the rider left is no longer theirs to follow. Leaves the
+     * town route at its first turn with every reroute failing, and no turn is
+     * spoken from "Rerouting" on.
+     */
+    @Test
+    fun noTurnFromTheOldRouteIsSpokenAfterRerouting() {
+        val ridden = SyntheticRoute(enu).heading(0.0).straight(400.0).turn(-90.0, "x").straight(600.0).path().rounded()
+        for (seed in SEEDS) {
+            val run = session(town(), SimRider(ridden, TOWN_MPS), GpsErrorModel.OPEN_SKY, seed)
+            val left = run.spoken.indexOfFirst { it.text == NavAnnouncer().rerouting() }
+            assertTrue("never rerouted\n${run.describe(seed)}", left >= 0)
+            val stale = run.spoken.drop(left).filter { it.instruction != null }
+            assertTrue("old route: ${stale.map { it.text }}\n${run.describe(seed)}", stale.isEmpty())
+        }
+    }
+
+    /** #1283: rides straight on past the first turn, reroutes failing, and
+     *  meets the route again at Mill Lane: guidance carries on from there. */
+    @Test
+    fun aRiderWhoRejoinsTheRouteHearsItsPromptsAgain() {
+        val ridden = SyntheticRoute(enu).heading(0.0).straight(650.0).turn(90.0, "x").straight(300.0)
+            .turn(-60.0, "x").straight(400.0).path().rounded()
+        for (seed in SEEDS) {
+            val run = session(town(), SimRider(ridden, TOWN_MPS), GpsErrorModel.OPEN_SKY, seed)
+            val left = run.spoken.indexOfFirst { it.text == NavAnnouncer().rerouting() }
+            assertTrue("never rerouted\n${run.describe(seed)}", left >= 0)
+            assertTrue("silent after rejoining\n${run.describe(seed)}",
+                run.spoken.drop(left).any { it.instruction?.sign == 4 })
+            assertEquals("never arrived\n${run.describe(seed)}", 1, run.arrivals.size)
+        }
+    }
+
+    /**
+     * #1283: the off-route run belongs to the line that was left. The fresh
+     * line opens with a U-turn, so the rider is still pointing away from it
+     * when it arrives, and must hear that U-turn rather than silence.
+     */
+    @Test
+    fun aFreshRouteThatOpensWithAUTurnIsSpoken() {
+        val ridden = SyntheticRoute(enu).heading(0.0).straight(400.0).turn(-90.0, "x").straight(600.0).path().rounded()
+        for (seed in SEEDS) {
+            val run = session(town(), SimRider(ridden, TOWN_MPS), GpsErrorModel.OPEN_SKY, seed,
+                reroute = { pos, _ -> turnBackFrom(pos) })
+            val at = run.reroutes.first().t
+            assertTrue("new route not spoken\n${run.describe(seed)}", run.spoken.any {
+                it.instruction?.text == "Make a U-turn onto Station Street" && it.t - at <= 2
+            })
+        }
+    }
+
+    /** East from [pos], back the way a rider on course west came. */
+    private fun turnBackFrom(pos: LatLon) = SyntheticRoute(Enu(pos)).startOn("Station Street").heading(90.0)
+        .straight(200.0).turn(-90.0, "Make a U-turn onto Station Street", sign = -8).straight(300.0).route()
+
     private companion object {
         const val TOWN_MPS = 13.9
         const val FAST_MPS = 25.0
