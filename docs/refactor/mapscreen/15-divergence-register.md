@@ -345,19 +345,19 @@ arrow. Four surfaces, four tables.
 |---|---|---|
 | Phone | `app/…/ui/Navigation.kt:57-71` `signIcon` | `-98 -8 8 -7 7 -3 -2 -1 1 2 3 4 5 6` |
 | ~~Wear~~ | ~~`wear/…/MainActivity.kt:53-67` `signIcon`~~ | ~~identical set, identical bodies~~ |
-| Android Auto | `app/…/car/NavScreen.kt:583-601` `maneuverType` | the same set **plus `-6`** |
+| Android Auto | `app/…/car/CarManeuvers.kt:61-79` `maneuverType` | the same set **plus `-6`** |
 | iOS | `iosApp/Detour/NavScreen.swift:232-249` `maneuverIcon` | the same set as phone/wear |
 
 **Three copies, not four.** `db79c69` deleted `wear/` and its table with it. The row stays struck
 through rather than removed so the count this entry argues from stays legible.
 
-The car's extra branch, `app/…/car/NavScreen.kt:588`:
+The car's extra branch, `app/…/car/CarManeuvers.kt:66`:
 
 ```kotlin
 -6 -> Maneuver.TYPE_ROUNDABOUT_EXIT_CCW
 ```
 
-`git blame -L 588,588` → `fda8d2c`, *"fix(car): stop the crash on roundabouts, and give the car
+`git blame -L 588,588` (in `NavScreen.kt`, before the move) → `fda8d2c`, *"fix(car): stop the crash on roundabouts, and give the car
 real turn-by-turn"*. **Deliberate, and it fixed a crash** — the car's `Maneuver` builder is
 stricter than an icon lookup, so an unhandled roundabout-exit sign was not a wrong arrow there,
 it was an exception.
@@ -414,7 +414,7 @@ are identical on all three and belong in `commonMain`; the *glyph* (`ImageVector
 and would be destroyed by a shared glyph mapping.
 
 **A second table pair since #1082: the car's turn-card glyphs.** `maneuverIcon` in
-`app/…/car/NavScreen.kt` maps each `Maneuver` type to an `app/src/main/res/drawable/ic_car_maneuver_*.xml`
+`app/…/car/CarManeuvers.kt` maps each `Maneuver` type to an `app/src/main/res/drawable/ic_car_maneuver_*.xml`
 drawable. The 12 non-roundabout drawables are hand-copied path data of the `Icons.Rounded.*` glyphs
 `signIcon` draws on the phone, and the car draws one fixed roundabout glyph
 (`ic_car_maneuver_roundabout.xml`) where the phone's `RoundaboutGlyph` follows the real exit angle.
