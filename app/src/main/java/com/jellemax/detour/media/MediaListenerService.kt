@@ -26,12 +26,6 @@ class MediaListenerService : NotificationListenerService() {
     private var activeController: MediaController? = null
     private val mainHandler = Handler(Looper.getMainLooper())
 
-    // Cover art is pushed only when the track changes, not on every 1 Hz tick:
-    // it is a JPEG over a link sized for a few hundred bytes at a time. The key
-    // is what identifies "a different track" — title and artist, since the same
-    // song re-queued should not re-send the same image.
-    private var lastArtKey: String? = null
-
     private val controllerCallback = object : MediaController.Callback() {
         override fun onPlaybackStateChanged(state: PlaybackState?) = pushNow()
         override fun onMetadataChanged(metadata: android.media.MediaMetadata?) = pushNow()
@@ -110,7 +104,6 @@ class MediaListenerService : NotificationListenerService() {
     }
 
     private fun detachController() {
-        lastArtKey = null
         mainHandler.removeCallbacks(ticker)
         activeController?.unregisterCallback(controllerCallback)
         activeController = null
@@ -122,7 +115,6 @@ class MediaListenerService : NotificationListenerService() {
         val state = controller.playbackState
 
         if (metadata == null || state == null) {
-            lastArtKey = null
             BleNavServer.clearMusic(applicationContext)
             return
         }
@@ -152,16 +144,21 @@ class MediaListenerService : NotificationListenerService() {
             playing = playing,
         )
 
-        pushArtIfChanged(metadata, title, artist)
+        pushArtIfNeeded(metadata, title, artist)
     }
 
-    private fun pushArtIfChanged(
+    private fun pushArtIfNeeded(
         metadata: android.media.MediaMetadata,
         title: String,
         artist: String,
     ) {
+        // Cover art is pushed once per track, not on every 1 Hz tick: it is a JPEG
+        // over a link sized for a few hundred bytes at a time. The key is what
+        // identifies "a different track" — title and artist, since the same song
+        // re-queued should not re-send the same image. BleNavServer remembers it
+        // beside the cover, so a display switched off and on asks again.
         val key = "$title\u0000$artist"
-        if (key == lastArtKey) return
+        if (!BleNavServer.needsArt(key)) return
 
         // Apps disagree about which key holds the cover; ALBUM_ART is the one
         // Spotify populates, ART is the older general-purpose slot, and
@@ -170,13 +167,12 @@ class MediaListenerService : NotificationListenerService() {
             ?: metadata.getBitmap(android.media.MediaMetadata.METADATA_KEY_ART)
             ?: metadata.getBitmap(android.media.MediaMetadata.METADATA_KEY_DISPLAY_ICON)
 
-        // Metadata often arrives before the artwork has been fetched. Leaving
-        // lastArtKey unset means the next tick tries again rather than the
-        // track playing out with no cover.
+        // Metadata often arrives before the artwork has been fetched. The server
+        // keeps asking until it gets a cover, so the next tick tries again rather
+        // than the track playing out with none.
         if (cover == null) return
 
-        lastArtKey = key
-        BleNavServer.sendArt(applicationContext, cover)
+        BleNavServer.sendArt(applicationContext, key, cover)
     }
 
     override fun onNotificationPosted(sbn: android.service.notification.StatusBarNotification?) {

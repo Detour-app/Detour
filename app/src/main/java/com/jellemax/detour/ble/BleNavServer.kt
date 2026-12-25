@@ -177,7 +177,7 @@ object BleNavServer {
     // mid-track has missed the send that went with the track change, and
     // waiting for the next song to get artwork looks like a broken feature —
     // so subscribing replays this.
-    private var lastArtJpeg: ByteArray? = null
+    private val trackCover = TrackCover()
     // Same replay for the minimap, so a display that subscribes while stopped isn't blank.
     private var lastMap: ByteArray? = null
     // Negotiated ATT MTU per device, 23 until the central asks for more.
@@ -251,7 +251,7 @@ object BleNavServer {
                 // 1-byte chunk counter can address — so that send is skipped
                 // and retried here, once there is room to carry it.
                 if (mtu > previous && ART_CHARACTERISTIC_UUID in (subscriptions[device] ?: emptySet())) {
-                    lastArtJpeg?.let { queueArt(device, it) }
+                    trackCover.jpeg?.let { queueArt(device, it) }
                     pumpChunks()
                 }
             }
@@ -364,7 +364,7 @@ object BleNavServer {
             }
             subscribed.add(charUuid)
             updateMapSubscribed()
-            if (charUuid == ART_CHARACTERISTIC_UUID) lastArtJpeg?.let { queueArt(device, it) }
+            if (charUuid == ART_CHARACTERISTIC_UUID) trackCover.jpeg?.let { queueArt(device, it) }
             if (charUuid == MAP_CHARACTERISTIC_UUID) lastMap?.let { queueMap(device, it) }
             pumpChunks()
         }
@@ -396,7 +396,7 @@ object BleNavServer {
             chunkSendInFlight = false
             deviceMtu.clear()
             lastMap = null
-            lastArtJpeg = null
+            trackCover.clear()
         }
         lastSign = null
         lastStatsSentAt = 0L
@@ -561,25 +561,35 @@ object BleNavServer {
     }
 
     /**
+     * Whether [sendArt] still wants the cover of the track [trackKey]; false while the server isn't
+     * running. Call on every tick: a new key also drops the previous track's cover, so a
+     * display can't be sent that one while the new one is still loading.
+     */
+    fun needsArt(trackKey: String): Boolean {
+        if (artCharacteristic == null) return false
+        return synchronized(linkLock) { trackCover.needsCover(trackKey) }
+    }
+
+    /**
      * Pushes cover art for the current track, as a JPEG split across
-     * notifications. Called only when the track actually changes — see
-     * MediaListenerService — since a cover is three orders of magnitude bigger
-     * than the metadata packet it accompanies.
+     * notifications, and keeps it for displays that subscribe later. Called
+     * once per track, when [needsArt] says so, since a cover is three orders of
+     * magnitude bigger than the metadata packet it accompanies.
      *
      * The display keeps showing its placeholder if this never arrives, so
      * every failure path here simply returns.
      */
-    fun sendArt(context: Context, cover: Bitmap) {
+    fun sendArt(context: Context, trackKey: String, cover: Bitmap) {
         if (artCharacteristic == null) return
         if (!hasPermissions(context)) return
 
-        if (synchronized(linkLock) { subscribersTo(ART_CHARACTERISTIC_UUID).isEmpty() }) return
-
         // Outside the lock: compressing is slow, and the callbacks wait on it.
-        val jpeg = encode(cover) ?: return
+        val encoded = encode(cover)
         synchronized(linkLock) {
-            lastArtJpeg = jpeg
-            for (device in subscribersTo(ART_CHARACTERISTIC_UUID)) queueArt(device, jpeg)
+            if (!trackCover.store(trackKey, encoded)) return
+            trackCover.jpeg?.let { jpeg ->
+                for (device in subscribersTo(ART_CHARACTERISTIC_UUID)) queueArt(device, jpeg)
+            }
             pumpChunks()
         }
     }
@@ -698,7 +708,7 @@ object BleNavServer {
     fun clearMusic(context: Context) {
         val characteristic = musicCharacteristic ?: return
         if (!hasPermissions(context)) return
-        synchronized(linkLock) { lastArtJpeg = null }
+        synchronized(linkLock) { trackCover.clear() }
         characteristic.value = JSONObject().apply { put("stop", true) }.toString().toByteArray()
         notifySubscribers(characteristic)
     }
