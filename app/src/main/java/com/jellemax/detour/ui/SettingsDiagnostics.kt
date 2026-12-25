@@ -49,7 +49,7 @@ import kotlinx.coroutines.withContext
  * worth having.
  */
 @Composable
-fun DiagnosticsSection(onReportProblem: () -> Unit) {
+fun DiagnosticsSection(onReportProblem: () -> Unit, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val tracing by Settings.perfTracing.collectAsStateWithLifecycle()
@@ -57,7 +57,7 @@ fun DiagnosticsSection(onReportProblem: () -> Unit) {
     // full disk fails the same way until the rider frees space, then taps Export.
     val messages = LocalAppMessages.current
 
-    SettingsSection(stringResource(R.string.settings_diagnostics)) {
+    SettingsSection(stringResource(R.string.settings_diagnostics), modifier) {
         TextButton(onClick = onReportProblem) { Text(stringResource(R.string.settings_spoke_problem_report)) }
         CrashReportsRow()
         Row(

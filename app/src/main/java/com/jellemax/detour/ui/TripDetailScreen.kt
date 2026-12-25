@@ -241,11 +241,15 @@ private fun shareGpxIntent(uri: Uri): Intent = Intent(Intent.ACTION_SEND).apply 
  * [onOpenRoute] opens the saved spin the trip rode, by its route id (#590).
  */
 @OptIn(ExperimentalMaterial3Api::class)
-// Baselined before #590. The baseline is human-merge only, so the new
-// onOpenRoute parameter is suppressed here instead of re-keying its entries.
+// Suppressed rather than baselined: a baseline entry is keyed on the signature.
 @Suppress("CyclomaticComplexMethod", "LongMethod")
 @Composable
-fun TripDetailScreen(trip: Trip, onBack: () -> Unit, onOpenRoute: (Long) -> Unit) {
+fun TripDetailScreen(
+    trip: Trip,
+    onBack: () -> Unit,
+    onOpenRoute: (Long) -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     // Loaded off the main thread, same reasoning as HistoryScreen: reading and
@@ -630,7 +634,7 @@ fun TripDetailScreen(trip: Trip, onBack: () -> Unit, onOpenRoute: (Long) -> Unit
 
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
     Scaffold(
-        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
+        modifier = modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
             // No title up here: the ride's own title leads the story under
             // the map, where it has room to wrap.

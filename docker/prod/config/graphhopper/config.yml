@@ -7,11 +7,13 @@
 # route — a spin candidate showing "~ straight-line" distance, and no in-app
 # navigation — rather than as an error you can see.
 #
-# `datareader.file` is the fixed name scripts/fetch-extract.sh writes; which
-# region is behind it is chosen by OSM_REGION in .env, not here.
+# `datareader.file` is the fixed name scripts/resolve-extract.sh writes: the
+# extract scripts/fetch-extract.sh downloads, with the Belgian maxspeed:type
+# filled into maxspeed. Which region is behind it is chosen by OSM_REGION in .env,
+# not here.
 
 graphhopper:
-  datareader.file: /osm/region.osm.pbf
+  datareader.file: /osm/region.resolved.osm.pbf
   graph.location: /graph
 
   # Where moto.json, destination.json and closures.json are mounted by
