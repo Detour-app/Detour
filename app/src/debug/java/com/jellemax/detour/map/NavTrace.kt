@@ -48,9 +48,6 @@ internal object NavTrace {
         dir = filesDir
     }
 
-    /** [com.jellemax.detour.audio.NavVoice] handed [text] to the speech engine. */
-    fun spoken(text: String) = both { it.spoken(text) }
-
     /** The replay is about to deliver its fix number [index]. */
     fun replayFix(index: Int, intervalMs: Long) {
         time.replayFix(index, intervalMs)
@@ -120,6 +117,8 @@ internal class NavTraceRecorder(private val time: NavTraceTime, private val sink
         var offRoute = false
         var alongMeters = 0
         var fixIndex: Int? = null
+        /** The fix last read, by its own stamp. */
+        var fixElapsedMs: Long? = null
         /** Handed to the voice and not yet heard back from. One slot, as the
          *  voice has: a newer prompt replaces the older. */
         var prompt: String? = null
@@ -127,9 +126,15 @@ internal class NavTraceRecorder(private val time: NavTraceTime, private val sink
 
     private var session: Session? = null
 
-    /** What the surface shows for one fix: [progress] on [route], and whether
-     *  its "Off route" is up. */
-    fun fix(route: RouteResult, destination: LatLon?, progress: NavEngine.Progress, offRouteShown: Boolean) {
+    /** What the surface shows for the fix stamped [fixElapsedMs]: [progress] on
+     *  [route], and whether its "Off route" is up. */
+    fun fix(
+        route: RouteResult,
+        destination: LatLon?,
+        progress: NavEngine.Progress,
+        offRouteShown: Boolean,
+        fixElapsedMs: Long,
+    ) {
         val s = session ?: Session(time.nowMs(), destination).also {
             session = it
             val dest = destination?.let { d -> "\tdest=${d.lat},${d.lon}" }.orEmpty()
@@ -143,7 +148,7 @@ internal class NavTraceRecorder(private val time: NavTraceTime, private val sink
                 "t=${seconds(s)}\troute\tpoints=${route.polyline.size}\tinstructions=${route.instructions.size}",
             ))
         }
-        fixClock(s)
+        fixClock(s, fixElapsedMs)
         if (offRouteShown != s.offRoute) {
             s.offRoute = offRouteShown
             line(s, (if (offRouteShown) "off_route" else "on_route") + "\tat=${s.alongMeters}m")
@@ -158,8 +163,12 @@ internal class NavTraceRecorder(private val time: NavTraceTime, private val sink
 
     /** The drive clock at each replayed fix, once: the rules time their dwells
      *  and cooldowns on it, and it is never exactly the route's own time. The
-     *  simulator reads it back, so both decide on the same readings. */
-    private fun fixClock(s: Session) {
+     *  simulator reads it back, so both decide on the same readings. Nothing
+     *  for a fix read again: the replay can be one ahead of what the surface
+     *  has, and a line then would say the new route was read on the next fix. */
+    private fun fixClock(s: Session, fixElapsedMs: Long) {
+        if (fixElapsedMs == s.fixElapsedMs) return
+        s.fixElapsedMs = fixElapsedMs
         val index = time.fixIndex?.takeIf { it != s.fixIndex } ?: return
         s.fixIndex = index
         sink(NavTraceLine("t=${seconds(s)}\tfix\t$index\t${time.nowMs()}", summary = null))
@@ -171,7 +180,7 @@ internal class NavTraceRecorder(private val time: NavTraceTime, private val sink
         session?.prompt = text
     }
 
-    /** The voice said [text]; ignored unless it is this session's [prompt]
+    /** This surface's voice said [text]; ignored unless it is this session's [prompt]
      *  (camera and convoy alerts use the same voice). */
     fun spoken(text: String) {
         val s = session ?: return
@@ -182,8 +191,14 @@ internal class NavTraceRecorder(private val time: NavTraceTime, private val sink
 
     fun rerouteRequested() = mark("reroute_request")
 
-    fun rerouted(ok: Boolean) {
-        session?.let { line(it, "reroute\tat=${it.alongMeters}m\tok=$ok") }
+    /** The request's answer: the [fresh] route, or null when it failed. Written
+     *  whole, as the `route` line only follows if the surface comes to show it;
+     *  `same` when it equals the route the surface last showed. */
+    fun rerouted(fresh: RouteResult?) {
+        val s = session ?: return
+        val summary = "t=${seconds(s)}\treroute\tat=${s.alongMeters}m\tok=${fresh != null}"
+        val answer = fresh?.let { if (it == s.route) "\tsame" else "\t${routeJson(it)}" }.orEmpty()
+        sink(NavTraceLine(summary + answer, summary))
     }
 
     fun arrived(at: LatLon) {

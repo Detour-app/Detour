@@ -32,9 +32,11 @@ internal class DeviceTrace private constructor(
      * `ReplayLocationSource` derives them. Guidance starts while the rider
      * stands still, as on the device, so the first events are before t=0: at
      * the first point, or where the device's route begins if guidance started
-     * before any replayed fix, from wherever the phone was. A reroute gets the device's answer, as late as the device
-     * got it; one the device never made fails. Dwells and cooldowns run on the
-     * device's own clock readings, so its pacing is not a difference.
+     * before any replayed fix, from wherever the phone was. A reroute gets the
+     * answer the device's router gave, as late as the device got it, whether or
+     * not the device went on to show it; one the device never made fails. Dwells
+     * and cooldowns run on the device's own clock readings, so its pacing is not
+     * a difference.
      */
     fun simulate(points: List<LatLon>): SimRun {
         val left = ArrayDeque(answers)
@@ -72,6 +74,9 @@ internal class DeviceTrace private constructor(
         /** Fixes stood at the start before the replay begins. */
         private const val HOLD_FIXES = 3
 
+        /** `t`, `reroute`, `at=`, `ok=`, then the route of an accepted answer. */
+        private const val ANSWER_FIELD = 4
+
         /** `ReplayLocationSource.fixAt`'s. */
         private const val REPLAY_ACCURACY_M = 4.0
 
@@ -80,37 +85,40 @@ internal class DeviceTrace private constructor(
             val dest = lines.firstNotNullOfOrNull { f -> f.firstOrNull { it.startsWith("dest=") } }
                 ?: error("the trace has no destination; a loop can't be compared")
             val (lat, lon) = dest.removePrefix("dest=").split(',').map { it.toDouble() }
-            val routes = lines.filter { it[1] == "route" }.map { route(Json.parseToJsonElement(it[2]).jsonObject) }
-            check(routes.isNotEmpty()) { "the trace has no route" }
+            val first = checkNotNull(lines.firstOrNull { it[1] == "route" }) { "the trace has no route" }
             val beforeReplay = lines.take(lines.indexOfLast { it[1] == "replay" }.coerceAtLeast(0))
             // A trace from before `fix` lines can't say; the script holds the rider at the start.
             val held = beforeReplay.any { it[1] == "fix" } || lines.none { it[1] == "fix" }
-            return DeviceTrace(routes.first(), LatLon(lat, lon), answers(lines, routes), clock(lines), held)
+            return DeviceTrace(route(first[2]), LatLon(lat, lon), answers(lines), clock(lines), held)
         }
 
         /**
          * Requests and outcomes come in pairs: the app has one in flight at a time.
          *
-         * No `route` line after an accepted answer means the router gave the
-         * same route again: the map's state doesn't change for an equal route,
-         * so the app stays on it and doesn't read the fix in hand again. A
-         * `route` line with the next `fix` right behind it means that fix
-         * reached the map in the same frame, so the one in hand wasn't read
-         * again either.
+         * The answer's route is the one on the `reroute` line: `same` for the
+         * route shown before it, else the route itself. A `route` line after it
+         * only says the device showed it, and when. None is right for `same`:
+         * the map's state doesn't change for an equal route, so the app doesn't
+         * read the fix in hand again. A `route` line with the next `fix` right
+         * behind it means that fix reached the map in the same frame, so the one
+         * in hand wasn't read again either.
          */
-        private fun answers(lines: List<List<String>>, routes: List<RouteResult>): List<SimAnswer> {
+        private fun answers(lines: List<List<String>>): List<SimAnswer> {
             var asked = 0L
-            var routesSeen = 0
+            var shownRoute = ""
             return lines.mapIndexedNotNull { i, f ->
                 val t = f[0].removePrefix("t=").toLong()
                 when (f[1]) {
-                    "route" -> null.also { routesSeen++ }
+                    "route" -> null.also { shownRoute = f[2] }
                     "reroute_request" -> null.also { asked = t }
                     "reroute" -> if ("ok=true" !in f) SimAnswer(null, t - asked) else {
                         val since = lines.drop(i + 1).takeWhile { it[1] != "reroute_request" }
                         val shown = since.indexOfFirst { it[1] == "route" }
+                        val answer = checkNotNull(f.getOrNull(ANSWER_FIELD)) {
+                            "the trace doesn't say what the reroute at t=$t got: recorded by an older build"
+                        }
                         SimAnswer(
-                            route = routes[if (shown < 0) routesSeen - 1 else routesSeen],
+                            route = route(if (answer == "same") shownRoute else answer),
                             delayS = t - asked,
                             rereadsFix = shown >= 0 && since.getOrNull(shown + 1)?.get(1) != "fix",
                         )
@@ -125,6 +133,8 @@ internal class DeviceTrace private constructor(
         private fun clock(lines: List<List<String>>): TreeMap<Long, Long> =
             lines.drop(lines.indexOfLast { it[1] == "replay" } + 1).filter { it[1] == "fix" }
                 .associateTo(TreeMap()) { it[2].toLong() to it[3].toLong() }
+
+        private fun route(text: String): RouteResult = route(Json.parseToJsonElement(text).jsonObject)
 
         private fun route(json: JsonObject) = RouteResult(
             polyline = json.getValue("points").jsonArray.map { p ->

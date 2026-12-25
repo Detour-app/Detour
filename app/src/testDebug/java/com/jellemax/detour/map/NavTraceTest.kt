@@ -24,12 +24,17 @@ class NavTraceTest {
 
     private val golden = GoldenRoute.load("roundabouts-esch-differdange")
     private val route = golden.route
+    private val other = route.copy(instructions = route.instructions.map { it.copy(text = OTHER) })
 
     private fun events() = lines.map { it.full.split('\t')[1] }
 
-    private fun fixAt(pos: LatLon, onRoute: RouteResult = route, offRoute: Boolean = false) {
+    private var fixElapsedMs = 0L
+
+    /** The surface reads a new fix at [pos], or the one it has [again]. */
+    private fun fixAt(pos: LatLon, onRoute: RouteResult = route, offRoute: Boolean = false, again: Boolean = false) {
+        if (!again) fixElapsedMs++
         val screen = MapScreenState(SpinResult(golden.destination, route = onRoute, navigating = true), null)
-        trace.fix(onRoute, golden.destination, progressOn(screen, onRoute, pos)!!.first, offRoute)
+        trace.fix(onRoute, golden.destination, progressOn(screen, onRoute, pos)!!.first, offRoute, fixElapsedMs)
     }
 
     @Test
@@ -60,12 +65,13 @@ class NavTraceTest {
         fixAt(at, offRoute = true)
         fixAt(at, offRoute = true)
         trace.rerouteRequested()
-        trace.rerouted(ok = true)
-        fixAt(at, onRoute = route.copy(waypoints = listOf(at)))
+        val fresh = route.copy(waypoints = listOf(at))
+        trace.rerouted(fresh)
+        fixAt(at, onRoute = fresh)
         trace.arrived(golden.destination)
         trace.end()
         trace.end()
-        trace.rerouted(ok = false)
+        trace.rerouted(null)
         assertEquals(
             listOf("start", "route", "banner", "off_route", "reroute_request", "reroute", "route", "on_route",
                 "arrive", "end"),
@@ -97,6 +103,33 @@ class NavTraceTest {
         assertNull(fixes.single().summary)
     }
 
+    /** The replay's fix 8 is out before the surface has it, so the new route is
+     *  read on fix 7 first (#1202): no `fix` line until 8 is really read. */
+    @Test
+    fun aFixReadAgainOnANewRouteIsNotTheReplaysNextOne() {
+        val at = route.polyline.first()
+        time.replayFix(7, 1_000L)
+        fixAt(at)
+        time.replayFix(8, 1_000L)
+        fixAt(at, onRoute = route.copy(waypoints = listOf(at)), again = true)
+        assertEquals("route", events().last())
+        fixAt(at)
+        assertEquals("t=8\tfix\t8\t5000", lines.last().full)
+    }
+
+    @Test
+    fun aRerouteWritesTheRouteItGotOrThatItIsTheSame() {
+        fixAt(route.polyline.first())
+        trace.rerouted(route.copy())
+        assertEquals("t=0\treroute\tat=0m\tok=true\tsame", lines.last().full)
+        trace.rerouted(other)
+        val shown = lines.last()
+        assertEquals("t=0\treroute\tat=0m\tok=true", shown.summary)
+        assertTrue(OTHER in shown.full)
+        trace.rerouted(null)
+        assertEquals("t=0\treroute\tat=0m\tok=false", lines.last().full)
+    }
+
     /** Offline and off route, so the second request waits out a 30 s cooldown:
      *  31 fixes at a second each (it must be over 30 s), 27 when the device's clock ran 15% fast. */
     @Test
@@ -114,16 +147,16 @@ class NavTraceTest {
         assertEquals(27L, requestGap(away.indices.map { "t=$it\tfix\t$it\t${CLOCK_MS + it * 1_150L}" }))
     }
 
-    /** A drive off the route from its first fix, on [between]'s answers; "route" there is another route. */
+    /** A drive off the route from its first fix, on [between]'s answers. There,
+     *  "route" is the line that shows [other], and [OTHER_ROUTE] its JSON. */
     private fun driveAway(vararg between: String, held: Boolean = true): SimRun {
         fixAt(route.polyline.first())
         val opening = lines.map { it.full }
-        val other = route.copy(instructions = route.instructions.map { it.copy(text = OTHER) })
         fixAt(route.polyline.first(), onRoute = other)
         val otherLine = lines.map { it.full }.last { "\troute\t" in it }
         val hold = if (held) listOf("t=9\tfix\t9\t${CLOCK_MS - 1_000L}") else emptyList()
         val replayed = listOf("t=0\treplay", "t=0\tfix\t0\t$CLOCK_MS") +
-            between.map { if (it == "route") otherLine else it }
+            between.map { if (it == "route") otherLine else it.replace(OTHER_ROUTE, otherLine.substringAfterLast('\t')) }
         val away = LatLon(route.polyline.first().lat + 0.01, route.polyline.first().lon)
         return DeviceTrace.parse((opening + hold + replayed).joinToString("\n")).simulate(List(AWAY_FIXES) { away })
     }
@@ -134,20 +167,31 @@ class NavTraceTest {
     /** The router may give the same route again. The map doesn't change for it, so
      *  the trace has no `route` line, and the next answer's route isn't this one's. */
     @Test
-    fun anAnswerWithoutARouteLineIsTheSameRouteAgain() {
+    fun aSameAnswerIsTheRouteShownBeforeIt() {
         val run = driveAway(
-            "t=2\treroute_request", "t=2\treroute\tat=0m\tok=true", "t=3\tfix\t3\t${CLOCK_MS + 3_000L}",
-            "t=20\treroute_request", "t=20\treroute\tat=0m\tok=true", "route", "t=20\tbanner",
+            "t=2\treroute_request", "t=2\treroute\tat=0m\tok=true\tsame", "t=3\tfix\t3\t${CLOCK_MS + 3_000L}",
+            "t=20\treroute_request", "t=20\treroute\tat=0m\tok=true\t$OTHER_ROUTE", "route", "t=20\tbanner",
         )
         assertEquals(route.instructions.first().text, run.routes[1].instructions.first().text)
         assertEquals(OTHER, run.routes[2].instructions.first().text)
+    }
+
+    /** The app took another route but never came to show it: the simulator shows
+     *  it, so its banner is one the device's trace lacks. */
+    @Test
+    fun anAcceptedRouteThatIsNeverShownIsADifference() {
+        val simulated = driveAway(
+            "t=2\treroute_request", "t=2\treroute\tat=0m\tok=true\t$OTHER_ROUTE", "t=3\tfix\t3\t${CLOCK_MS + 3_000L}",
+        )
+        assertEquals(OTHER, simulated.routes[1].instructions.first().text)
+        assertTrue(simulated.transcript().lines().any { "\tbanner\t" in it && OTHER in it })
     }
 
     /** A `fix` right behind the `route`: the map took both in one frame, so the
      *  new route's banner waits for that fix. */
     @Test
     fun aRouteThatCameWithTheNextFixIsNotReadAgainstTheOldOne() {
-        val asked = arrayOf("t=2\treroute_request", "t=2\treroute\tat=0m\tok=true", "route")
+        val asked = arrayOf("t=2\treroute_request", "t=2\treroute\tat=0m\tok=true\t$OTHER_ROUTE", "route")
         val reread = driveAway(*asked, "t=2\tbanner")
         assertEquals(reread.secondOf("\treroute\t"), reread.secondOf(OTHER))
         trace.end()
@@ -180,7 +224,7 @@ class NavTraceTest {
             if (t >= 0) time.replayFix(t, 1_000L)
             val pos = points[t.coerceAtLeast(0)]
             val progress = progressOn(screen, route, pos)!!.first
-            trace.fix(route, golden.destination, progress, offRouteShown = false)
+            trace.fix(route, golden.destination, progress, offRouteShown = false, fixElapsedMs = t.toLong())
             announcer.onProgress(progress, if (t in 0 until points.lastIndex) STEP_M.toDouble() else 0.0)?.let {
                 trace.prompt(it)
                 trace.spoken(it)
@@ -193,7 +237,7 @@ class NavTraceTest {
         // Metres along the route on the device, along the drive in the
         // simulator; and what was said standing at the start is before t=0.
         fun comparable(line: String) = line.substringBefore("\tat=").replace("t=-3\t", "t=0\t")
-        assertEquals(simulated.map(::comparable), device.map(::comparable).take(simulated.size))
+        assertEquals(simulated.map(::comparable), device.map(::comparable))
     }
 
     private companion object {
@@ -201,6 +245,7 @@ class NavTraceTest {
         const val OFFLINE_FIXES = 60
         const val AWAY_FIXES = 90
         const val OTHER = "Another way"
+        const val OTHER_ROUTE = "<other>"
         const val CLOCK_MS = 1_800_000_000_000L
         const val MIN_EVENTS = 20
     }

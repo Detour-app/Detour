@@ -89,6 +89,27 @@ class CompareTest(unittest.TestCase):
         device = DEVICE.replace("t=61\t", "t=61\tfix\t61\t1800000061000\nt=61\t")
         self.assertEqual(0, differences(device)[0])
 
+    def test_the_route_a_reroute_got_is_not_in_the_diff(self):
+        device = DEVICE.replace("ok=true", 'ok=true\t{"points":[[50.0,4.0]]}')
+        count, text = differences(device)
+        self.assertEqual(0, count, text)
+        self.assertNotIn("points", text)
+
+    def test_an_accepted_route_that_is_never_shown_is_reported(self):
+        # The simulator rides the route on the `reroute` line, so it leaves
+        # "Off route"; the device that never took it over stays there.
+        device = DEVICE.replace("ok=true\nt=121\troute\t{}\nt=121\ton_route\tat=0m\n", "ok=true\t{}\n")
+        count, text = differences(device)
+        self.assertEqual(1, count, text)
+        self.assertIn("- t=122\ton_route", text)
+
+    def test_guidance_that_missed_the_hold_is_noticed(self):
+        self.assertFalse(rt.held_at_start(DEVICE))
+        held = DEVICE.replace("t=14\treplay_end\n", "t=13\tfix\t13\t1800000000000\nt=14\treplay_end\n")
+        self.assertTrue(rt.held_at_start(held))
+        late = DEVICE.replace("t=0\treplay\n", "t=0\treplay\nt=0\tfix\t0\t1800000000000\n")
+        self.assertFalse(rt.held_at_start(late))
+
     def test_a_trace_without_a_replay_is_refused(self):
         with self.assertRaises(rt.RunFailed):
             rt.device_events(DEVICE.replace("t=0\treplay\n", ""))

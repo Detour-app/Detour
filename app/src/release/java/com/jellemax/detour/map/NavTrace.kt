@@ -14,17 +14,22 @@ import com.jellemax.detour.data.RouteResult
 internal object NavTrace {
     val phone = NoNavTrace
     val car = NoNavTrace
-
-    fun spoken(text: String) = Unit
 }
 
 /** The surface the shared code calls, doing nothing. */
 @Suppress("UNUSED_PARAMETER")
 internal object NoNavTrace {
-    fun fix(route: RouteResult, destination: LatLon?, progress: NavEngine.Progress, offRouteShown: Boolean) = Unit
+    fun fix(
+        route: RouteResult,
+        destination: LatLon?,
+        progress: NavEngine.Progress,
+        offRouteShown: Boolean,
+        fixElapsedMs: Long,
+    ) = Unit
     fun prompt(text: String) = Unit
+    fun spoken(text: String) = Unit
     fun rerouteRequested() = Unit
-    fun rerouted(ok: Boolean) = Unit
+    fun rerouted(fresh: RouteResult?) = Unit
     fun arrived(at: LatLon) = Unit
     fun end() = Unit
 }

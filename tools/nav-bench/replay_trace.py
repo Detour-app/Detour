@@ -81,6 +81,7 @@ def parse_event(line):
         key = (kind, distance is not None, said)
     elif kind == "reroute":
         key = (kind, next(f for f in fields if f.startswith("ok=")))
+        line = "\t".join(fields[:4])  # not the route a device's line ends with
     return Event(t, key, meters, line)
 
 
@@ -100,6 +101,14 @@ def device_events(text):
         event = parse_event(line)
         events.append(Event(0, event.key, event.meters, line) if i < began else event)
     return events
+
+
+def held_at_start(text):
+    """Whether guidance read a replayed fix before the route began. If not, it
+    started from wherever the phone was, not at the route's start."""
+    lines = [line for line in text.splitlines() if line.strip()]
+    kinds = [line.split("\t")[1] for line in lines]
+    return "fix" in kinds[:len(kinds) - 1 - kinds[::-1].index("replay")]
 
 
 def simulated_events(text):
@@ -173,6 +182,9 @@ def compare(directory):
     differences, text = report(simulated_events((directory / "simulated.txt").read_text()), device)
     (directory / "diff.txt").write_text(text + "\n")
     print(text)
+    if not held_at_start(device_text):
+        print("\nWARNING: guidance started before any replayed fix, so not at the route's start. "
+              "Differences before the first reroute may come from that; record again.")
     print(f"\n{differences} difference(s) in {len(device)} device events; kept in {directory}")
     return 1 if differences else 0
 

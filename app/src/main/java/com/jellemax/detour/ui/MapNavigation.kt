@@ -135,7 +135,7 @@ internal fun MapNavigationSession(
         s.stoppedSinceMs = NavPolicy.trackStopped(s.stoppedSinceMs, fix.speedMps, now)
         s.rerouteAttempts = s.rerouteAttempts.afterFix(s.offRoute)
         s.navProgress = progress
-        NavTrace.phone.fix(r, s.destination, progress, s.offRouteShown)
+        NavTrace.phone.fix(r, s.destination, progress, s.offRouteShown, fix.elapsedRealtimeMs)
         // No setDrivenFraction here: the marker's frame loop (MapCamera.kt) fades
         // the road behind you off its own eased position. A per-fix write would
         // fight that, dragging the seam back to the raw fix once a second under a
@@ -189,7 +189,7 @@ internal fun MapNavigationSession(
                 scope.launch {
                     try {
                         val fresh = fetchNavRoute(serverConfig, pos, target, mode, heading, s.vias)
-                        NavTrace.phone.rerouted(ok = true)
+                        NavTrace.phone.rerouted(fresh)
                         s.route = fresh
                         s.rerouteAttempts = s.rerouteAttempts.succeeded()
                         // #737: the new line may leave the corridor cached at the start,
@@ -203,7 +203,7 @@ internal fun MapNavigationSession(
                         // "Off route"; a snackbar mid-ride has no moment to announce.
                         // Stay on the old line; retried after a cooldown that
                         // grows per failure (NavPolicy.rerouteCooldownMs).
-                        NavTrace.phone.rerouted(ok = false)
+                        NavTrace.phone.rerouted(null)
                         s.rerouteAttempts = s.rerouteAttempts.failed(rerouteFailureText(e))
                     } finally {
                         s.rerouting = false

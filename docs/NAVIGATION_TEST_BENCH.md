@@ -8,8 +8,8 @@ order to build the missing parts in.
 
 **Status.** T4 (drive simulation), T1 (golden routes) and the T2 tooling are
 built; see "Built so far" below. T5's transcript and its comparison are built,
-and have run once on a phone (the differences are not yet classified, #1202); its
-glyph parity check is still to do.
+and have run on a phone: the differences were the bench's own, plus one prompt
+said twice (#1265, fixed). Its glyph parity check is still to do (#1202).
 T3 is still to do, and T2 has not yet
 been run against a GraphHopper. Tracking issue: #1198 (T2 run #1201, T5 #1202,
 T1 #1203, T3 #1204).
@@ -440,8 +440,7 @@ a description). The bench grows from the field instead of from guesses.
 2. **T2** — built: tooling, 20 scenarios, first run triaged (known failures
    marked), CI job in `compose.yml`.
 3. **T1** — built: recorder script, transcript test, 8 golden cases.
-4. **T5** — the on-device transcript (built, first phone run done, differences to classify), then
-   glyph parity.
+4. **T5** — the on-device transcript (built and run on a phone), then glyph parity.
 5. **T3** — route generation and invariants, then the reference router.
 
 Layout (✓ = exists):

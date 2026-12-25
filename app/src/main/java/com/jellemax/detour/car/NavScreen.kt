@@ -131,7 +131,7 @@ class NavScreen(
     private val clock: DriveClock = DriveClocks.current
 
     private val navigationManager = carContext.getCarService(NavigationManager::class.java)
-    private val voice = NavVoice(carContext)
+    private val voice = NavVoice(carContext, onSpoken = { NavTrace.car.spoken(it) })
 
     /** The ladder, the latch and the wording: `:shared`'s, so the head unit,
      *  the phone and iOS cannot word the same maneuver differently. One per
@@ -340,7 +340,7 @@ class NavScreen(
         offRoute = NavPolicy.trackOffRoute(
             offRoute, p.offRouteMeters, accuracyMeters, headingOff, fixElapsedMs, now)
         offRouteShown = NavPolicy.offRouteConfirmed(offRoute, now)
-        NavTrace.car.fix(route, destination, p, offRouteShown)
+        NavTrace.car.fix(route, destination, p, offRouteShown, fixElapsedMs)
         stoppedSinceMs = NavPolicy.trackStopped(stoppedSinceMs, speedMps, now)
         rerouteAttempts = rerouteAttempts.afterFix(offRoute)
 
@@ -420,7 +420,7 @@ class NavScreen(
                             RoutingClient.route(serverConfig, pos, destination, TravelMode.CAR.ghProfile,
                                 Settings.routePreferences(), heading)
                         }
-                        NavTrace.car.rerouted(ok = true)
+                        NavTrace.car.rerouted(fresh)
                         route = fresh
                         rerouteAttempts = rerouteAttempts.succeeded()
                         // The line on the map is only pushed when it changes, so a
@@ -439,7 +439,7 @@ class NavScreen(
                         // Stay on the old line; retried after a cooldown that
                         // grows per failure (NavPolicy.rerouteCooldownMs).
                         Log.w(TAG, "reroute failed", e)
-                        NavTrace.car.rerouted(ok = false)
+                        NavTrace.car.rerouted(null)
                         rerouteAttempts = rerouteAttempts.failed(rerouteFailureText(e))
                     } finally {
                         rerouting = false

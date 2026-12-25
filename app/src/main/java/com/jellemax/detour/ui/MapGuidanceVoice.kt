@@ -8,6 +8,7 @@ import androidx.compose.ui.platform.LocalContext
 import com.jellemax.detour.audio.NavVoice
 import com.jellemax.detour.data.NavAnnouncer
 import com.jellemax.detour.data.Settings
+import com.jellemax.detour.map.NavTrace
 import com.jellemax.detour.net.ConvoyLiveClient
 
 /**
@@ -50,7 +51,7 @@ internal fun rememberMapGuidanceVoice(): MapGuidanceVoice {
     // Declared up here rather than beside the nav loop because four call sites
     // below need it — stopNavigation, startNavigation, the camera collector and
     // the nav loop — and Kotlin resolves local declarations in order.
-    val navVoice = remember { NavVoice(context) }
+    val navVoice = remember { NavVoice(context, onSpoken = { NavTrace.phone.spoken(it) }) }
     DisposableEffect(Unit) {
         onDispose {
             // Not stop(): the engine connection and any held focus request
