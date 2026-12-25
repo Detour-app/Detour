@@ -1,18 +1,25 @@
 # The posted limit reaches the app as the max_speed path detail, which the
 # speed HUD and ETA read. An untagged road has no limit to report.
-# BE:urban is suspected to come back null: GraphHopper resolves legal-default
-# codes only with its max-speed calculator, which config.yml does not enable.
-# Known failure: #1211
+# run.sh runs docker/prod/scripts/resolve_maxspeed.py over the extract first:
+# it turns a Belgian maxspeed:type into maxspeed, which GraphHopper reads.
+# The grid has no region boundaries, so BE:urban resolves to 50; BE:motorway is
+# left alone.
 grid: 50 20
 map:
-a---b---c---d---e
+a---b---c---d---e---f---g---h
 
 way ab highway=secondary maxspeed=70 name=One
 way bc highway=secondary maxspeed=50 name=Two
 way cd highway=secondary name=Three
-way de highway=secondary maxspeed=BE:urban name=Four
+way de highway=secondary maxspeed:type=BE:urban name=Four
+way ef highway=secondary maxspeed:type=BE-VLG:rural name=Five
+way fg highway=secondary maxspeed:type=BE-WAL:rural name=Six
+way gh highway=secondary maxspeed:type=BE:motorway name=Seven
 
-route car a -> e : max_speed "a b" 70
-route car a -> e : max_speed "b c" 50
-route car a -> e : max_speed "c d" null
-route car a -> e : known "#1211" max_speed "d e" 50
+route car a -> h : max_speed "a b" 70
+route car a -> h : max_speed "b c" 50
+route car a -> h : max_speed "c d" null
+route car a -> h : max_speed "d e" 50
+route car a -> h : max_speed "e f" 70
+route car a -> h : max_speed "f g" 90
+route car a -> h : max_speed "g h" null

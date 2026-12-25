@@ -142,6 +142,10 @@ object BleNavServer {
     // one should not be notified of the other.
     private val subscriptions = mutableMapOf<BluetoothDevice, MutableSet<UUID>>()
 
+    // Kept beside [subscriptions] so the per-fix gate in [MinimapFeed] is one read
+    // that never waits on [linkLock].
+    @Volatile private var mapSubscribed = false
+
     private var lastSentAt = 0L
     private var lastSign: Int? = null
     private var lastStatsSentAt = 0L
@@ -199,6 +203,7 @@ object BleNavServer {
                 if (newState == BluetoothProfile.STATE_DISCONNECTED) {
                     synchronized(linkLock) {
                         subscriptions.remove(device)
+                        updateMapSubscribed()
                         deviceMtu.remove(device)
                         chunkQueue.removeAll { it.device == device }
                         if (chunkQueue.isEmpty()) chunkSendInFlight = false
@@ -347,9 +352,11 @@ object BleNavServer {
             val subscribed = subscriptions.getOrPut(device) { mutableSetOf() }
             if (!enable) {
                 subscribed.remove(charUuid)
+                updateMapSubscribed()
                 return
             }
             subscribed.add(charUuid)
+            updateMapSubscribed()
             if (charUuid == ART_CHARACTERISTIC_UUID) lastArtJpeg?.let { queueArt(device, it) }
             if (charUuid == MAP_CHARACTERISTIC_UUID) lastMap?.let { queueMap(device, it) }
             pumpChunks()
@@ -376,6 +383,7 @@ object BleNavServer {
         appContext = null
         synchronized(linkLock) {
             subscriptions.clear()
+            updateMapSubscribed()
             mainHandler.removeCallbacks(chunkSendWatchdog)
             chunkQueue.clear()
             chunkSendInFlight = false
@@ -572,6 +580,14 @@ object BleNavServer {
     /** Call with [linkLock] held. */
     private fun subscribersTo(uuid: UUID): Set<BluetoothDevice> = subscriptions.filterValues { uuid in it }.keys
 
+    /** Call with [linkLock] held, after every change to [subscriptions]. */
+    private fun updateMapSubscribed() {
+        mapSubscribed = subscribersTo(MAP_CHARACTERISTIC_UUID).isNotEmpty()
+    }
+
+    /** Whether any connected display wants minimap frames. Safe from any thread. */
+    fun hasMapSubscriber(): Boolean = mapSubscribed
+
     /** Splits one JPEG into notification-sized chunks for one display. */
     private fun queueArt(device: BluetoothDevice, jpeg: ByteArray) {
         queueChunks(device, artCharacteristic ?: return, jpeg)
@@ -582,8 +598,9 @@ object BleNavServer {
      * still queued for a display is dropped first: only the newest one is worth sending, and
      * the board starts over on the next chunk 0.
      */
-    fun sendMap(context: Context, frame: ByteArray) {
+    fun sendMap(frame: ByteArray) {
         val characteristic = mapCharacteristic ?: return
+        val context = appContext ?: return
         if (!hasPermissions(context)) return
         synchronized(linkLock) {
             lastMap = frame
@@ -594,6 +611,9 @@ object BleNavServer {
             pumpChunks()
         }
     }
+
+    /** Drops the frame kept for replay, once it no longer shows where the rider is. */
+    fun forgetMap(): Unit = synchronized(linkLock) { lastMap = null }
 
     private fun queueMap(device: BluetoothDevice, frame: ByteArray) {
         queueChunks(device, mapCharacteristic ?: return, frame)
