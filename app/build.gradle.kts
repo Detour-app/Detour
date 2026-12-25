@@ -339,7 +339,7 @@ dependencies {
     // QR generation only (#762, owner decision): the convoy invite link as a code
     // a rider beside the host can scan. Core alone is pure Java with no camera
     // or scanner; ui/QrCode.kt draws its matrix in Compose, no bitmap.
-    implementation("com.google.zxing:core:3.5.4")
+    implementation("com.google.zxing:core:3.6.0")
     // Plain JUnit4, the default AGP test runner wires up for testDebugUnitTest
     // with no extra plugin - app/ had no unit tests before PlaceNotifications'
     // catch-up planning logic, which is pure Kotlin and worth covering.
