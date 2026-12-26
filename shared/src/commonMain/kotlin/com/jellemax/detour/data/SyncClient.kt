@@ -168,6 +168,7 @@ object SyncClient {
         // the server's answer and must survive it (#693).
         val uploadedTrips = tripsForUpload()
         val uploadedLines = TraceStore.rawLines()
+        val uploadedPlaces = SavedPlaces.rawJson()
         val uploadedRoutes = RouteStore.forUpload()
         val payload = buildJsonObject {
             put("trips", uploadedTrips)
@@ -175,7 +176,7 @@ object SyncClient {
             put("traces", buildJsonArrayOfStrings(uploadedLines))
             put("badges", jsonObjectOf(BadgeStore.rawJson()))
             put("tripTitles", TripTitleStore.toUpload(TripTitleStore.loadEntries()))
-            putSavedPlaces(uploadedRoutes)
+            putSavedPlaces(uploadedPlaces, uploadedRoutes)
             // Coverage is the only stat the server can't derive from the trips it
             // already holds — it needs the boundaries, which only we have.
             put("stats", BadgeStore.stats(Coverage.compute()).toJson())
@@ -231,7 +232,7 @@ object SyncClient {
         writeBackTrips(merged, trips, uploadedTrips)
         TraceStore.replaceLines(traces.indices.map { traces.optString(it) }, uploadedLines.toHashSet())
         BadgeStore.replaceRaw(badges.string())
-        writeBackOptional(merged, fogEditsAtUpload, uploadedRoutes)
+        writeBackOptional(merged, fogEditsAtUpload, uploadedPlaces, uploadedRoutes)
         Settings.setLastSyncMs(nowMs())
         return SyncResult(trips.size, traces.size, badges.size)
     }
@@ -252,13 +253,19 @@ object SyncClient {
     }
 
     /** The documents an older server omits from its response. Absent leaves
-     *  the local copy untouched. Titles are merged rather than replaced, so a
+     *  the local copy untouched. Places are merged against [uploadedPlaces], the
+     *  JSON that went up, so an edit made meanwhile survives (#1296). Titles are merged rather than replaced, so a
      *  rename made while the round trip was in flight is not overwritten; the
      *  fog-sharing choice is skipped for the same reason. Routes only when they
      *  went up ([uploadedRoutes] non-null): an unreadable local file sent none,
      *  and the server's copy must not be written over it. */
-    private fun writeBackOptional(merged: JsonObject, fogEditsAtUpload: Int, uploadedRoutes: List<SavedRoute>?) {
-        merged.optArray("savedPlaces")?.let { SavedPlaces.replaceFromServer(it.string()) }
+    private fun writeBackOptional(
+        merged: JsonObject,
+        fogEditsAtUpload: Int,
+        uploadedPlaces: String,
+        uploadedRoutes: List<SavedRoute>?,
+    ) {
+        merged.optArray("savedPlaces")?.let { SavedPlaces.replaceFromServer(it.string(), uploadedPlaces) }
         if (uploadedRoutes != null) {
             // Before the routes, as for trips: a route deleted elsewhere is
             // dropped by replaceFromServer's tombstone filter (#910).
@@ -283,8 +290,8 @@ object SyncClient {
      *  for the same reason as `deletedTripStartTimes`: without it the server's
      *  copy of a removed shortcut (#695) or route (#592) comes back in the
      *  merge. [routes] null (an unreadable routes file) leaves routes out. */
-    private fun JsonObjectBuilder.putSavedPlaces(routes: List<SavedRoute>?) {
-        put("savedPlaces", jsonArrayOf(SavedPlaces.rawJson()))
+    private fun JsonObjectBuilder.putSavedPlaces(placesJson: String, routes: List<SavedRoute>?) {
+        put("savedPlaces", jsonArrayOf(placesJson))
         put("deletedSavedPlaceIds", buildJsonArrayOfLongs(SavedPlaces.deletedIds()))
         if (routes == null) return
         put("savedRoutes", buildJsonArray { for (r in routes) add(r.toJson()) })

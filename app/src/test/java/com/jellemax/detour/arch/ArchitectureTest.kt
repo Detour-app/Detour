@@ -159,7 +159,8 @@ class ArchitectureTest {
     fun `shared functions stay under 100 lines - section 8`() {
         val pinned = mapOf(
             // -7: #778 moved the trip write-back into writeBackTrips
-            "shared/src/commonMain/kotlin/com/jellemax/detour/data/SyncClient.kt#syncLocked" to 104,
+            // +1: #1296 the uploaded places, captured for the write-back
+            "shared/src/commonMain/kotlin/com/jellemax/detour/data/SyncClient.kt#syncLocked" to 105,
             "shared/src/commonMain/kotlin/com/jellemax/detour/drive/ConvoyRelay.kt#run" to 126,
             "shared/src/commonMain/kotlin/com/jellemax/detour/data/CirclePresence.kt#tick" to 108,
             // +3: #587 the three graph-dependent avoid options; +1: #902 dim_map_when_idle
