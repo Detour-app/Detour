@@ -60,6 +60,7 @@ object PlannedRidesStore {
             val transform: (PlannedRidesState) -> PlannedRidesState = { s -> s.loaded(rides, now) }
             transform
         } catch (e: CancellationException) {
+            _state.update { it.commitIfCurrent(epoch, Auth.sessionEpoch.value, it.cancelled()) }
             throw e
         } catch (e: Exception) {
             val transform: (PlannedRidesState) -> PlannedRidesState = { s -> s.failed(e) }
@@ -110,6 +111,7 @@ object PlannedRidesStore {
         val result = try {
             block()
         } catch (e: CancellationException) {
+            _state.update { it.commitIfCurrent(epoch, Auth.sessionEpoch.value, it.cancelled()) }
             throw e
         } catch (e: Exception) {
             // Epoch-guarded like [reload]: a failure landing after a sign-out must not put its
@@ -139,6 +141,10 @@ internal fun PlannedRidesState.loaded(rides: List<PlannedRide>, nowMs: Long) =
 
 /** Keeps [PlannedRidesState.rides] as it was: a failed refresh is not an empty list. */
 internal fun PlannedRidesState.failed(e: Exception) = copy(busy = false, loadError = failureSentence(e))
+
+/** The caller was cancelled mid-request: not busy, no error, rides kept but stale. See
+ *  [FriendsState.cancelled]. */
+internal fun PlannedRidesState.cancelled() = copy(busy = false, loadedAtMs = expiredStamp(loadedAtMs))
 
 internal fun PlannedRidesState.actionFailed(e: Exception) = copy(busy = false, actionError = failureSentence(e))
 

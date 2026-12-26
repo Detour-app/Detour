@@ -40,8 +40,8 @@ import com.jellemax.detour.presentation.plannedInviteChoicesFrom
  * [plannedInviteChoicesFrom]; the ticks are form state and die with the dialog (§4.2).
  *
  * The request itself runs in the caller's scope through [onInvite], not one of this dialog's:
- * dismissing mid-request would cancel it after `PlannedRidesStore` set `busy`, and a cancelled
- * action leaves `busy` set. The caller closes the dialog on success; a failure stays open with
+ * dismissing mid-request would cancel it, and the host would never learn whether the invites
+ * went out. The caller closes the dialog on success; a failure stays open with
  * [error], so the host can untick whoever the server refused and send again.
  *
  * Friends and circles load independently, so each section shows its own spinner or failure
