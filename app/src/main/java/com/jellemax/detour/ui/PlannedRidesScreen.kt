@@ -181,7 +181,7 @@ fun PlannedRidesScreen(
  * is running, or a legitimate open would pop during its first frame.
  *
  * The host gets an Invite action (#756). The invite runs in this screen's scope rather than the
- * picker's, so closing the picker mid-request cannot cancel it and leave the store busy; the
+ * picker's, so closing the picker mid-request cannot cancel it and lose its outcome; the
  * picker closes once the invite lands, and the new invitees show in the list below as pending.
  *
  * The host also gets Start (#758): [PlannedRideStart], with [onRide] opening the map and

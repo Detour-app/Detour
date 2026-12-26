@@ -120,7 +120,10 @@ object FriendsStore {
             // failure, and unlike a composable-local `mutableStateOf`, `state`
             // here is a singleton other observers may be watching —
             // swallowing this would leave a phantom error banner sitting in
-            // shared state with nothing left to clear it.
+            // shared state with nothing left to clear it. `busy` is the
+            // opposite case: this request set it, so it has to end it here
+            // (#1297) — see [cancelled].
+            _state.update { it.commitIfCurrent(epoch, Auth.sessionEpoch.value, it.cancelled()) }
             throw e
         } catch (e: Exception) {
             val transform: (FriendsState) -> FriendsState = { s -> s.failed(e) }
@@ -259,6 +262,7 @@ object FriendsStore {
         val result = try {
             block()
         } catch (e: CancellationException) {
+            _state.update { it.commitIfCurrent(epoch, Auth.sessionEpoch.value, it.cancelled()) }
             throw e
         } catch (e: Exception) {
             _state.update { it.commitIfCurrent(epoch, Auth.sessionEpoch.value, it.actionFailed(e)) }
@@ -295,6 +299,14 @@ internal fun FriendsState.failed(e: Exception) = copy(busy = false, loadError = 
 
 /** Same, for an action: the list stays as it was. */
 internal fun FriendsState.actionFailed(e: Exception) = copy(busy = false, actionError = failureSentence(e))
+
+/**
+ * The caller's coroutine was cancelled mid-request, usually because the rider left the screen
+ * (#1297). Nothing failed, so no error; but [FriendsState.busy] has to end here, or every
+ * button on the next visit is disabled. The list is kept and made stale: a cancelled action
+ * may still have reached the server, so the next entry must ask.
+ */
+internal fun FriendsState.cancelled() = copy(busy = false, loadedAtMs = expiredStamp(loadedAtMs))
 
 /**
  * [result] if [epoch] still names the session an in-flight action started
