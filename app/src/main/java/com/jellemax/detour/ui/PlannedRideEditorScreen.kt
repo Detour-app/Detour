@@ -79,7 +79,7 @@ import java.util.TimeZone
  * screen does.
  *
  * Back is held while a save runs: leaving would cancel this screen's scope between the request
- * and the store's re-read, and leave [PlannedRidesStore] busy with every action disabled.
+ * and the store's re-read, and the rider would not learn whether the ride was saved.
  *
  * Errors per §5.4: a field's problem is inline under the field; a failed save goes to the app
  * snackbar with Retry, which saves the same draft again on `AppRoot`'s scope and finishes this

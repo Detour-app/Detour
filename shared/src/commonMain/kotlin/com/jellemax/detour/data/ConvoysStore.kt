@@ -92,7 +92,7 @@ object ConvoysStore {
     @Throws(Exception::class)
     suspend fun reload() {
         _state.update { it.starting() }
-        fetchAndCommit(ConvoysState::loaded, ConvoysState::failed)
+        fetchAndCommit(ConvoysState::loaded, ConvoysState::failed, ConvoysState::cancelled)
     }
 
     /** Same fetch and commit as [reload], minus the [starting] that flips
@@ -101,11 +101,11 @@ object ConvoysStore {
      *  screen. See [loadedQuietly] for why that flag specifically must stay
      *  untouched. */
     private suspend fun reloadQuietly() {
-        fetchAndCommit(ConvoysState::loadedQuietly, ConvoysState::failedQuietly)
+        fetchAndCommit(ConvoysState::loadedQuietly, ConvoysState::failedQuietly, ConvoysState::cancelledQuietly)
     }
 
     /** The part [reload] and [reloadQuietly] share: fetch the convoy list
-     *  and commit whichever of [onLoaded]/[onFailed] the attempt earns,
+     *  and commit whichever of [onLoaded]/[onFailed]/[onCancelled] the attempt earns,
      *  under the same session-epoch guard either way. Factored out so the
      *  two reload paths cannot drift on what they load or how they commit
      *  it — the only thing left for a caller to choose is whether
@@ -118,6 +118,7 @@ object ConvoysStore {
     private suspend fun fetchAndCommit(
         onLoaded: (ConvoysState, List<Group>, Long) -> ConvoysState,
         onFailed: (ConvoysState, Exception) -> ConvoysState,
+        onCancelled: (ConvoysState) -> ConvoysState,
     ) {
         val epoch = Auth.sessionEpoch.value
         val apply: (ConvoysState) -> ConvoysState = try {
@@ -125,6 +126,7 @@ object ConvoysStore {
             val transform: (ConvoysState) -> ConvoysState = { s -> onLoaded(s, convoys, nowMs()) }
             transform
         } catch (e: CancellationException) {
+            _state.update { it.commitIfCurrent(epoch, Auth.sessionEpoch.value, onCancelled(it)) }
             throw e
         } catch (e: Exception) {
             val transform: (ConvoysState) -> ConvoysState = { s -> onFailed(s, e) }
@@ -191,6 +193,7 @@ object ConvoysStore {
         val result = try {
             block()
         } catch (e: CancellationException) {
+            _state.update { it.commitIfCurrent(epoch, Auth.sessionEpoch.value, it.cancelled()) }
             throw e
         } catch (e: Exception) {
             // Epoch-guarded for the same reason the commit in [reload] is: a
@@ -275,6 +278,10 @@ internal fun ConvoysState.loaded(convoys: List<Group>, nowMs: Long) =
 
 internal fun ConvoysState.failed(e: Exception) = copy(busy = false, loadError = failureSentence(e))
 
+/** The caller was cancelled mid-request: not busy, no error, list kept but stale. See
+ *  [FriendsState.cancelled]. */
+internal fun ConvoysState.cancelled() = copy(busy = false, loadedAtMs = expiredStamp(loadedAtMs))
+
 internal fun ConvoysState.actionFailed(e: Exception) = copy(busy = false, actionError = failureSentence(e))
 
 /** Same as [loaded], but leaves [ConvoysState.busy] exactly as it found it.
@@ -288,6 +295,10 @@ internal fun ConvoysState.loadedQuietly(convoys: List<Group>, nowMs: Long) =
 /** Same as [failed], but leaves [ConvoysState.busy] exactly as it found it
  *  — see [loadedQuietly] for why. */
 internal fun ConvoysState.failedQuietly(e: Exception) = copy(loadError = failureSentence(e))
+
+/** Nothing to end: a quiet load never set [ConvoysState.busy], so whatever is set belongs to
+ *  another request, and it changed nothing on the server that would make the list stale. */
+internal fun ConvoysState.cancelledQuietly() = this
 
 /** [result] if [epoch] still names the session an in-flight [ConvoysStore.reload]
  *  started under, checked against [currentEpoch] read fresh at commit time —
