@@ -1,8 +1,8 @@
 package com.jellemax.detour.ui
 
-import android.content.Context
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.MaterialTheme
@@ -27,7 +27,7 @@ import com.jellemax.detour.data.TraceStore
 import com.jellemax.detour.data.syncQuietly
 
 @Composable
-internal fun FogSection(context: Context) {
+internal fun ColumnScope.FogSection() {
     val fogRadius by Settings.fogRadiusMeters.collectAsStateWithLifecycle()
     val shareFog by Settings.shareFog.collectAsStateWithLifecycle()
     var confirmReset by remember { mutableStateOf(false) }

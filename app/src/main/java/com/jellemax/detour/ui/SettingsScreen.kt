@@ -133,7 +133,7 @@ fun SettingsSpokeScreen(
                 LeanLoggerSection()
             }
             Destination.SettingsNavigation -> NavigationSpoke()
-            Destination.SettingsFog -> FogSection(context)
+            Destination.SettingsFog -> FogSection()
             Destination.SettingsDisplaysMedia -> {
                 NotificationsSection()
                 ExternalDisplaySection()
