@@ -136,4 +136,15 @@ class RoadTypeTrackerTest {
     fun anEmptyWaysArrayProducesAnEmptyResult() {
         assertEquals(emptyList(), RoadTypeTracker.parseRoadsResponse(jsonObjectOf("""{"ways":[]}""")))
     }
+
+    @Test
+    fun aWayWithoutAHighwayOrAPolylineIsDropped() {
+        val body = jsonObjectOf(
+            """{"ways":[
+                {"id":"1","polyline":[[49.6,6.1],[49.61,6.11]]},
+                {"id":"2","highway":"primary"}
+            ]}""",
+        )
+        assertEquals(emptyList(), RoadTypeTracker.parseRoadsResponse(body))
+    }
 }

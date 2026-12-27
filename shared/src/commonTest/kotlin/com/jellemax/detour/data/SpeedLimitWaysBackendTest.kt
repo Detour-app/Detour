@@ -53,4 +53,16 @@ class SpeedLimitWaysBackendTest {
         assertEquals(2, ways.size)
         assertEquals(setOf(70.0, 50.0), ways.map { it.kmh }.toSet())
     }
+
+    @Test
+    fun aWayWithoutALimitOrAPolylineIsDropped() {
+        val body = jsonObjectOf(
+            """{"ways":[
+                {"id":"1","polyline":[[49.6,6.1],[49.61,6.11]]},
+                {"id":"2","maxSpeedKmh":null,"polyline":[[49.6,6.1],[49.61,6.11]]},
+                {"id":"3","maxSpeedKmh":50}
+            ]}""",
+        )
+        assertEquals(emptyList(), RoadRoulette.parseSpeedLimitsResponse(body))
+    }
 }
