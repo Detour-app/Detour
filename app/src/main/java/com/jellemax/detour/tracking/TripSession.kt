@@ -350,11 +350,9 @@ internal class TripSession(
         // the whole trip. Joins `save` first: updateDrivingStats loads
         // trips.json and no-ops if the trip isn't there yet, and a bare
         // TripStore.save call has no dedup so it can't be used to race ahead.
-        // syncQuietly() runs AFTER the twistiness write, not in saveJob: a
-        // sync response applies via TripStore.replaceRaw (SyncClient.kt),
-        // which overwrites the local trips file wholesale — syncing before
-        // the write would let that response clobber it straight back to the
-        // placeholder on a signed-in device.
+        // syncQuietly() runs AFTER the twistiness write, not in saveJob, so
+        // the upload carries the score. A sync that gets in between uploads
+        // the placeholder; TripStore.replaceRaw then keeps the local score.
         scope.launch {
             save.join()
             val twistiness = runCatching {
