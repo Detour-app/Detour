@@ -196,4 +196,38 @@ class TripStoreTest {
 
         assertSame(server, kept, "replaceRaw writes the server text as is only when nothing was kept")
     }
+
+    // --- withLocalScores: a score worked out after the upload (#1303) -------
+
+    private fun scoredTrip(stats: String) = jsonArrayOf("""[{"startTimeMs":1000,"editedAtMs":5,"drivingStats":$stats}]""")
+
+    @Test
+    fun aLocalScoreFillsInForTheServersZeroAndNothingElseChanges() {
+        val server = scoredTrip("""{"stopCount":3,"twistinessScore":0.0}""")
+
+        val merged = TripStore.withLocalScores(server, scoredTrip("""{"stopCount":9,"twistinessScore":7.5}"""))
+
+        assertEquals(scoredTrip("""{"stopCount":3,"twistinessScore":7.5}"""), merged)
+    }
+
+    @Test
+    fun aLocalScoreFillsInWhenTheServerHasNoStats() {
+        val merged = TripStore.withLocalScores(scoredTrip("null"), scoredTrip("""{"twistinessScore":7.5}"""))
+
+        assertEquals(scoredTrip("""{"twistinessScore":7.5}"""), merged)
+    }
+
+    @Test
+    fun theServersOwnScoreStands() {
+        val server = scoredTrip("""{"twistinessScore":4.0}""")
+
+        assertSame(server, TripStore.withLocalScores(server, scoredTrip("""{"twistinessScore":7.5}""")))
+    }
+
+    @Test
+    fun withNoLocalScoreTheServerArrayItselfIsReturned() {
+        val server = scoredTrip("""{"twistinessScore":0.0}""")
+
+        assertSame(server, TripStore.withLocalScores(server, server), "the server text is written as is only then")
+    }
 }

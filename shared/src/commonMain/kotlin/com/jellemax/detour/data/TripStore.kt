@@ -115,14 +115,29 @@ object TripStore {
      *  span would take later rides' location with it on every sync (#877). */
     internal const val MAX_DELETED_WINDOW_MS = 48L * 60 * 60 * 1000
 
+    /**
+     * Held for the whole of every read-modify-write of the four files above, so
+     * two at once cannot each write a list missing the other's change (#1303).
+     * Plain readers don't take it: a write replaces the file in one rename.
+     *
+     * Not reentrant on iOS, so nothing called under it may take it again.
+     * [TraceStore.removeWindow] and [RiderTotals] stay outside: a service being
+     * destroyed blocks the main thread on [save], which must not wait for a
+     * trace rewrite or a fold of the whole history.
+     */
+    private val writeLock = PlatformLock()
+
     fun save(trip: Trip) {
-        val t = Perf.start()
-        setAsideIfUnreadable()
-        val existing = load()
-        writeAll(listOf(trip) + existing)
-        // Before recordSaved, so the number is this function's own cost — a full
-        // load plus a full re-encode — and not the totals record folded in.
-        Perf.end(t, "TripStore.save") { listOf("trips" to existing.size) }
+        writeLock.withLock {
+            // Under the lock and before recordSaved, so the number is this
+            // function's own cost — a full load plus a full re-encode — without
+            // the wait for another writer or the totals record folded in.
+            val t = Perf.start()
+            setAsideIfUnreadable()
+            val existing = load()
+            writeAll(listOf(trip) + existing)
+            Perf.end(t, "TripStore.save") { listOf("trips" to existing.size) }
+        }
         // After the write, not before: a totals record counting a trip the
         // file does not hold is the one drift the TTL would carry for a day.
         RiderTotals.recordSaved(trip)
@@ -135,10 +150,10 @@ object TripStore {
      * store — can't revert the edit before the server has accepted it. Once the
      * server echoes the same mode back, the override clears itself.
      */
-    fun updateMode(startTimeMs: Long, mode: TravelMode) {
+    fun updateMode(startTimeMs: Long, mode: TravelMode) = writeLock.withLock {
         setAsideIfUnreadable()
         val trips = load()
-        if (trips.none { it.startTimeMs == startTimeMs }) return
+        if (trips.none { it.startTimeMs == startTimeMs }) return@withLock
         val overrides = modeOverrides()
         overrides[startTimeMs] = mode.name
         writeModeOverrides(overrides)
@@ -160,10 +175,10 @@ object TripStore {
      * duplicate entry with the same startTimeMs rather than update the existing
      * one.
      */
-    fun updateDrivingStats(startTimeMs: Long, drivingStats: DrivingStats) {
+    fun updateDrivingStats(startTimeMs: Long, drivingStats: DrivingStats) = writeLock.withLock {
         setAsideIfUnreadable()
         val trips = load()
-        if (trips.none { it.startTimeMs == startTimeMs }) return
+        if (trips.none { it.startTimeMs == startTimeMs }) return@withLock
         writeAll(trips.map { if (it.startTimeMs == startTimeMs) it.copy(drivingStats = drivingStats) else it })
     }
 
@@ -182,15 +197,18 @@ object TripStore {
      * records no window: that span would cut every later ride out of the file.
      */
     fun delete(startTimeMs: Long) {
-        setAsideIfUnreadable()
-        val trips = load()
-        val trip = trips.firstOrNull { it.startTimeMs == startTimeMs }
-        val window = trip?.takeIf { isPlausibleRide(it.startTimeMs, it.endTimeMs) }
-        if (window != null) writeDeletedWindows(deletedWindows() + (window.startTimeMs to window.endTimeMs))
-        val tombstones = tombstones()
-        tombstones.add(startTimeMs)
-        writeTombstones(tombstones)
-        writeAll(trips.filterNot { it.startTimeMs == startTimeMs })
+        val window = writeLock.withLock {
+            setAsideIfUnreadable()
+            val trips = load()
+            val trip = trips.firstOrNull { it.startTimeMs == startTimeMs }
+            val window = trip?.takeIf { isPlausibleRide(it.startTimeMs, it.endTimeMs) }
+            if (window != null) writeDeletedWindows(deletedWindows() + (window.startTimeMs to window.endTimeMs))
+            val tombstones = tombstones()
+            tombstones.add(startTimeMs)
+            writeTombstones(tombstones)
+            writeAll(trips.filterNot { it.startTimeMs == startTimeMs })
+            window
+        }
         window?.let { TraceStore.removeWindow(it.startTimeMs, it.endTimeMs) }
         // The removed trip may have held the top speed, the longest ride or
         // the deepest lean, and a maximum cannot be walked backwards from the
@@ -369,7 +387,7 @@ object TripStore {
     /** Fold rides deleted on another device into this one's tombstones (#778),
      *  so [replaceRaw] drops this device's copy and the next sync stops
      *  uploading it. Rewrites the file only when something is new. */
-    fun addTombstones(startTimes: Collection<Long>) {
+    fun addTombstones(startTimes: Collection<Long>) = writeLock.withLock {
         val tombstones = tombstones()
         if (tombstones.addAll(startTimes)) writeTombstones(tombstones)
     }
@@ -383,26 +401,34 @@ object TripStore {
      * genuine later change. See [mergeServerTrips].
      *
      * A trip saved here after the upload was read ([uploadedStarts]) is kept:
-     * the server has not seen it, so its copy cannot carry it (#693).
+     * the server has not seen it, so its copy cannot carry it (#693). So is a
+     * twistiness score worked out after it: see [withLocalScores].
      */
     fun replaceRaw(json: String, uploadedStarts: Set<Long>) {
         val t = Perf.start()
         val server = jsonArrayOf(json) // validate before overwriting
+        val (trips, length) = writeLock.withLock { writeMerged(json, server, uploadedStarts) }
+        Perf.end(t, "TripStore.replaceRaw") { listOf("trips" to trips, "bytes" to length) }
+        // The merge is the server's union against ours: trips can arrive and
+        // trips can vanish, so no increment is even definable from here.
+        RiderTotals.invalidate()
+    }
+
+    /** [replaceRaw]'s merge and write, for a caller holding [writeLock]. [server]
+     *  is [json] parsed. Returns how many trips and characters it wrote. */
+    private fun writeMerged(json: String, server: JsonArray, uploadedStarts: Set<Long>): Pair<Int, Int> {
         // An unreadable local file has nothing to keep, and must not stop the
         // server's copy replacing it.
         val local = runCatching { jsonArrayOf(rawJson()) }.getOrDefault(JsonArrayEmpty)
-        val incoming = withUnsynced(server, uploadedStarts, local)
+        val incoming = withLocalScores(withUnsynced(server, uploadedStarts, local), local)
         val tombstones = tombstones()
         val overrides = modeOverrides()
         if (tombstones.isEmpty() && overrides.isEmpty()) {
-            // Same instance when nothing was kept: write the server's text as is
-            // rather than re-encoding the whole history.
-            accountFile(FILE_NAME).writeText(if (incoming === server) json else incoming.string())
-            RiderTotals.invalidate()
-            Perf.end(t, "TripStore.replaceRaw") {
-                listOf("trips" to incoming.objects().count(), "bytes" to json.length)
-            }
-            return
+            // Same instance when nothing local was kept: write the server's text
+            // as is rather than re-encoding the whole history.
+            val text = if (incoming === server) json else incoming.string()
+            accountFile(FILE_NAME).writeText(text)
+            return incoming.objects().size to text.length
         }
         val localEditedAtMs =
             if (overrides.isEmpty()) emptyMap() else load().associate { it.startTimeMs to it.editedAtMs }
@@ -411,13 +437,7 @@ object TripStore {
         if (overrides.size != overrideCount) writeModeOverrides(overrides)
         val text = kept.string()
         accountFile(FILE_NAME).writeText(text)
-        Perf.end(t, "TripStore.replaceRaw") {
-            listOf("trips" to kept.size, "bytes" to text.length)
-        }
-        // The merge is the server's union against ours: trips can arrive and
-        // trips can vanish, so no increment is even definable from here. Both
-        // exits invalidate.
-        RiderTotals.invalidate()
+        return kept.size to text.length
     }
 
     /** [server] with each [local] trip that was neither uploaded
@@ -431,6 +451,33 @@ object TripStore {
         }
         return if (unsynced.isEmpty()) server else JsonArray(unsynced + server)
     }
+
+    /**
+     * [incoming] with this device's twistiness score on each trip the server
+     * holds without one; [incoming] itself when there is none. The score is worked
+     * out after the ride is saved ([updateDrivingStats]), so a sync in between
+     * uploads a 0, and its answer would reset the score for good (#1303).
+     *
+     * `editedAtMs` stays as it is: a score must not beat a vehicle change made on
+     * another device. The server takes a tie, so the next upload carries it.
+     */
+    internal fun withLocalScores(incoming: JsonArray, local: JsonArray): JsonArray {
+        val scores = local.objects()
+            .associate { it.optLong("startTimeMs") to twistinessOf(it) }
+            .filterValues { it > 0.0 }
+        var changed = false
+        val scored = incoming.map { trip ->
+            val score = (trip as? JsonObject)?.let { scores[it.optLong("startTimeMs")] }
+            if (score == null || twistinessOf(trip) > 0.0) return@map trip
+            changed = true
+            val stats = trip.optObject("drivingStats").orEmpty() + ("twistinessScore" to JsonPrimitive(score))
+            JsonObject(trip + ("drivingStats" to JsonObject(stats)))
+        }
+        return if (changed) JsonArray(scored) else incoming
+    }
+
+    private fun twistinessOf(trip: JsonObject): Double =
+        trip.optObject("drivingStats")?.optDouble("twistinessScore", 0.0) ?: 0.0
 
     /**
      * The merge [replaceRaw] stores: [incoming] minus [tombstones], with each

@@ -1368,11 +1368,11 @@ class TripTrackingService : Service() {
         if (saveJob != null) {
             kotlinx.coroutines.runBlocking { saveJob.join() }
             // endTrip's own syncQuietly() rides on the unawaited twistiness
-            // coroutine, which serviceScope.cancel() below kills mid-compute —
-            // so push the just-saved trip here instead. syncQuietly() runs on
-            // its own scope and returns immediately; the placeholder
-            // twistinessScore it carries is the same value that coroutine's
-            // loss leaves on this device anyway.
+            // coroutine. serviceScope.cancel() below stops that only before it
+            // resumes from joining the save; later it has no suspension point and
+            // normally finishes. Push the trip here in case it doesn't: this has
+            // its own scope and returns at once, and TripStore.replaceRaw keeps a
+            // local score over the placeholder this may upload.
             SyncClient.syncQuietly()
         }
         serviceScope.cancel()  // kills circleSyncLoop — only now does the worker take the tick back
