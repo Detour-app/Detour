@@ -107,4 +107,16 @@ class GeocoderRowDetailTest {
         assertEquals("Place de la Station 1, 5000 Namur", rows[1].secondary)
         assertEquals(PlaceKind.PLACE, rows[2].kind)
     }
+
+    @Test
+    fun aFeatureWithoutAPositionPropertiesOrALabelIsDropped() {
+        val rows = Geocoder.parse(answer(
+            """{"properties":{"name":"No position"}}""",
+            """{"geometry":{"coordinates":[3.7,51.0]}}""",
+            feature(3.7, 51.0, "osm_key" to "natural"),
+            feature(4.867, 50.465, "name" to "Namur"),
+        ))
+
+        assertEquals(listOf("Namur"), rows.map { it.name })
+    }
 }

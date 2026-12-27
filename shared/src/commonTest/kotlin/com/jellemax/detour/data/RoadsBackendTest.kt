@@ -75,4 +75,25 @@ class RoadsBackendTest {
         val ways = RoadRoulette.parseRoadsResponse(body, carRegex)
         assertEquals(2, ways.size)
     }
+
+    @Test
+    fun aWayWithoutAHighwayOrAPolylineIsDropped() {
+        val body = jsonObjectOf(
+            """{"ways":[
+                {"id":"1","polyline":[[49.6,6.1],[49.61,6.11]]},
+                {"id":"2","highway":" ","polyline":[[49.6,6.1],[49.61,6.11]]},
+                {"id":"3","highway":"primary"}
+            ]}""",
+        )
+        // A regex that matches anything, so only the blank check can drop the first two.
+        assertEquals(emptyList(), RoadRoulette.parseRoadsResponse(body, ".*"))
+    }
+
+    @Test
+    fun everyPointGetsAZeroNodeId() {
+        val body = jsonObjectOf(
+            """{"ways":[{"id":"1","highway":"primary","polyline":[[49.6,6.1],[49.61,6.11],[49.62,6.12]]}]}""",
+        )
+        assertEquals(listOf(0L, 0L, 0L), RoadRoulette.parseRoadsResponse(body, carRegex).single().nodes)
+    }
 }

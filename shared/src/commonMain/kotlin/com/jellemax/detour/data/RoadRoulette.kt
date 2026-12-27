@@ -252,15 +252,13 @@ object RoadRoulette {
      *  treats that as "no junction here" rather than crashing. */
     internal fun parseRoadsResponse(body: JsonObject, highwayRegex: String): List<OverpassWay> {
         val regex = Regex(highwayRegex)
-        val ways = ArrayList<OverpassWay>()
-        for (el in (body.optArray("ways") ?: JsonArrayEmpty).objects()) {
-            val tag = el.optString("highway").takeIf { it.isNotBlank() } ?: continue
-            if (!regex.matches(tag)) continue
-            val polyline = el.optArray("polyline") ?: continue
-            val pts = polyline.arrays().map { LatLon(it.optDouble(0), it.optDouble(1)) }
-            if (pts.size >= 2) ways.add(OverpassWay(List(pts.size) { 0L }, pts))
-        }
-        return ways
+        return (body.optArray("ways") ?: JsonArrayEmpty).objects().mapNotNull { roadWay(it, regex) }
+    }
+
+    private fun roadWay(el: JsonObject, regex: Regex): OverpassWay? {
+        val tag = el.optString("highway")
+        if (tag.isBlank() || !regex.matches(tag)) return null
+        return el.optPolyline()?.let { pts -> OverpassWay(List(pts.size) { 0L }, pts) }
     }
 
     /** Road classes a car/moto can legally be on; excludes the footways,
@@ -344,15 +342,12 @@ object RoadRoulette {
 
     /** [speedLimitWaysViaBackend]'s pure half. internal, not private, so commonTest can feed it
      *  canned response bodies — [speedLimitWaysViaBackend] itself needs a live backend. */
-    internal fun parseSpeedLimitsResponse(body: JsonObject): List<SpeedLimitWay> {
-        val ways = ArrayList<SpeedLimitWay>()
-        for (el in (body.optArray("ways") ?: JsonArrayEmpty).objects()) {
-            val kmh = el.optDouble("maxSpeedKmh").takeIf { !it.isNaN() } ?: continue
-            val polyline = el.optArray("polyline") ?: continue
-            val pts = polyline.arrays().map { LatLon(it.optDouble(0), it.optDouble(1)) }
-            if (pts.size >= 2) ways.add(SpeedLimitWay(kmh, pts))
-        }
-        return ways
+    internal fun parseSpeedLimitsResponse(body: JsonObject): List<SpeedLimitWay> =
+        (body.optArray("ways") ?: JsonArrayEmpty).objects().mapNotNull(::speedLimitWay)
+
+    private fun speedLimitWay(el: JsonObject): SpeedLimitWay? {
+        val kmh = el.optDouble("maxSpeedKmh").takeIf { !it.isNaN() } ?: return null
+        return el.optPolyline()?.let { pts -> SpeedLimitWay(kmh, pts) }
     }
 
     /**

@@ -5,11 +5,10 @@ import com.jellemax.detour.data.JsonArrayEmpty
 import com.jellemax.detour.data.LatLon
 import com.jellemax.detour.data.RoadRoulette
 import com.jellemax.detour.data.RoutingServer
-import com.jellemax.detour.data.arrays
 import com.jellemax.detour.data.jsonObjectOf
 import com.jellemax.detour.data.objects
 import com.jellemax.detour.data.optArray
-import com.jellemax.detour.data.optDouble
+import com.jellemax.detour.data.optPolyline
 import com.jellemax.detour.data.optString
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.JsonObject
@@ -106,16 +105,13 @@ object RoadTypeTracker {
      *  `RoadRoulette.parseRoadsResponse` (spin's own parse of the same endpoint), this consumer
      *  wants every drivable class, not a mode-specific subset — and bucketed through
      *  [HighwayClass.of]. A tag that bucket doesn't recognise is dropped. */
-    internal fun parseRoadsResponse(body: JsonObject): List<ClassifiedWay> {
-        val ways = ArrayList<ClassifiedWay>()
-        for (el in (body.optArray("ways") ?: JsonArrayEmpty).objects()) {
-            val tag = el.optString("highway").takeIf { it.isNotBlank() } ?: continue
-            val cls = HighwayClass.of(tag) ?: continue
-            val polyline = el.optArray("polyline") ?: continue
-            val pts = polyline.arrays().map { LatLon(it.optDouble(0), it.optDouble(1)) }
-            if (pts.size >= 2) ways.add(ClassifiedWay(cls, pts))
-        }
-        return ways
+    internal fun parseRoadsResponse(body: JsonObject): List<ClassifiedWay> =
+        (body.optArray("ways") ?: JsonArrayEmpty).objects().mapNotNull(::classifiedWay)
+
+    private fun classifiedWay(el: JsonObject): ClassifiedWay? {
+        val tag = el.optString("highway").takeIf { it.isNotBlank() } ?: return null
+        val cls = HighwayClass.of(tag) ?: return null
+        return el.optPolyline()?.let { pts -> ClassifiedWay(cls, pts) }
     }
 
     /** A **null** [ways] is a failed fetch: keep everything as-is but count the failure,
