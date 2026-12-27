@@ -101,4 +101,24 @@ class LineFileTest {
     fun aMissingFileHasNoLines() {
         assertEquals(emptyList(), FakeFileSystem().readLines(traces))
     }
+
+    @Test
+    fun readingUpToALengthStopsBeforeWhatWasAppendedAfterIt() {
+        val fs = FakeFileSystem()
+        fs.writeAtomically(traces, "a\nb\nc\n")
+        assertEquals(listOf("a", "b"), fs.readLines(traces, byteCount = 4))
+        assertEquals(emptyList(), fs.readLines(traces, byteCount = 0))
+    }
+
+    @Test
+    fun onlyTheBytesPastTheOffsetAreCopiedToTheEnd() {
+        val fs = FakeFileSystem()
+        val copy = dir / "copy"
+        fs.writeAtomically(traces, "a\nb\n")
+        fs.writeAtomically(copy, "x\n")
+        fs.appendTail(from = traces, offset = 4, to = copy)
+        assertEquals("x\n", fs.textAt(copy))
+        fs.appendTail(from = traces, offset = 2, to = copy)
+        assertEquals("x\nb\n", fs.textAt(copy))
+    }
 }
