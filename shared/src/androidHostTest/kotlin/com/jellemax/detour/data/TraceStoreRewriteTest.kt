@@ -170,6 +170,31 @@ class TraceStoreRewriteTest {
     }
 
     @Test
+    fun anAccountSwitchWhileARewriteIsQueuedDoesNotMoveTracesToTheNextRider() {
+        givenTrace(line(1, 2), line(5, 6))
+        val firstRiders = accountFile("traces.jsonl")
+        val queued = thread(start = false, isDaemon = true) {
+            TraceStore.replaceLines(listOf(line(5, 6), line(20, 21)), setOf(line(5, 6)))
+        }
+
+        during(
+            Interrupted {
+                queued.start()
+                val deadline = System.nanoTime() + 4_000_000_000L
+                while (queued.state != Thread.State.WAITING && System.nanoTime() < deadline) Thread.sleep(1)
+                assertEquals(Thread.State.WAITING, queued.state, "the second rewrite never queued behind the first")
+                AccountScope.set("0123456789abcdef")
+            },
+        ) { TraceStore.removeWindow(1, 2) }
+        queued.join(5_000)
+
+        assertFalse(queued.isAlive, "the queued rewrite never finished")
+        assertEquals("0123456789abcdef", AccountScope.current(), "the account was not switched while it waited")
+        assertFalse(accountFile("traces.jsonl").exists(), "one rider's traces were written to another's folder (#73)")
+        assertEquals(listOf(line(5, 6), line(20, 21)), firstRiders.readLines())
+    }
+
+    @Test
     fun aTornLineIsStillClearedFromDisk() {
         givenTrace(line(1, 2), "\u0000\u0000,50.0,null]]", line(5, 6))
 

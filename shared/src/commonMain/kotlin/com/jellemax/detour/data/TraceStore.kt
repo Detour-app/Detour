@@ -250,24 +250,27 @@ object TraceStore {
      * wins: the rewrite is dropped, since its lines are the ones just cleared.
      * So is one whose file shrank, because its folder was moved or deleted.
      *
-     * The path is resolved once, so a session change halfway cannot send one
-     * rider's traces to another's folder (#73).
+     * The path is resolved once, before waiting for another rewrite, so a session
+     * change halfway or in the queue cannot send one rider's traces to another's
+     * folder (#73).
      */
-    private fun rewrite(change: (List<String>) -> List<String>?) = rewriteLock.withLock {
+    private fun rewrite(change: (List<String>) -> List<String>?) {
         val file = accountFile(FILE_NAME)
-        val (length, clearsAtStart) = fileLock.withLock { fileSystem.sizeOrZero(file) to clears }
-        val lines = change(wellFormed(fileSystem.readLines(file, length))) ?: return@withLock
-        var landed = false
-        fileSystem.writeLinesAtomically(file, lines, land = { tmp ->
-            fileLock.withLock {
-                if (clears == clearsAtStart && fileSystem.sizeOrZero(file) >= length) {
-                    fileSystem.appendTail(from = file, offset = length, to = tmp)
-                    fileSystem.atomicMove(tmp, file)
-                    landed = true
+        rewriteLock.withLock {
+            val (length, clearsAtStart) = fileLock.withLock { fileSystem.sizeOrZero(file) to clears }
+            val lines = change(wellFormed(fileSystem.readLines(file, length))) ?: return@withLock
+            var landed = false
+            fileSystem.writeLinesAtomically(file, lines, land = { tmp ->
+                fileLock.withLock {
+                    if (clears == clearsAtStart && fileSystem.sizeOrZero(file) >= length) {
+                        fileSystem.appendTail(from = file, offset = length, to = tmp)
+                        fileSystem.atomicMove(tmp, file)
+                        landed = true
+                    }
                 }
-            }
-        })
-        if (landed) _version.update { it + 1 }
+            })
+            if (landed) _version.update { it + 1 }
+        }
     }
 
     /** [lines] with the points in [fromMs]..[toMs] cut out. A line with no
