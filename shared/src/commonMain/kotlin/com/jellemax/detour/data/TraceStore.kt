@@ -4,6 +4,7 @@ import kotlin.concurrent.Volatile
 
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -53,7 +54,7 @@ object TraceStore {
     fun reset() {
         cache = null
         pointsCache = null
-        _version.value++
+        _version.update { it + 1 }
     }
 
     /**
@@ -111,7 +112,7 @@ object TraceStore {
         if (trace.size < 2) return
         val line = encodeLine(trace) + "\n"
         fileLock.withLock { accountFile(FILE_NAME).appendText(line) }
-        _version.value++
+        _version.update { it + 1 }
     }
 
     /** One stored line: `[lat, lon, timeMs, speedKmh, leanDeg|null]` per point.
@@ -266,7 +267,7 @@ object TraceStore {
                 }
             }
         })
-        if (landed) _version.value++
+        if (landed) _version.update { it + 1 }
     }
 
     /** [lines] with the points in [fromMs]..[toMs] cut out. A line with no
@@ -298,7 +299,7 @@ object TraceStore {
             accountFile(FILE_NAME).deleteIfExists()
             clears++
         }
-        _version.value++
+        _version.update { it + 1 }
     }
 
     /** Raw JSONL lines, for server sync, minus any line [wellFormed] drops. */
