@@ -128,8 +128,9 @@ actual val fileSystem: FileSystem get() = FileSystem.SYSTEM
 
 /**
  * An [NSLock]. Not recursive — NSRecursiveLock would be — which is fine:
- * [PlatformLock] promises no reentrancy and the one caller does not recurse
- * (`migrateGroup` reaches only `prefs`, `securePrefs` and `groupHasPlaintext`).
+ * [PlatformLock] promises no reentrancy and no caller recurses (`migrateGroup`
+ * reaches only `prefs`, `securePrefs` and `groupHasPlaintext`; [TraceStore] nests
+ * two different locks, always in the same order).
  *
  * `withLock` is written out rather than borrowed from an extension because
  * Kotlin/Native has no `Lock.withLock` for `NSLocking`.

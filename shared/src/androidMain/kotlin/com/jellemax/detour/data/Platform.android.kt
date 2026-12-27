@@ -64,7 +64,11 @@ internal var filesDirForTest: Path? = null
 
 actual fun appFilesDir(): Path = filesDirForTest ?: requireContext().filesDir.absolutePath.toPath()
 
-actual val fileSystem: FileSystem get() = FileSystem.SYSTEM
+/** Wraps the real file system for a host test, so it can act at a chosen step of a store's
+ *  write. `internal` and unused by the app, like [filesDirForTest]. */
+internal var fileSystemForTest: FileSystem? = null
+
+actual val fileSystem: FileSystem get() = fileSystemForTest ?: FileSystem.SYSTEM
 
 /** A [ReentrantLock]. Reentrancy is not part of [PlatformLock]'s contract and
  *  nothing relies on it; it is simply what the JDK's own `Lock` gives. */

@@ -92,9 +92,25 @@ object TraceStore {
     @Volatile
     private var cache: Cache? = null
 
+    /** Held for a whole [rewrite], so two of them cannot each rename a file
+     *  built from the same old one. Taken before [fileLock], never after. */
+    private val rewriteLock = PlatformLock()
+
+    /**
+     * Held for every change to the file itself: an [append], a [clear], and the
+     * two short ends of a [rewrite]. The main thread takes it on every flush of
+     * a ride, so nothing that grows with the history may run under it (#1302).
+     */
+    private val fileLock = PlatformLock()
+
+    /** How often the file was cleared, so a [rewrite] can tell that its lines
+     *  are no longer wanted. Guarded by [fileLock]. */
+    private var clears = 0
+
     fun append(trace: List<TracePoint>) {
         if (trace.size < 2) return
-        accountFile(FILE_NAME).appendText(encodeLine(trace) + "\n")
+        val line = encodeLine(trace) + "\n"
+        fileLock.withLock { accountFile(FILE_NAME).appendText(line) }
         _version.value++
     }
 
@@ -217,16 +233,40 @@ object TraceStore {
      * straddle the window: its points either side are kept as separate lines.
      *
      * The bumped [version] is what makes the fog and [Coverage] drop the removed
-     * points; both are keyed on it. Same re-read-then-write shape as
-     * [replaceLines], with the same narrow window against [append].
+     * points; both are keyed on it.
      */
     fun removeWindow(fromMs: Long, toMs: Long) {
-        val current = rawLines()
-        val kept = withoutWindow(current, fromMs, toMs)
-        if (kept == current) return
+        rewrite { current -> withoutWindow(current, fromMs, toMs).takeIf { it != current } }
+    }
+
+    /**
+     * Replace the stored lines with what [change] makes of them; null leaves the
+     * file alone.
+     *
+     * A ride can [append] at any point in here. The file only ever grows at its
+     * end, so its length up front marks what [change] gets to see, and whatever
+     * lies past that is copied over just before the rename (#1302). A [clear]
+     * wins: the rewrite is dropped, since its lines are the ones just cleared.
+     * So is one whose file shrank, because its folder was moved or deleted.
+     *
+     * The path is resolved once, so a session change halfway cannot send one
+     * rider's traces to another's folder (#73).
+     */
+    private fun rewrite(change: (List<String>) -> List<String>?) = rewriteLock.withLock {
         val file = accountFile(FILE_NAME)
-        if (kept.isEmpty()) file.writeText("") else file.writeLines(kept)
-        _version.value++
+        val (length, clearsAtStart) = fileLock.withLock { fileSystem.sizeOrZero(file) to clears }
+        val lines = change(wellFormed(fileSystem.readLines(file, length))) ?: return@withLock
+        var landed = false
+        fileSystem.writeLinesAtomically(file, lines, land = { tmp ->
+            fileLock.withLock {
+                if (clears == clearsAtStart && fileSystem.sizeOrZero(file) >= length) {
+                    fileSystem.appendTail(from = file, offset = length, to = tmp)
+                    fileSystem.atomicMove(tmp, file)
+                    landed = true
+                }
+            }
+        })
+        if (landed) _version.value++
     }
 
     /** [lines] with the points in [fromMs]..[toMs] cut out. A line with no
@@ -251,8 +291,13 @@ object TraceStore {
         runs.filter { it.size >= 2 }.map { encodeLine(it) }
     }
 
+    /** Called from the UI thread, so it does not wait for a running [rewrite]
+     *  but makes it give up. */
     fun clear() {
-        accountFile(FILE_NAME).deleteIfExists()
+        fileLock.withLock {
+            accountFile(FILE_NAME).deleteIfExists()
+            clears++
+        }
         _version.value++
     }
 
@@ -268,7 +313,7 @@ object TraceStore {
      *
      * NULs are stripped first, which recovers a whole line that landed after
      * the padding. What is still not an array is dropped; the local readers
-     * already skip it, so no drawn point goes with it. [replaceLines] reads
+     * already skip it, so no drawn point goes with it. [rewrite] reads
      * through here too, so the first sync that succeeds also clears it from disk.
      *
      * kotlinx parses a bare word such as `[a]` into an unquoted literal even
@@ -302,15 +347,13 @@ object TraceStore {
      * with the server's copy alone dropped a line flushed in between, which the
      * server never received either (#693).
      *
-     * The file is re-read here, with no suspension before the write, so the
-     * window shrinks from the round trip to this write. [append] takes no lock,
-     * so it is narrower, not gone.
+     * The file is re-read here for the lines stored during the round trip;
+     * [rewrite] covers the ones appended after that.
      */
     fun replaceLines(lines: List<String>, uploaded: Set<String>) {
         val t = Perf.start()
-        val kept = withUnsynced(lines, uploaded, rawLines())
-        accountFile(FILE_NAME).writeLines(kept)
-        _version.value++
+        var kept = emptyList<String>()
+        rewrite { current -> withUnsynced(lines, uploaded, current).also { kept = it } }
         Perf.end(t, "TraceStore.replaceLines") {
             listOf("segments" to kept.size, "bytes" to kept.sumOf { it.length + 1 })
         }
