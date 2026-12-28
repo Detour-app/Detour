@@ -241,7 +241,7 @@ internal class RoutePreviewScreen(
         val strip = readyStrip()
         // Below car API 7 there is no map-backed variant; the pane is the whole
         // screen, and carries the strip itself.
-        if (carContext.carAppApiLevel < CarAppApiLevels.LEVEL_7) {
+        if (!hasMap()) {
             strip?.let { content.setActionStrip(it) }
             return content.build()
         }
@@ -250,6 +250,8 @@ internal class RoutePreviewScreen(
             .apply { strip?.let { setActionStrip(it) } }
             .build()
     }
+
+    private fun hasMap() = carContext.carAppApiLevel >= CarAppApiLevels.LEVEL_7
 
     private fun pane(): Pane {
         val pane = Pane.Builder()
@@ -266,6 +268,9 @@ internal class RoutePreviewScreen(
                         start(state.trip, if (target == CarDestination.Demo) NavDrive.DEMO else NavDrive.REAL)
                     },
                 )
+                if (offersTestDrive() && !hasMap()) {
+                    pane.addAction(action(R.string.car_test_drive) { start(state.trip, NavDrive.TEST) })
+                }
             }
             is CarRouteState.Failed -> {
                 row.addText(carContext.getString(problemText(state.problem)))
@@ -278,19 +283,26 @@ internal class RoutePreviewScreen(
     /**
      * What else a ready route offers. On the map rather than in the pane: two
      * pane buttons share its width, and "Start navigation" then no longer fits
-     * on a small screen.
+     * on a small screen. Without a map the pane has the whole screen and its
+     * strip takes one titled action at most (the host library throws on two),
+     * so there the test drive is a pane button.
      */
     private fun readyStrip(): ActionStrip? {
         val trip = (plan.state.value as? CarRouteState.Ready)?.trip ?: return null
         val actions = listOfNotNull(
-            // The demo is a test drive already.
-            if (target == CarDestination.Demo) null
-            else stripAction(R.string.car_test_drive) { start(trip, NavDrive.TEST) },
+            if (offersTestDrive() && hasMap()) {
+                stripAction(R.string.car_test_drive) { start(trip, NavDrive.TEST) }
+            } else {
+                null
+            },
             if (target is CarDestination.Spin) stripAction(R.string.car_spin_again) { retry() } else null,
         )
         if (actions.isEmpty()) return null
         return ActionStrip.Builder().apply { actions.forEach { addAction(it) } }.build()
     }
+
+    /** The demo is a test drive already. */
+    private fun offersTestDrive() = target != CarDestination.Demo
 
     private fun stripAction(@StringRes title: Int, onClick: () -> Unit): Action =
         Action.Builder()
