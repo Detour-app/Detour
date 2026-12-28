@@ -43,8 +43,8 @@ analytics, no advertising, no crash reporting and no third-party trackers. Your
 trips, traces and explored area are stored in the app's private storage on your
 device. Nothing is uploaded anywhere unless you deliberately configure a sync
 server, and that server is one you run or choose — with three exceptions: the
-Google Play build asks a routing server run by the developer for its routes,
-which needs your start and destination (see <a href="#routing">Routing</a>); if
+Google Play build asks a routing server run by the developer what it supports
+each time it starts, and for its routes, which needs your start and destination (see <a href="#routing">Routing</a>); if
 Android's own backup is on for your phone, it copies your trips and traces to
 your Google account (see <a href="#backup">Android backup</a>); and the
 published builds register with Google's push service when they start, which sends
@@ -118,7 +118,9 @@ is listed below is sent:</p>
       road spin, and when a route is recalculated on the way, your start and
       destination coordinates (and on the move your direction of travel) are
       sent to a GraphHopper routing server. The Google Play build comes with
-      <code>detour.jellemax.be</code>, run by the developer of Detour. The
+      <code>detour.jellemax.be</code>, run by the developer of Detour. It also
+      asks that server which routing options it supports each time the app
+      starts; that request holds no location. The
       requests hold no account or device identifier. Like any web server it
       sees your IP address, and requests can appear in its technical logs.
       They are used only to answer the request and keep the server running.

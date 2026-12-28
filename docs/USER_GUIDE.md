@@ -609,7 +609,7 @@ Apple Developer account, which no CI trick removes.
 Even without a sync server, a few features talk to the network by design:
 a routing server gets the start and destination of each route you ask for. In
 the Google Play build that is the developer's `detour.jellemax.be` until you set
-your own; the APK from GitHub has none until you do.
+your own, which it also asks at each start what it supports; the APK from GitHub has none until you do.
 Beyond that,
 your configured Detour server sees the spin center and radius you choose,
 OpenFreeMap's tiles see your current map viewport, and address/place search sends your query (and an

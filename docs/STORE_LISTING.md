@@ -127,9 +127,10 @@ position, so they are safe to publish as-is.
 
 The Play build sends start and destination coordinates to the developer's routing
 server whenever the user asks for a route or a road spin
-([privacy policy](privacy.html#routing)). There is no default sync server; any
-sync target is one the user configures. What it sends off the device on its own,
-unasked, is Firebase Cloud Messaging's
+([privacy policy](privacy.html#routing)). At app start it also asks that server which
+routing options it supports (`/info`), with no location or identifier. There is no default sync server; any
+sync target is one the user configures. The only identifiers it sends off the device on
+its own, unasked, are Firebase Cloud Messaging's
 installation ID and push token, to Google, at app start
 ([privacy policy](privacy.html#push), [PUSH.md](PUSH.md)). Play counts data an
 SDK sends as collected by the app, so the answer is **yes**, with this table:

@@ -99,7 +99,10 @@ internal class RoutePreviewScreen(
         lifecycleScope.launch {
             lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 TripTrackingService.lastFix.collect { fix ->
-                    if (fix == null || target == CarDestination.Demo) return@collect
+                    if (fix == null) return@collect
+                    // No limit: nothing here tracks it, and the last screen's would go stale.
+                    renderer.updateHud(fix.speedMps * 3.6, limitKmh = null)
+                    if (target == CarDestination.Demo) return@collect
                     val pos = LatLon(fix.lat, fix.lon)
                     renderer.follow(pos, fix.bearingDeg, fix.speedMps, zoomFrom(pos), fix.elapsedRealtimeMs)
                 }
