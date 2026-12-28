@@ -14,14 +14,9 @@ import com.google.android.gms.location.LocationServices
 import com.jellemax.detour.R
 import com.jellemax.detour.data.GeocodeResult
 import com.jellemax.detour.data.LatLon
+import com.jellemax.detour.data.NetworkFailureException
 import com.jellemax.detour.data.RecentSearchStore
-import com.jellemax.detour.data.RoutingClient
-import com.jellemax.detour.data.RoutingServer
 import com.jellemax.detour.data.SavedPlaces
-import com.jellemax.detour.data.Settings
-import com.jellemax.detour.data.TravelMode
-import com.jellemax.detour.map.startHeading
-import com.jellemax.detour.presentation.failureText
 import com.jellemax.detour.presentation.SearchSession
 import com.jellemax.detour.tracking.TripTrackingService
 import com.jellemax.detour.tracking.hasLocationPermission
@@ -29,31 +24,25 @@ import com.jellemax.detour.ui.androidSearchSession
 import com.jellemax.detour.ui.labelRes
 import com.jellemax.detour.ui.searchResultDetail
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * Pick a destination by name from the car screen, or hand off to
- * [SpinScreen]'s roulette instead. Same Photon backend as the phone's search,
- * and the same [RecentSearchStore] — so a place searched on the phone is one
- * tap away here, which matters when typing on a head unit is the slowest
- * thing in the car. The search itself is the phone's too: the shared
+ * Pick a destination by name from the car screen. Same Photon backend as the
+ * phone's search, and the same [RecentSearchStore] — so a place searched on the
+ * phone is one tap away here, which matters when typing on a head unit is the
+ * slowest thing in the car. The search itself is the phone's too: the shared
  * [SearchSession] (#1005), so its floor, debounce, bias and recents merge
  * match the map's search island.
  *
- * This is also where Spin lives now — as the first row, before any recents —
- * rather than as a second, title-bearing action strip button crowding the map
- * screen. One door into "pick a destination", typed or spun, is the layout
- * Google's Auto App Quality review expected.
+ * A pick opens [RoutePreviewScreen], which owns the route and everything that
+ * can go wrong with it.
  */
 class SearchScreen(
     carContext: CarContext,
     private val renderer: CarMapRenderer,
-    /** Runs [SpinScreen]'s spin and pops back to it to show the pick. Owned by
-     *  that screen, not duplicated here, since it already holds the location,
-     *  radius and preview state a spin needs. */
-    private val onSpin: () -> Unit,
     /** What a navigation intent asked for, searched on arrival. */
     initialQuery: String = "",
 ) : Screen(carContext) {
@@ -61,26 +50,18 @@ class SearchScreen(
     private val session = androidSearchSession()
     private val queries = MutableStateFlow(initialQuery)
     private var query = initialQuery
-    /** Routing to a picked result is in flight. */
-    private var routing = false
-    /** Why routing to a pick failed, or that there is no location to route from yet. */
-    private var routeError: String? = null
-    private var myLocation: LatLon? = null
-    /** Picked before there was a location to route from; routes when one comes in. */
-    private var pendingDestination: GeocodeResult? = null
+    /** Answers [queries] through [session]; replaced to ask the same query again. */
+    private var answering: Job? = null
 
     init {
         // Created once per screen: the session answers every keystroke until the screen goes.
-        lifecycleScope.launch { session.run(queries) }
+        answer()
         lifecycleScope.launch { session.state.collect { invalidate() } }
         // Same bias source as the phone's search: the tracker's last accurate fix.
         lifecycleScope.launch {
             TripTrackingService.lastFix.collect { fix ->
                 fix ?: return@collect
                 session.onFix(LatLon(fix.lat, fix.lon), fix.accuracyMeters)
-                // A tracker fix is as good a start as the fused last location,
-                // and the only one there is when that comes back empty.
-                if (myLocation == null) onLocation(LatLon(fix.lat, fix.lon))
             }
         }
         // Saved places above recents, as on the phone (#1007). The car can start without
@@ -115,39 +96,19 @@ class SearchScreen(
         // Not while a lookup is in flight: swapping to the loading template and back
         // closed the car keyboard mid-word (#1087). The list keeps the local matches
         // the session already holds until the live hits replace them.
-        if (routing) return builder.setLoading(true).build()
-
         val list = ItemList.Builder()
-        // First, whatever the query: a saved place or recent is picked with no
-        // query, and its wait for a location or routing failure has to show all the same.
-        if (routeError != null) {
-            list.setNoItemsMessage(routeError!!)
-        } else if (query.isBlank()) {
-            // Spin only makes sense before you've typed anything — once
-            // there's a query the list is search results, not destination
-            // pickers. Always present even with no recents yet, so the list
-            // is never empty here and "type to search" never has to be said.
-            list.addItem(
-                Row.Builder()
-                    .setTitle(carContext.getString(R.string.car_search_spin_title))
-                    .addText(carContext.getString(R.string.car_search_spin_text))
-                    .setOnClickListener {
-                        onSpin()
-                        screenManager.pop()
-                    }
-                    .build(),
-            )
+        when {
             // Suggestions (saved places, then recents), not results: the session answers a
             // cleared query a moment after the host reports it, and results would hold the
             // old hits till then.
-            search.suggestions.forEach { result ->
-                list.addItem(resultRow(result, search.near))
+            query.isBlank() -> {
+                list.setNoItemsMessage(carContext.getString(R.string.car_search_empty))
+                search.suggestions.forEach { list.addItem(resultRow(it, search.near)) }
             }
-        } else when {
-            search.failure != null -> list.setNoItemsMessage(failureText("Search", search.failure!!))
-            search.noResults -> list.setNoItemsMessage(carContext.getString(R.string.car_search_nothing_found))
-            else -> search.results.forEach { result ->
-                list.addItem(resultRow(result, search.near))
+            search.failure != null -> list.addItem(retryRow(search.failure!!))
+            else -> {
+                if (search.noResults) list.setNoItemsMessage(carContext.getString(R.string.car_search_nothing_found))
+                search.results.forEach { list.addItem(resultRow(it, search.near)) }
             }
         }
         return builder.setItemList(list.build()).build()
@@ -158,82 +119,47 @@ class SearchScreen(
         Row.Builder()
             .setTitle(result.name)
             .addText(searchResultDetail(result, carContext.getString(result.kind.labelRes()), near))
-            .setOnClickListener { navigateTo(result) }
+            .setOnClickListener { preview(result) }
             .build()
+
+    /** A failed lookup as a row to tap, since a plain message has no way on. */
+    private fun retryRow(failure: Throwable): Row {
+        val offline = failure is NetworkFailureException
+        val why = if (offline) R.string.car_problem_unreachable else R.string.car_search_failed
+        return Row.Builder()
+            .setTitle(carContext.getString(R.string.car_retry))
+            .addText(carContext.getString(why))
+            .setOnClickListener { answer() }
+            .build()
+    }
+
+    /** Starts answering what is typed; a second call asks the current query again. */
+    private fun answer() {
+        answering?.cancel()
+        answering = lifecycleScope.launch { session.run(queries) }
+    }
 
     private fun onQuery(text: String) {
         query = text
-        routeError = null
-        pendingDestination = null
         queries.value = text
         invalidate()
     }
 
-    private fun navigateTo(result: GeocodeResult) {
-        val from = myLocation ?: run {
-            // Routes once the first location comes in (onLocation).
-            pendingDestination = result
-            routeError = carContext.getString(R.string.car_waiting_for_location)
-            fetchLocation()
-            invalidate()
-            return
+    private fun preview(result: GeocodeResult) {
+        if (!session.state.value.isSaved(result)) {
+            lifecycleScope.launch(Dispatchers.IO) { RecentSearchStore.save(result) }
         }
-        routing = true
-        routeError = null
-        invalidate()
-        lifecycleScope.launch {
-            try {
-                val config = withContext(Dispatchers.IO) { RoutingServer.load() }
-                // #719: picked on the move, the first line continues forward
-                // like NavScreen's reroute does, instead of leaving via an onramp.
-                val heading = startHeading()
-                val route = withContext(Dispatchers.IO) {
-                    // The rider's preferences, because `NavScreen`'s reroute
-                    // passes them and a trip whose first reroute changes its
-                    // own routing policy is worse than either setting applied
-                    // consistently. RoutingClient.route defaults to none, so
-                    // omitting them silently requested a default route.
-                    RoutingClient.route(config, from, result.location, TravelMode.CAR.ghProfile,
-                        Settings.routePreferences(), heading)
-                }
-                if (!session.state.value.isSaved(result)) {
-                    withContext(Dispatchers.IO) { RecentSearchStore.save(result) }
-                }
-                routing = false
-                if (route.instructions.isEmpty()) {
-                    // No turn data to drive our own nav screen with — hand off
-                    // the same way SpinScreen does. Should that land back in
-                    // Detour, the session stops it (CarNavIntent.isOwnEcho).
-                    invalidate()
-                    CarNavIntent.handOff(carContext, result.location)
-                } else {
-                    screenManager.push(
-                        NavScreen(carContext, renderer, from, result.location, route, config, result.name),
-                    )
-                }
-            } catch (e: Exception) {
-                routing = false
-                routeError = failureText("Routing", e)
-                invalidate()
-            }
-        }
+        screenManager.push(
+            RoutePreviewScreen(carContext, renderer, CarDestination.Place(result.location, result.name)),
+        )
     }
 
+    /** The last known position, so the first results are ranked from here. */
     private fun fetchLocation() {
-        if (myLocation != null) return
         if (!hasLocationPermission(carContext)) return
         LocationServices.getFusedLocationProviderClient(carContext).lastLocation
             .addOnSuccessListener { loc ->
-                if (loc != null && myLocation == null) {
-                    session.onFix(LatLon(loc.latitude, loc.longitude), loc.accuracy)
-                    onLocation(LatLon(loc.latitude, loc.longitude))
-                }
+                if (loc != null) session.onFix(LatLon(loc.latitude, loc.longitude), loc.accuracy)
             }
-    }
-
-    /** First location: a pick that was waiting on it routes now. */
-    private fun onLocation(at: LatLon) {
-        myLocation = at
-        pendingDestination?.let { pendingDestination = null; navigateTo(it) }
     }
 }

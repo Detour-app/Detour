@@ -3,8 +3,11 @@
 | File | Holds |
 | --- | --- |
 | `DetourCarAppService.kt`, `DetourCarSession.kt` | entry point, host validation, session |
-| `SpinScreen.kt` | car "Spin" (road only, car mode); pushes `NavScreen` |
+| `SpinScreen.kt` | first screen: search, spin (road only, car mode), radius; the free-drive map |
 | `SearchScreen.kt` | destination search, sharing the phone's recent searches |
+| `RoutePreviewScreen.kt` | the route to any destination, Start navigation and Test drive, or why there is no route; pushes `NavScreen` |
+| `CarRoutePlan.kt` | that screen's states, failure reasons and start rules, without Android types (tested) |
+| `CarLocationAccess.kt` | location permission screen, positions, tracker on/off |
 | `NavScreen.kt` | turn-by-turn |
 | `CarNavIntent.kt` | "Navigate to X" intent parsing, and the handoff to another nav app |
 | `RouteSimulator.kt` | positions along a route for `NavScreen`'s test drive |

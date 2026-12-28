@@ -106,4 +106,32 @@ class SpinPickerTest {
         val picks = pickThreeCandidates(serverUsable = true, timeoutMs = 5_000) { candidate("roll ${++calls}") }
         assertEquals(3, picks.size)
     }
+
+    @Test
+    fun aSpinOffTheMapOrOfflineSaysSoRatherThanNoRoads() = runBlocking {
+        val noRoads = SpinFailure("No roads found")
+        val offMap = OutsideMapException("off the map")
+        val offline = NetworkFailureException(timedOut = false, cause = IllegalStateException())
+        suspend fun failure(server: Exception?): Throwable? =
+            runCatching { pickRoad(server?.let { { throw it } }) { throw noRoads } }.exceptionOrNull()
+        assertSame(offMap, failure(offMap))
+        assertSame(offline, failure(offline))
+        assertSame(noRoads, failure(NoRouteException("no road")))
+        assertSame(noRoads, failure(null))
+    }
+
+    @Test
+    fun aRoadFromTheLookupStillWinsOverTheServersFailure() = runBlocking {
+        val road = LatLon(51.2, 3.2)
+        assertEquals(road, pickRoad({ throw OutsideMapException("off the map") }) { road })
+    }
+
+    @Test
+    fun graphHoppersOutOfBoundsAnswerIsReadAsOutsideTheMap() {
+        val start = """{"message":"Point 0 is out of bounds: 37.42,-122.08, the bounds are: -1.4,7.2,49.4,54.9"}"""
+        val end = """{"message":"Point 1 is out of bounds: 37.44,-122.1, the bounds are: -1.4,7.2,49.4,54.9"}"""
+        assertEquals(listOf(true, true), listOf(saysOutsideMap(start), saysStartOutsideMap(start)))
+        assertEquals(listOf(true, false), listOf(saysOutsideMap(end), saysStartOutsideMap(end)))
+        assertEquals(false, saysOutsideMap("""{"message":"Connection between locations not found"}"""))
+    }
 }

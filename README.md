@@ -28,8 +28,9 @@ anything else, [docs/README.md](docs/README.md) is the full index.
 The app itself works with **no account and no server**: spin, route hand-off,
 trip recording, fog of war and badges are all local. A server buys sign-in, sync
 across devices, friends, convoys and circles. In-app turn-by-turn buys a router.
-Nothing published here has a server address baked in — you point the app at your
-own under Settings.
+The APK published here has no server address baked in — you point the app at your
+own under Settings. The Google Play build comes with one default, a routing
+server for the Benelux (`https://detour.jellemax.be`), and your own replaces it.
 
 ## Security and privacy
 

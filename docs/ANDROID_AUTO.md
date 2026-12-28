@@ -2,7 +2,8 @@
 
 The car screen lives in `app/src/main/java/com/jellemax/detour/car/`, in the
 same APK and process as the phone UI. `DetourCarAppService` is what Android
-Auto binds to; `SpinScreen` is the first screen, `NavScreen` the turn-by-turn one.
+Auto binds to; `SpinScreen` is the first screen, `RoutePreviewScreen` the step between any
+destination and guidance, `NavScreen` the turn-by-turn one.
 
 ## Why it works on the Desktop Head Unit but not in the car
 
@@ -63,6 +64,26 @@ the app is not switched off under **Android Auto → Customise launcher** on the
 phone, and open Detour on the phone once so it has location permission —
 `SpinScreen` cannot spin without it and shows a "Location needed" message
 instead.
+
+## Steps for a Play reviewer
+
+Paste these into Play Console's app access or review notes. No account needed.
+
+1. Connect the phone, unlock it, and open Detour in Android Auto. Tap **Allow**
+   and confirm precise location on the phone. This happens once, while parked.
+2. Tap **Search for a destination**, type a place such as "Brugge", and pick a
+   result. Or tap **Spin for a destination** for a random road nearby.
+3. The route appears with one button: tap **Start navigation**. Turn-by-turn
+   guidance starts at once. **Stop** ends it.
+4. To see a whole trip without moving, tap **Test drive** on the route instead.
+   It drives the route by itself until "You have arrived".
+   `adb shell dumpsys activity service io.github.maxke24.detour/com.jellemax.detour.car.DetourCarAppService AUTO_DRIVE`
+   does the same for every route started after it.
+5. The default routing server covers the Benelux. Anywhere else, the route
+   screen says so: tap **Demo**, then **Start navigation**, for a five-minute
+   simulated drive in Bruges, Belgium.
+6. "Navigate to Brugge" by voice shows the matches to choose from; an exact
+   address or point starts guidance directly.
 
 ## What turn-by-turn actually consists of
 

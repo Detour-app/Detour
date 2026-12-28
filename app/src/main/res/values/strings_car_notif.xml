@@ -2,30 +2,52 @@
 <resources>
     <!-- car/NavScreen.kt -->
     <string name="car_nav_other_app_navigating">Another app is navigating — stop it to get turn guidance here</string>
-    <string name="car_nav_exit">Exit</string>
+    <string name="car_nav_stop">Stop</string>
+    <string name="car_nav_arrived">You have arrived</string>
     <string name="car_nav_destination">Destination</string>
     <string name="car_nav_off_route">Off route</string>
     <string name="car_nav_simulation_started">Test drive: simulating the route</string>
     <string name="car_nav_continue">Continue</string>
     <!-- car/SearchScreen.kt -->
     <string name="car_search_hint">Search for a destination</string>
-    <string name="car_search_spin_title">Spin for a Destination</string>
-    <string name="car_search_spin_text">Pick a random road nearby</string>
-    <string name="car_search_nothing_found">Nothing found</string>
+    <string name="car_search_empty">Type a place or an address</string>
+    <string name="car_search_nothing_found">Nothing found. Try another name or address.</string>
+    <string name="car_search_failed">The search didn\'t work. Tap to try again.</string>
     <string name="car_waiting_for_location">Waiting for your location…</string>
-    <!-- car/SpinScreen.kt -->
+    <!-- car/CarLocationAccess.kt -->
     <string name="car_spin_location_needed_title">Location needed</string>
-    <string name="car_spin_location_needed_text">Detour needs your location to show the map and guide you.</string>
+    <string name="car_spin_location_needed_text">While parked, unlock your phone, tap Allow and confirm on the phone.</string>
     <string name="car_spin_location_allow">Allow</string>
-    <string name="car_spin_location_check_phone">Check your phone to allow location access</string>
-    <string name="car_intent_route_failed">Couldn’t start a route to that place</string>
-    <string name="car_spin_radius">Radius: %1$d km</string>
-    <string name="car_spin_radius_hint">Tap the radius button below to change it</string>
+    <string name="car_spin_location_check_phone">Confirm on your unlocked phone</string>
+    <string name="car_spin_location_denied">Precise location is still off. When parked, turn it on for Detour in your phone\'s settings.</string>
+    <!-- car/SpinScreen.kt -->
+    <string name="car_home_search">Search for a destination</string>
+    <string name="car_home_search_text">Find a place or an address</string>
+    <string name="car_home_spin">Spin for a destination</string>
+    <string name="car_home_spin_text">A random road nearby</string>
+    <string name="car_home_radius">Spin radius</string>
+    <string name="car_home_radius_text">%1$d km · tap to change</string>
+    <!-- car/RoutePreviewScreen.kt -->
+    <string name="car_preview_title">Route</string>
+    <string name="car_preview_working">Finding a route…</string>
+    <string name="car_preview_minutes">%1$d min</string>
     <string name="car_spin_spinning">Spinning…</string>
-    <string name="car_spin_no_destination">Couldn\'t find a destination</string>
     <string name="car_spin_random_road">Random road</string>
-    <string name="car_spin_start_navigation">Start Navigation</string>
-    <string name="car_spin_navigate">Navigate</string>
+    <string name="car_spin_again">Spin again</string>
+    <string name="car_start_navigation">Start navigation</string>
+    <string name="car_test_drive">Test drive</string>
+    <string name="car_demo">Demo</string>
+    <string name="car_demo_name">Demo drive in Bruges</string>
+    <string name="car_retry">Retry</string>
+    <string name="car_search">Search</string>
+    <string name="car_other_nav_app">Open in another app</string>
+    <string name="car_problem_no_location">No location yet. The route starts loading once your phone finds one.</string>
+    <string name="car_problem_unreachable">Can\'t reach the server. Check your phone\'s connection and try again.</string>
+    <string name="car_problem_no_server">No routing server set up. When parked, add one in Detour\'s settings on your phone.</string>
+    <string name="car_problem_outside_map">Outside the area Detour has routes for. Search nearer, or watch a demo drive.</string>
+    <string name="car_problem_no_route">No route to this place. Try again or search for another one.</string>
+    <string name="car_problem_no_roads">No road found nearby. Try again or search for a place.</string>
+    <string name="car_problem_other">Something went wrong. Try again or search for another place.</string>
     <!-- car/CarMapRenderer.kt -->
     <string name="car_hud_speed_unit">km/h</string>
     <string name="car_hud_avg_unit">avg km/h</string>

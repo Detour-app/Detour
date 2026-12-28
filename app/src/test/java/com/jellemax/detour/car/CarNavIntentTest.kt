@@ -62,4 +62,14 @@ class CarNavIntentTest {
         assertNull(CarNavIntent.parse("https://example.com"))
         assertTrue(CarNavIntent.parse("geo:0,0?q=") == null)
     }
+
+    @Test
+    fun aPointStartsUnlessOnlyTheRouteWasAskedFor() {
+        fun starts(data: String) = (CarNavIntent.parse(data) as CarNavTarget.Place).startNow
+        assertTrue(starts("geo:51.2194,4.4025"))
+        assertTrue(starts("geo:0,0?q=51.2194,4.4025(Grote+Markt)&mode=d&intent=navigation"))
+        assertTrue(starts("google.navigation:q=51.2194,4.4025"))
+        assertEquals(false, starts("geo:0,0?q=51.2194,4.4025&intent=directions"))
+        assertEquals(false, starts("geo:0,0?q=51.2194,4.4025&intent=add_a_stop"))
+    }
 }

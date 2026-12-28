@@ -60,8 +60,8 @@ IN THE CAR
 An Android Auto screen for spinning and driving a ride on the head unit.
 
 YOURS, NOT OURS
-Detour needs no account and no server. Trips, traces and fog live in private
-storage on your phone. There is no advertising, no analytics and no crash
+Detour needs no account. Trips, traces and fog live in private storage on your
+phone. Routes come from a routing server that covers the Benelux, or from your own. There is no advertising, no analytics and no crash
 reporting of any kind — none, not "anonymised".
 
 Routing and address search can point at instances you run yourself, and if you
@@ -74,8 +74,10 @@ Photon.
 
 ### Decide this before submitting
 
-The published build bakes in **no** server addresses — CI passes none, and the
-realm's issuer has no runtime setting — so on a Play install, signing in is
+The Play build bakes in one server address: `https://detour.jellemax.be`, for
+routing only (`PLAY_ROUTING_URL` in `build.yml`), because Google's Android Auto
+review rejected a fresh install that could not navigate. It bakes in no sync
+server or realm, and the realm's issuer has no runtime setting — so on a Play install, signing in is
 unavailable and every account feature behaves as it does when signed out. The
 copy above therefore describes sync as something you get by running the server
 *and* building the app, which is honest but easy to misread as "sign in from the
@@ -107,8 +109,9 @@ position, so they are safe to publish as-is.
   (enable GitHub Pages first: repo Settings → Pages → source `main` / `/docs`)
 - **App access** — all functionality is available without restrictions. Sign-in
   is optional, reaches only a server the user supplies, and is unavailable in
-  this build because it carries no server configuration, so no test credentials
-  are required or possible. Say so in the free-text box.
+  this build because it carries no sync server, so no test credentials
+  are required or possible. Say so in the free-text box, with the
+  [Android Auto steps](ANDROID_AUTO.md#steps-for-a-play-reviewer).
 - **Ads** — no ads.
 - **Content rating** — Utility/Productivity/Communication questionnaire; answer
   no to every content category. User-to-user communication: **yes** — friends,
@@ -122,9 +125,11 @@ position, so they are safe to publish as-is.
 
 ## Data safety form
 
-Detour collects nothing to a developer-operated server, and there is no default
-sync server; any sync target is one the user configures. The one thing the
-Play build sends off the device on its own is Firebase Cloud Messaging's
+The Play build sends start and destination coordinates to the developer's routing
+server whenever the user asks for a route or a road spin
+([privacy policy](privacy.html#routing)). There is no default sync server; any
+sync target is one the user configures. What it sends off the device on its own,
+unasked, is Firebase Cloud Messaging's
 installation ID and push token, to Google, at app start
 ([privacy policy](privacy.html#push), [PUSH.md](PUSH.md)). Play counts data an
 SDK sends as collected by the app, so the answer is **yes**, with this table:
@@ -132,7 +137,7 @@ SDK sends as collected by the app, so the answer is **yes**, with this table:
 | Data type | Collected | Shared | Purpose | Optional |
 |---|---|---|---|---|
 | Device or other IDs | Yes | No | App functionality (push wake-ups for circle alerts) | No — FCM initialises at app start whether or not the rider signs in |
-| Location (precise) | Yes | No | App functionality | Yes, user-configured sync only |
+| Location (precise) | Yes | No | App functionality (routes from the default routing server; sync, if the user configures it) | Yes, only when the user asks for a route, and their own server replaces the default |
 | Personal info (name/email) | Yes | No | Account management | Yes, sign-in is optional |
 | Audio | No | No | — | Push-to-talk is not carried today; when it returns it is transient and never stored |
 
@@ -140,8 +145,11 @@ SDK sends as collected by the app, so the answer is **yes**, with this table:
   service provider delivering the app's own push messages, which Play does not
   count as sharing. The IDs are not ephemeral: FCM keeps them for the life of
   the install.
-- **Location and personal info** are only defensible as "not collected" because
-  the developer operates no endpoint that receives them; declaring them, as
+- **Location** is collected: the default routing server is the developer's. Do
+  not answer "processed ephemerally" unless the server's logs are known to drop
+  the coordinates.
+- **Personal info** is only defensible as "not collected" because the developer
+  operates no endpoint that receives it from this build; declaring it, as
   above, over-discloses rather than argues the point later.
 - **If FCM auto-init is ever gated on sign-in** (`firebase_messaging_auto_init_enabled=false`
   in the manifest, enabled in `Push.refresh`), the Device or other IDs row
