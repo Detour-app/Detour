@@ -9,7 +9,8 @@ import java.net.URLDecoder
 
 /** Where a navigation intent asked to go: a point, or words to search for. */
 internal sealed interface CarNavTarget {
-    data class Place(val at: LatLon, val label: String?) : CarNavTarget
+    /** [startNow] is false when the sender asked to see the route, not to drive it. */
+    data class Place(val at: LatLon, val label: String?, val startNow: Boolean = true) : CarNavTarget
     data class Query(val text: String) : CarNavTarget
 }
 
@@ -67,11 +68,16 @@ internal object CarNavIntent {
         if (colon <= 0) return null
         val scheme = data.substring(0, colon).lowercase()
         val rest = data.substring(colon + 1).removePrefix("//")
-        return when (scheme) {
+        val params = parseParams(rest.substringAfter('?', if (scheme == "geo") "" else rest))
+        val target = when (scheme) {
             "geo" -> parseGeo(rest)
-            "google.navigation" -> parseParams(rest).let { p -> target(p["q"] ?: p["ll"], path = null) }
+            "google.navigation" -> target(params["q"] ?: params["ll"], path = null)
             else -> null
         }
+        // `intent=directions` shows the route, and `add_a_stop` must not swap
+        // the drive for another one unasked; absent or `navigation` starts.
+        val startNow = (params["intent"] ?: "navigation") == "navigation"
+        return if (target is CarNavTarget.Place) target.copy(startNow = startNow) else target
     }
 
     private fun parseGeo(rest: String): CarNavTarget? {

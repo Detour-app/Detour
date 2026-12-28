@@ -156,6 +156,28 @@ internal fun collectRolls(rolls: List<Result<RouteCandidate>>): List<RouteCandid
     return found
 }
 
+/**
+ * A random road from the own [server], null when none is usable, else from
+ * [lookup]. When both fail, "No roads found" is wrong if the server was
+ * unreachable or does not cover this area, so those two win over the lookup's
+ * own error.
+ */
+internal suspend fun pickRoad(server: (suspend () -> LatLon)?, lookup: suspend () -> LatLon): LatLon {
+    var serverError: Exception? = null
+    try {
+        if (server != null) return server()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        serverError = e
+    }
+    return try {
+        lookup()
+    } catch (e: IOException) {
+        throw serverError?.takeIf { it is OutsideMapException || it is NetworkFailureException } ?: e
+    }
+}
+
 /** Picks one destination candidate and eagerly routes to it, so the card list
  *  can show real road distance/ETA instead of a straight line. */
 suspend fun pickCandidate(
@@ -173,20 +195,15 @@ suspend fun pickCandidate(
         poi.location to poi.name
     } else {
         // Own server snaps a random point to a road reachable in this mode's
-        // profile; Overpass fallback below.
-        val server = if (RoutingServer.routingUsable(config)) {
-            try {
-                RoutingClient.randomRoadDestination(
-                    config, loc, radiusMeters, bearing, explored, mode.ghProfile, minRadiusMeters)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                null
-            }
-        } else null
-        val d = server ?: RoadRoulette.randomRoadPoint(
-            loc, radiusMeters, mode.highwayRegex, bearing, explored, minRadiusMeters)
-        d to null
+        // profile; Overpass is the fallback.
+        val server = suspend {
+            RoutingClient.randomRoadDestination(
+                config, loc, radiusMeters, bearing, explored, mode.ghProfile, minRadiusMeters)
+        }
+        pickRoad(server.takeIf { RoutingServer.routingUsable(config) }) {
+            RoadRoulette.randomRoadPoint(
+                loc, radiusMeters, mode.highwayRegex, bearing, explored, minRadiusMeters)
+        } to null
     }
     // A road pick has only coordinates (a POI always carries a name); look
     // its name up alongside the route request rather than after it, so the spin

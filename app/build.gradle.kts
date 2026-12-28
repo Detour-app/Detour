@@ -90,7 +90,7 @@ android {
         applicationId = "io.github.maxke24.detour"
         minSdk = 26
         targetSdk = 36
-        versionName = "4.46.9"
+        versionName = "4.47.0"
         // Derived from versionName instead of a CI run counter, so the code
         // Play sees always matches the name shown to riders and a workflow
         // rename/reset can't drop it back below an already-published code
@@ -192,6 +192,14 @@ android {
             if (releaseKeystore != null) {
                 signingConfig = signingConfigs.getByName("release")
             }
+            // The Play bundle's default routing server, so a fresh install can
+            // navigate: Google's review rejected one that could not. A server
+            // the rider sets up still wins. PLAY_ROUTING_URL is only set for
+            // the bundle, in build.yml; without it this build bakes in nothing.
+            val playRoutingUrl = routingCfg("play.routing.url", "PLAY_ROUTING_URL")
+            if (playRoutingUrl.isNotBlank()) {
+                buildConfigField("String", "ROUTING_URL", "\"$playRoutingUrl\"")
+            }
         }
         // The APK published to GitHub Releases, and the only build allowed to
         // update itself. Identical to release in every other way — same R8
@@ -212,6 +220,10 @@ android {
             // an update from GitHub, and its manifest has no service to run one.
             buildConfigField("String", "UPDATE_REPO",
                 "\"${System.getenv("UPDATE_REPO") ?: ""}\"")
+            // Back to defaultConfig's: the Play bundle's default server is not
+            // for the APK, whose riders bring their own.
+            buildConfigField("String", "ROUTING_URL",
+                "\"${serviceUrl("routing.url", "ROUTING_SERVER_URL")}\"")
         }
         // A test harness for the car/ screens, never shipped. On a phone the
         // CarAppService is driven by the Android Auto host on the head unit, so

@@ -2,30 +2,52 @@
 <resources>
     <!-- car/NavScreen.kt -->
     <string name="car_nav_other_app_navigating">Een andere app navigeert — stop die om hier routebegeleiding te krijgen</string>
-    <string name="car_nav_exit">Stoppen</string>
+    <string name="car_nav_stop">Stoppen</string>
+    <string name="car_nav_arrived">Je bent er</string>
     <string name="car_nav_destination">Bestemming</string>
     <string name="car_nav_off_route">Van de route</string>
     <string name="car_nav_simulation_started">Testrit: de route wordt gesimuleerd</string>
     <string name="car_nav_continue">Ga verder</string>
     <!-- car/SearchScreen.kt -->
     <string name="car_search_hint">Zoek een bestemming</string>
-    <string name="car_search_spin_title">Draai voor een bestemming</string>
-    <string name="car_search_spin_text">Kies een willekeurige weg in de buurt</string>
-    <string name="car_search_nothing_found">Niets gevonden</string>
+    <string name="car_search_empty">Typ een plaats of adres</string>
+    <string name="car_search_nothing_found">Niets gevonden. Probeer een andere naam of een ander adres.</string>
+    <string name="car_search_failed">Zoeken is niet gelukt. Tik om opnieuw te proberen.</string>
     <string name="car_waiting_for_location">Wachten op je locatie…</string>
-    <!-- car/SpinScreen.kt -->
+    <!-- car/CarLocationAccess.kt -->
     <string name="car_spin_location_needed_title">Locatie nodig</string>
-    <string name="car_spin_location_needed_text">Detour heeft je locatie nodig om de kaart te tonen en je te begeleiden.</string>
+    <string name="car_spin_location_needed_text">Ontgrendel stilstaand je telefoon, tik op Toestaan en bevestig daar.</string>
     <string name="car_spin_location_allow">Toestaan</string>
-    <string name="car_spin_location_check_phone">Kijk op je telefoon om locatietoegang te geven</string>
-    <string name="car_intent_route_failed">Kon geen route naar die plek starten</string>
-    <string name="car_spin_radius">Straal: %1$d km</string>
-    <string name="car_spin_radius_hint">Tik hieronder op de straalknop om ze te wijzigen</string>
+    <string name="car_spin_location_check_phone">Bevestig op je ontgrendelde telefoon</string>
+    <string name="car_spin_location_denied">Precieze locatie staat nog uit. Zet die stilstaand aan voor Detour in de instellingen van je telefoon.</string>
+    <!-- car/SpinScreen.kt -->
+    <string name="car_home_search">Zoek een bestemming</string>
+    <string name="car_home_search_text">Vind een plaats of adres</string>
+    <string name="car_home_spin">Draai voor een bestemming</string>
+    <string name="car_home_spin_text">Een willekeurige weg</string>
+    <string name="car_home_radius">Draaistraal</string>
+    <string name="car_home_radius_text">%1$d km · tik om te wijzigen</string>
+    <!-- car/RoutePreviewScreen.kt -->
+    <string name="car_preview_title">Route</string>
+    <string name="car_preview_working">Route zoeken…</string>
+    <string name="car_preview_minutes">%1$d min</string>
     <string name="car_spin_spinning">Aan het draaien…</string>
-    <string name="car_spin_no_destination">Geen bestemming gevonden</string>
     <string name="car_spin_random_road">Willekeurige weg</string>
-    <string name="car_spin_start_navigation">Navigatie starten</string>
-    <string name="car_spin_navigate">Navigeren</string>
+    <string name="car_spin_again">Nog eens</string>
+    <string name="car_start_navigation">Navigatie starten</string>
+    <string name="car_test_drive">Testrit</string>
+    <string name="car_demo">Demo</string>
+    <string name="car_demo_name">Demorit in Brugge</string>
+    <string name="car_retry">Opnieuw</string>
+    <string name="car_search">Zoeken</string>
+    <string name="car_other_nav_app">Openen in andere app</string>
+    <string name="car_problem_no_location">Nog geen locatie. De route laadt zodra je telefoon er een vindt.</string>
+    <string name="car_problem_unreachable">Server niet bereikbaar. Controleer de verbinding van je telefoon en probeer opnieuw.</string>
+    <string name="car_problem_no_server">Geen routeserver ingesteld. Voeg er stilstaand een toe in de instellingen van Detour op je telefoon.</string>
+    <string name="car_problem_outside_map">Buiten het gebied waar Detour routes heeft. Zoek dichterbij of bekijk een demorit.</string>
+    <string name="car_problem_no_route">Geen route naar deze plek. Probeer opnieuw of zoek een andere.</string>
+    <string name="car_problem_no_roads">Geen weg gevonden in de buurt. Probeer opnieuw of zoek een plaats.</string>
+    <string name="car_problem_other">Er ging iets mis. Probeer opnieuw of zoek een andere plaats.</string>
     <!-- car/CarMapRenderer.kt -->
     <string name="car_hud_speed_unit">km/u</string>
     <string name="car_hud_avg_unit">gem. km/u</string>

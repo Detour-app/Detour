@@ -2,6 +2,7 @@ package com.jellemax.detour.data
 
 import android.content.Context
 import android.net.Uri
+import com.jellemax.detour.BuildConfig
 import org.json.JSONObject
 
 /**
@@ -25,11 +26,13 @@ object ConfigFile {
     const val MIME_TYPE = "application/json"
 
     /** The effective config, so exporting from a locally built APK captures
-     *  the baked-in defaults that a CI-built APK will not have. */
+     *  the baked-in defaults that a CI-built APK will not have. Not the Play
+     *  build's: that address only does routing, and importing it would make it
+     *  the rider's server for everything. */
     fun export(context: Context, uri: Uri) {
-        val server = RoutingServer.load()
+        val playDefault = BuildConfig.BUILD_TYPE == "release" && RoutingServer.loadCustom() == null
         val json = JSONObject()
-            .put("routingUrl", server.url)
+            .put("routingUrl", if (playDefault) "" else RoutingServer.load().url)
         context.contentResolver.openOutputStream(uri, "wt")?.use {
             it.write(json.toString(2).toByteArray())
         } ?: throw java.io.IOException("Could not open $uri for writing")
