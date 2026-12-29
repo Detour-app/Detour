@@ -830,8 +830,8 @@ class ConvoyRelay(
                     // one of RelayProtocol.decode's nine frame types by
                     // design (see its own doc), so it is read straight off
                     // the raw text here. Returning ends this attempt so the
-                    // backoff loop above picks it up. The convoy joins first,
-                    // so an error after a `joined` is not about the convoy.
+                    // backoff loop above picks it up. The convoy joins first there,
+                    // so a refusal of one added after a `joined` is checked then.
                     _lastError.value = errorFrame.message
                     if (!everJoined) dropConvoyIfNoLongerMember()
                     return everJoined
