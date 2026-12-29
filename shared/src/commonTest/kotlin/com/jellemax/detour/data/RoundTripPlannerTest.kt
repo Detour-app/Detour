@@ -1,6 +1,7 @@
 package com.jellemax.detour.data
 
 import com.jellemax.detour.presentation.spinFailureText
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 import okio.IOException
 import kotlin.test.Test
@@ -54,4 +55,47 @@ class RoundTripPlannerTest {
         }
         assertEquals(6, wps.size)
     }
+
+    @Test
+    fun aCancelledFetchCancelsThePlanInsteadOfSkippingItsSector() {
+        var calls = 0
+        assertFailsWith<CancellationException> {
+            plan { at, _, _ ->
+                if (calls++ == 0) throw CancellationException("stopped")
+                listOf(straight(at, 0.001))
+            }
+        }
+    }
+
+    @Test
+    fun aCurvyRoadIsChosenOverALongerStraightOne() {
+        val curvyIds = (100L..120L).toList()
+        val chosenLats = mutableSetOf<Double>()
+        val wps = plan { at, _, _ ->
+            // About 40 m steps left and right of the heading: tight bends all along.
+            val curvy = curvyIds.indices.map { i ->
+                LatLon(at.lat + i * 0.0003, at.lon + if (i % 2 == 0) 0.0 else 0.0004)
+            }
+            chosenLats += curvy[curvy.size / 2].lat
+            listOf(straight(at, 0.05), OverpassWay(curvyIds, curvy))
+        }
+        assertEquals(chosenLats, wps.map { it.lat }.toSet())
+    }
+
+    @Test
+    fun withoutACurvyRoadTheLongestOneIsChosen() {
+        val longestMiddles = mutableSetOf<LatLon>()
+        val wps = plan { at, _, _ ->
+            val longest = straight(at, 0.02)
+            longestMiddles += longest.points[1]
+            listOf(straight(at, 0.001), longest, straight(at, 0.005))
+        }
+        assertEquals(longestMiddles, wps.toSet())
+    }
+
+    /** A three-point road running [stepDeg] of latitude north from [at], twice. */
+    private fun straight(at: LatLon, stepDeg: Double) = OverpassWay(
+        listOf(1L, 2L, 3L),
+        List(3) { LatLon(at.lat + it * stepDeg, at.lon) },
+    )
 }

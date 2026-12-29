@@ -188,7 +188,7 @@ class ArchitectureTest {
     fun `detekt baselines only shrink`() {
         val pinned = mapOf(
             "config/detekt/baseline-app.xml" to 72,
-            "config/detekt/baseline-shared.xml" to 42,
+            "config/detekt/baseline-shared.xml" to 34,
         )
         val errors = pinned.mapNotNull { (path, ceiling) ->
             val entries = Regex("<ID>").findAll(File(root + path).readText()).count()
