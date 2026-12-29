@@ -185,55 +185,65 @@ internal object CredentialMigration {
         val armedEarlier = secure.string(group.marker, "") == MARKER_VALUE
 
         if (!armedEarlier) {
-            var copied = 0
-            for (k in group.keys) {
-                // Copy only into an empty slot: if the marker write itself failed to
-                // seal on an earlier run, this phase runs again, and a slot that
-                // already holds a value is one the user set *after* that earlier run
-                // (a new sign-in) — the stale plaintext must not clobber it.
-                when (k.type) {
-                    SecretType.Text -> {
-                        val v = plain.string(k.name, "")
-                        if (v.isNotEmpty() && secure.string(k.name, "").isEmpty()) {
-                            secure.put(k.name, v); copied++
-                        }
-                    }
-                    SecretType.Number -> {
-                        val v = plain.long(k.name, 0L)
-                        if (v != 0L && secure.long(k.name, 0L) == 0L) {
-                            secure.put(k.name, v); copied++
-                        }
-                    }
-                }
-            }
+            val copied = group.keys.count { copyIntoEmptySlot(plain, secure, it) }
             secure.put(group.marker, MARKER_VALUE)
             return if (copied > 0) Outcome.Copied else Outcome.NothingToDo
         }
 
-        // Verify each value individually before deleting it: the marker reading back
-        // proves only that *the marker* round-tripped through the cipher, not that
-        // every key did. `KeystorePrefs.write` can drop a key on a sealing failure,
-        // and a mid-loop key regeneration can leave earlier keys in this same batch
-        // unreadable while the marker (written last) is fine. A key that does not
-        // read back the same value is re-copied instead of deleted; the next run
-        // checks again.
-        var removed = 0
-        for (k in group.keys) {
-            when (k.type) {
-                SecretType.Text -> {
-                    val v = plain.string(k.name, "")
-                    if (v.isEmpty()) continue
-                    if (secure.string(k.name, "") == v) { plain.remove(k.name); removed++ }
-                    else secure.put(k.name, v)
-                }
-                SecretType.Number -> {
-                    val v = plain.long(k.name, 0L)
-                    if (v == 0L) continue
-                    if (secure.long(k.name, 0L) == v) { plain.remove(k.name); removed++ }
-                    else secure.put(k.name, v)
-                }
+        val removed = group.keys.count { removeIfVerified(plain, secure, it) }
+        return if (removed > 0) Outcome.Verified else Outcome.NothingToDo
+    }
+
+    /**
+     * Copies [key]'s plaintext value to [secure] and returns whether it did.
+     *
+     * Copy only into an empty slot: if the marker write itself failed to
+     * seal on an earlier run, this phase runs again, and a slot that
+     * already holds a value is one the user set *after* that earlier run
+     * (a new sign-in) — the stale plaintext must not clobber it.
+     */
+    private fun copyIntoEmptySlot(plain: Prefs, secure: Prefs, key: SecretKey): Boolean {
+        when (key.type) {
+            SecretType.Text -> {
+                val v = plain.string(key.name, "")
+                if (v.isEmpty() || secure.string(key.name, "").isNotEmpty()) return false
+                secure.put(key.name, v)
+            }
+            SecretType.Number -> {
+                val v = plain.long(key.name, 0L)
+                if (v == 0L || secure.long(key.name, 0L) != 0L) return false
+                secure.put(key.name, v)
             }
         }
-        return if (removed > 0) Outcome.Verified else Outcome.NothingToDo
+        return true
+    }
+
+    /**
+     * Removes [key]'s plaintext value if [secure] reads back the same one, and
+     * returns whether it did.
+     *
+     * Verify each value individually before deleting it: the marker reading back
+     * proves only that *the marker* round-tripped through the cipher, not that
+     * every key did. `KeystorePrefs.write` can drop a key on a sealing failure,
+     * and a mid-loop key regeneration can leave earlier keys in this same batch
+     * unreadable while the marker (written last) is fine. A key that does not
+     * read back the same value is re-copied instead of deleted; the next run
+     * checks again.
+     */
+    private fun removeIfVerified(plain: Prefs, secure: Prefs, key: SecretKey): Boolean {
+        val verified = when (key.type) {
+            SecretType.Text -> {
+                val v = plain.string(key.name, "")
+                if (v.isEmpty()) return false
+                (secure.string(key.name, "") == v).also { if (!it) secure.put(key.name, v) }
+            }
+            SecretType.Number -> {
+                val v = plain.long(key.name, 0L)
+                if (v == 0L) return false
+                (secure.long(key.name, 0L) == v).also { if (!it) secure.put(key.name, v) }
+            }
+        }
+        if (verified) plain.remove(key.name)
+        return verified
     }
 }

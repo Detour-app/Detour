@@ -458,9 +458,9 @@ internal fun reconcilePlaceMemory(
     val prefix = "$circleId:"
     val missed = mutableListOf<GeofenceTransition>()
     val stale = mutableSetOf<String>()
-    for (key in confirmed) {
-        if (!key.startsWith(prefix)) continue
-        val placeId = key.removePrefix(prefix).toLongOrNull() ?: continue
+    val claims = confirmed.filter { it.startsWith(prefix) }
+        .mapNotNull { key -> key.removePrefix(prefix).toLongOrNull()?.let { key to it } }
+    for ((key, placeId) in claims) {
         val place = places.firstOrNull { it.place.id == placeId }
         if (place == null) {
             stale += key

@@ -69,32 +69,7 @@ internal object AccountFiles {
     fun migrate(fs: FileSystem, root: Path) {
         try {
             val bucket = root / AccountScope.ACCOUNTS_DIR / AccountScope.ANONYMOUS
-            for (name in SCOPED_NAMES) {
-                try {
-                    val from = root / name
-                    if (!fs.exists(from)) continue
-                    val to = bucket / name
-                    if (fs.exists(to)) continue
-                    fs.createDirectories(bucket)
-                    fs.atomicMove(from, to)
-                } catch (e: Exception) {
-                    // Per file, because the blast radius of letting one rename
-                    // out of here is the whole install. Aborting the loop
-                    // leaves the remaining names at the root; propagating
-                    // additionally skips [adopt], and [Settings.init] then
-                    // points the scope at a bucket that has never existed —
-                    // one failed rename turning into a permanently empty
-                    // history. Swallowed rather than reported because there is
-                    // nothing here that could act on it: commonMain has no
-                    // logger, and the retry is the next launch either way.
-                    //
-                    // What this costs is a name that keeps failing until after
-                    // [adopt] has claimed the bucket: it then lands in a
-                    // freshly recreated `_local` that [adopt] will refuse, so
-                    // it is visible signed out and invisible signed in. One
-                    // stranded file, recoverable, against nine lost ones.
-                }
-            }
+            for (name in SCOPED_NAMES) moveIntoBucket(fs, root, bucket, name)
         } finally {
             // Set even on a partial run. What this flag guards is "migrate was
             // attempted before anything read a path", not "every file made it":
@@ -102,6 +77,35 @@ internal object AccountFiles {
             // retried next launch. Setting it only on success would turn one
             // failed move into a permanent refusal to start.
             migrated = true
+        }
+    }
+
+    /** One name's share of [migrate]. Never throws an [Exception]: a file that
+     *  fails to move is left at the root for the next launch. */
+    private fun moveIntoBucket(fs: FileSystem, root: Path, bucket: Path, name: String) {
+        try {
+            val from = root / name
+            if (!fs.exists(from)) return
+            val to = bucket / name
+            if (fs.exists(to)) return
+            fs.createDirectories(bucket)
+            fs.atomicMove(from, to)
+        } catch (e: Exception) {
+            // Per file, because the blast radius of letting one rename
+            // out of here is the whole install. Aborting [migrate]'s loop
+            // leaves the remaining names at the root; propagating
+            // additionally skips [adopt], and [Settings.init] then
+            // points the scope at a bucket that has never existed —
+            // one failed rename turning into a permanently empty
+            // history. Swallowed rather than reported because there is
+            // nothing here that could act on it: commonMain has no
+            // logger, and the retry is the next launch either way.
+            //
+            // What this costs is a name that keeps failing until after
+            // [adopt] has claimed the bucket: it then lands in a
+            // freshly recreated `_local` that [adopt] will refuse, so
+            // it is visible signed out and invisible signed in. One
+            // stranded file, recoverable, against nine lost ones.
         }
     }
 
