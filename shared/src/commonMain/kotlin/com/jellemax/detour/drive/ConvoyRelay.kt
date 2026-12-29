@@ -234,8 +234,17 @@ fun interface BearerSource {
  *
  * [voiceCapable] puts `"voice":"opus1"` on every `join` (BACKEND_SPEC §11.3);
  * without it the relay sends no voice and drops this device's. Android only.
+ *
+ * [acceptedConvoyIds] asks the server which convoys this rider is in now, or
+ * null when it could not answer - see [dropConvoyIfNoLongerMember].
  */
-class ConvoyRelay(private val voiceCapable: Boolean = false) {
+class ConvoyRelay(
+    private val voiceCapable: Boolean,
+    private val acceptedConvoyIds: suspend () -> Set<String>?,
+) {
+    /** Without a membership check a refused convoy is retried until left. Its
+     *  own constructor so Swift keeps `ConvoyRelay(voiceCapable:)`. */
+    constructor(voiceCapable: Boolean = false) : this(voiceCapable, { null })
 
     private val _connected = MutableStateFlow(false)
     val connected: StateFlow<Boolean> = _connected.asStateFlow()
@@ -820,11 +829,11 @@ class ConvoyRelay(private val voiceCapable: Boolean = false) {
                     // for it (e.g. membership was removed) - `error` is not
                     // one of RelayProtocol.decode's nine frame types by
                     // design (see its own doc), so it is read straight off
-                    // the raw text here, same as both existing clients do
-                    // outside their own per-frame switch. Returning ends
-                    // this attempt so the backoff loop above picks it up,
-                    // rather than sitting connected-but-never-joined.
+                    // the raw text here. Returning ends this attempt so the
+                    // backoff loop above picks it up. The convoy joins first,
+                    // so an error after a `joined` is not about the convoy.
                     _lastError.value = errorFrame.message
+                    if (!everJoined) dropConvoyIfNoLongerMember()
                     return everJoined
                 }
 
@@ -839,6 +848,19 @@ class ConvoyRelay(private val voiceCapable: Boolean = false) {
             attemptLive = false
             socket.close()
         }
+    }
+
+    /**
+     * Clears the convoy after a refused join, if this rider is no longer in
+     * it: they left on another device, or the host removed them. The error
+     * frame names no group, so a circle may be what was refused, and only a
+     * membership answer that lacks the convoy drops it. No answer keeps it.
+     */
+    private suspend fun dropConvoyIfNoLongerMember() {
+        val refused = _convoyId.value ?: return
+        val accepted = acceptedConvoyIds() ?: return
+        // compareAndSet: the rider may have switched convoys while we asked.
+        if (refused !in accepted && _convoyId.compareAndSet(refused, null)) clearConvoyDisplayState()
     }
 
     /**

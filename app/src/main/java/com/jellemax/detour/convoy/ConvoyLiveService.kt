@@ -27,6 +27,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 
 /**
  * Keeps the convoy WebSocket connected and push-to-talk playback running
@@ -67,9 +68,13 @@ class ConvoyLiveService : Service() {
 
     private var scope: CoroutineScope? = null
 
+    /** The newest start delivered, so [stopWhenConvoyEnds] cannot swallow a later one. */
+    private var latestStartId = 0
+
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        latestStartId = startId
         if (intent?.action == ACTION_STOP) {
             stopSelf()
             return START_NOT_STICKY
@@ -122,6 +127,7 @@ class ConvoyLiveService : Service() {
                 val newScope = CoroutineScope(Dispatchers.Default + SupervisorJob())
                 scope = newScope
                 TripTrackingService.setConvoyActive(this, true)
+                stopWhenConvoyEnds(newScope)
                 ConvoyAlertNotifications.watch(this, newScope)
                 if (Features.pushToTalk) {
                     // Focus, MODE_IN_COMMUNICATION and the speaker route are
@@ -132,11 +138,31 @@ class ConvoyLiveService : Service() {
                     PushToTalk.startPlayback(newScope, route)
                 }
             }
+        } else if (scope == null) {
+            // Names no convoy and none is live: nothing to share.
+            stopSelfResult(startId)
         }
         // Not START_STICKY: a system-restarted instance with no convoy id in
         // its intent would otherwise sit foreground forever claiming to
         // share location/listen for PTT while actually doing neither.
         return START_NOT_STICKY
+    }
+
+    /**
+     * Stops the service once the relay has no convoy left, however that came
+     * about: a session that ended, or a membership removed elsewhere. Without
+     * it the notification stays up and GPS stays at LIVE cadence for nobody.
+     *
+     * Launched after the join, so a null here is an ended convoy and not one
+     * still to come. On the main thread, like [onStartCommand], so a start
+     * cannot land between the null and the stop; [stopSelfResult] declines
+     * while a newer start is still on its way, and its join carries on here.
+     * A switch goes straight from one id to the next and never reads as null.
+     */
+    private fun stopWhenConvoyEnds(scope: CoroutineScope) {
+        scope.launch(Dispatchers.Main) {
+            ConvoyLiveClient.activeConvoyId.collect { if (it == null) stopSelfResult(latestStartId) }
+        }
     }
 
     override fun onDestroy() {

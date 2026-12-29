@@ -138,7 +138,8 @@ class ArchitectureTest {
             // -444: #1103 split (#1110-#1115) into same-package Map* files; MapScreen's KDoc says why the rest stays
             "app/src/main/java/com/jellemax/detour/ui/MapScreen.kt" to 1036,
             // +35: #648 break/regroup flows and sends (the state itself is in ConvoyBreakRegroup.kt)
-            "shared/src/commonMain/kotlin/com/jellemax/detour/drive/ConvoyRelay.kt" to 1243,
+            // +22: #1310 a refused join asks for membership and drops a convoy the rider is no longer in
+            "shared/src/commonMain/kotlin/com/jellemax/detour/drive/ConvoyRelay.kt" to 1265,
             // +10: #653 traffic layers held and refilled on a replacement surface, as cameras are
             // +12: night mode, setDarkTheme restyles the live map on a head-unit day/night flip
             "app/src/main/java/com/jellemax/detour/car/CarMapRenderer.kt" to 1027,

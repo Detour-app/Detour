@@ -387,6 +387,111 @@ class ConvoyRelayTest {
         job.join()
     }
 
+    // --- a refused join: is this rider still in the convoy? -----------------
+
+    @Test
+    fun aRefusedJoinForAConvoyTheRiderIsNoLongerInClearsItAndEndsRun() = testBody {
+        val socket = FakeRelaySocket()
+        val relay = ConvoyRelay(voiceCapable = false) { setOf("convoy-2") }
+        relay.setConvoy("convoy-1")
+        val job = launch { relay.run(socket, tokenSupplier()) }
+        socket.connectCount.first { it >= 1 }
+
+        socket.push(errorFrame("Not a member of that group"))
+        job.join()
+
+        assertNull(relay.convoyId.value, "a convoy the rider was removed from was retried forever")
+        assertEquals(1, socket.connectCount.value)
+    }
+
+    @Test
+    fun droppingARefusedConvoyRejoinsTheCirclesOnTheirOwn() = testBody {
+        val socket = FakeRelaySocket()
+        val relay = ConvoyRelay(voiceCapable = false) { emptySet() }
+        relay.setConvoy("convoy-1")
+        relay.setNotifyingCircles(setOf("circle-1"))
+        val job = launch { relay.run(socket, tokenSupplier()) }
+        socket.connectCount.first { it >= 1 }
+
+        socket.push(errorFrame("Not a member of that group"))
+        socket.connectCount.first { it >= 2 }
+        socket.push(joinedFrame())
+        relay.connected.first { it }
+
+        assertNull(relay.convoyId.value)
+        assertEquals(
+            listOf(
+                RelayProtocol.buildJoin("convoy-1"), RelayProtocol.buildJoin("circle-1"),
+                RelayProtocol.buildJoin("circle-1"),
+            ),
+            socket.sent,
+        )
+
+        relay.stop()
+        job.join()
+    }
+
+    /** Runs one attempt that [frames] end, with membership answering [accepted], and returns the
+     *  convoy still held once the relay has reconnected. */
+    private suspend fun CoroutineScope.convoyAfter(accepted: Set<String>?, vararg frames: String): String? {
+        val socket = FakeRelaySocket()
+        val relay = ConvoyRelay(voiceCapable = false) { accepted }
+        relay.setConvoy("convoy-1")
+        relay.setNotifyingCircles(setOf("circle-1"))
+        val job = launch { relay.run(socket, tokenSupplier()) }
+        socket.connectCount.first { it >= 1 }
+        frames.forEach { socket.push(it) }
+        if (frames.isEmpty()) socket.close()
+        socket.connectCount.first { it >= 2 }
+        val held = relay.convoyId.value
+        relay.stop()
+        job.join()
+        return held
+    }
+
+    @Test
+    fun aRefusedCircleJoinKeepsTheConvoy() = testBody {
+        val refused = errorFrame("Not a member of that group")
+
+        assertEquals("convoy-1", convoyAfter(setOf("convoy-1"), joinedFrame(), refused))
+        assertEquals("convoy-1", convoyAfter(setOf("convoy-1"), refused))
+    }
+
+    @Test
+    fun aFailedMembershipReloadKeepsTheConvoy() = testBody {
+        assertEquals("convoy-1", convoyAfter(accepted = null, errorFrame("Not a member of that group")))
+    }
+
+    @Test
+    fun aDroppedConnectionKeepsTheConvoyWithoutAskingForMembership() = testBody {
+        assertEquals("convoy-1", convoyAfter(accepted = emptySet()))
+    }
+
+    @Test
+    fun aConvoySwitchedToWhileMembershipLoadsIsKept() = testBody {
+        val socket = FakeRelaySocket()
+        val asked = MutableStateFlow(false)
+        val answer = Channel<Set<String>>(1)
+        val relay = ConvoyRelay(voiceCapable = false) {
+            asked.value = true
+            answer.receive()
+        }
+        relay.setConvoy("convoy-1")
+        val job = launch { relay.run(socket, tokenSupplier()) }
+        socket.connectCount.first { it >= 1 }
+        socket.push(errorFrame("Not a member of that group"))
+        asked.first { it }
+
+        relay.setConvoy("convoy-2")
+        answer.send(emptySet())
+        socket.connectCount.first { it >= 2 }
+
+        assertEquals("convoy-2", relay.convoyId.value)
+
+        relay.stop()
+        job.join()
+    }
+
     // --- state transitions, applied directly - no socket or coroutine needed ---
     //
     // applyEvent/prunePeers are what the receive loop above calls for every
