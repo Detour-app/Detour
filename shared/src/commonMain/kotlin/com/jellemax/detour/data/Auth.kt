@@ -292,7 +292,8 @@ object Auth {
      * write that blanks `refreshToken` and `auth_scope_key` — on sign-out, on a
      * 401, and on an issuer change — so a new session always starts from a
      * blank id and resolves exactly once, and a stale id can never survive into
-     * a different rider's session.
+     * a different rider's session. [resolveRiderIdForSession] holds up the other
+     * end of that: a `/me` answer that outlives its session is not written.
      *
      * Also skipped once [riderIdResolveFailed] is set, which is the other half
      * of that same budget: [bearer] calls this on every authenticated request,
@@ -307,8 +308,12 @@ object Auth {
         if (Settings.authRiderId.value.value.isNotEmpty() || riderIdResolveFailed) return
         riderIdResolveGate.runOnce {
             if (Settings.authRiderId.value.value.isNotEmpty() || riderIdResolveFailed) return@runOnce
-            val id = runCatching { Rider.me().id.value }.getOrDefault("")
-            if (id.isNotEmpty()) Settings.setRiderId(id) else riderIdResolveFailed = true
+            resolveRiderIdForSession(
+                epoch = { sessionEpoch.value },
+                signedIn = { signedIn },
+                fetch = { Rider.me().id.value },
+                settle = { id -> if (id.isNotEmpty()) Settings.setRiderId(id) else riderIdResolveFailed = true },
+            )
         }
     }
 
