@@ -102,6 +102,13 @@ internal fun JsonArray.objects(): List<JsonObject> = filterIsInstance<JsonObject
 /** Arrays in an array, skipping anything that is not one. */
 internal fun JsonArray.arrays(): List<JsonArray> = filterIsInstance<JsonArray>()
 
+/** The `polyline` of a backend way (`[[lat, lon], …]`), or null when it is missing or has
+ *  fewer than two points: nothing can snap to, or be picked along, a single point. */
+internal fun JsonObject.optPolyline(): List<LatLon>? =
+    optArray("polyline")?.arrays()
+        ?.map { LatLon(it.optDouble(0), it.optDouble(1)) }
+        ?.takeIf { it.size >= 2 }
+
 // --- building ---------------------------------------------------------------
 
 /** A JSON array of plain strings, for the JSONL trace lines the sync payload

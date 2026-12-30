@@ -23,7 +23,21 @@ class NoRoutingServerException : IOException("No routing server configured")
  * failure, so the retry loops that catch those still do, but its own type so
  * `failureText` doesn't send the rider to check a connection that worked.
  */
-class NoRouteException(message: String) : IOException(message)
+open class NoRouteException(message: String) : IOException(message)
+
+/**
+ * The start or the destination lies off the map the routing server was built
+ * from. Its own type because the fix is a different place or another server,
+ * not another try: a server that covers one region says this for every
+ * request from anywhere else.
+ */
+class OutsideMapException(message: String) : NoRouteException(message)
+
+/** Whether GraphHopper's 400 [body] says a point is off its map. */
+internal fun saysOutsideMap(body: String): Boolean = "out of bounds" in body
+
+/** [saysOutsideMap] about the first point, the start: no destination helps then. */
+internal fun saysStartOutsideMap(body: String): Boolean = "Point 0 is out of bounds" in body
 
 data class RouteResult(
     /** Full route geometry (road-following when from GraphHopper). */
@@ -288,6 +302,10 @@ private fun penaltyAreaGeoJson(area: PenaltyArea): JsonObject = buildJsonObject 
     }
 }
 
+/** Snaps a road spin tries for a better pick, and while it has none at all. */
+private const val SPIN_TRIES = 4
+private const val SPIN_MAX_TRIES = 12
+
 /**
  * Client for a self-hosted GraphHopper instance. Configured by the user in
  * the app; the URL lives only in app-private preferences, never in the
@@ -487,10 +505,13 @@ object RoutingClient {
                 readTimeoutMs = 20_000,
             )
         } catch (e: HttpStatusException) {
-            // GraphHopper answers "no path" and "point not on the map" with a 400.
             val message = "Routing server error: HTTP ${e.code}"
-            if (e.code == 400) throw NoRouteException(message)
-            throw HttpStatusException(e.code, e.body, message)
+            // GraphHopper answers "no path" and "point not on the map" with a 400.
+            throw when {
+                e.code != 400 -> HttpStatusException(e.code, e.body, message)
+                saysOutsideMap(e.body) -> OutsideMapException(message)
+                else -> NoRouteException(message)
+            }
         }
         return parseRoute(text, trimViaSpurs)
     }
@@ -600,6 +621,10 @@ object RoutingClient {
      * a few times if the snap lands far outside the circle (water, forests).
      * With [explored] set, undiscovered spots are strongly preferred; an
      * explored result is only used when every attempt landed on known roads.
+     *
+     * With no road at all after [SPIN_TRIES] it goes on to [SPIN_MAX_TRIES]:
+     * on the coast half the points are sea, and four of those in a row is one
+     * spin in twelve.
      */
     suspend fun randomRoadDestination(
         config: ServerConfig,
@@ -612,7 +637,9 @@ object RoutingClient {
     ): LatLon {
         var best: LatLon? = null
         var exploredHit: LatLon? = null
-        repeat(4) {
+        repeat(SPIN_MAX_TRIES) { attempt ->
+            // Settle for what there is after a few tries; with nothing at all, keep going.
+            if (attempt >= SPIN_TRIES) (exploredHit ?: best)?.let { return it }
             val target = generateSequence {
                 RoadRoulette.randomPointInCircle(center, radiusMeters, bearingDeg, minRadiusMeters)
             }.take(6).firstOrNull { explored?.isExplored(it) != true }
@@ -641,6 +668,10 @@ object RoutingClient {
         val body = try {
             Http.get(url, RoutingServer.userAgentHeaders(), readTimeoutMs = 15_000)
         } catch (e: HttpStatusException) {
+            // Every target fails from a start off the map, so say that instead.
+            if (e.code == 400 && saysStartOutsideMap(e.body)) {
+                throw OutsideMapException("Routing server error: HTTP ${e.code}")
+            }
             return null // unroutable target: caller retries
         }
         return lastSnappedWaypoint(body)

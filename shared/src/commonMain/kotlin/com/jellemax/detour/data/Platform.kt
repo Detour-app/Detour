@@ -65,7 +65,7 @@ expect fun appFilesDir(): Path
 expect val fileSystem: FileSystem
 
 /**
- * Mutual exclusion, for the one thing in the shared core that needs it.
+ * Mutual exclusion, for the few things in the shared core that need it.
  *
  * This is the fourth concern in a file whose doc used to say three, and it is
  * added deliberately rather than by drift. [CredentialMigration.migrateOnce]
@@ -76,7 +76,9 @@ expect val fileSystem: FileSystem
  * lets the other return early, which is the bug this closes.
  *
  * Deliberately minimal: no tryLock, no timeout, no reentrancy contract beyond
- * what the two actuals happen to give. One caller, one use.
+ * what the two actuals happen to give. The other caller is [TraceStore], whose
+ * file is appended to from the main thread while a sync rewrites it (#1302);
+ * its functions are not suspending either.
  */
 expect class PlatformLock() {
     fun <T> withLock(block: () -> T): T

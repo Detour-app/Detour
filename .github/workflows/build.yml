@@ -29,7 +29,9 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v5
 
-      # No server URLs are built in. They would end up as plain strings in
+      # No server URLs are built into the APK on GitHub Releases, and one into
+      # the Play bundle: PLAY_ROUTING_URL below, the default routing server that
+      # lets a fresh Play install navigate. Built-in URLs end up as plain strings in
       # BuildConfig, readable by anyone who unzips the APK — which outlives
       # this repo's access controls the moment the file is handed to someone.
       # The app takes all four values at runtime, from
@@ -181,6 +183,9 @@ jobs:
           # fork's own releases. Blank in every build that is not this one,
           # which is what keeps the update check inert everywhere else.
           UPDATE_REPO: ${{ github.repository }}
+          # The Play bundle's default routing server, public by design. Only for
+          # this repository: a fork's bundle should not send its riders there.
+          PLAY_ROUTING_URL: ${{ github.repository == 'Detour-app/Detour' && 'https://detour.jellemax.be' || '' }}
           BUNDLE: ${{ github.event_name == 'push' && ':app:bundleRelease' || '' }}
         run: |
           ./gradlew :app:detekt :shared:detekt \

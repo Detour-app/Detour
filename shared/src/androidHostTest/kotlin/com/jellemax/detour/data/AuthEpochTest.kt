@@ -76,6 +76,39 @@ class AuthEpochTest {
         assertEquals(before + 1, Auth.sessionEpoch.value)
     }
 
+    /**
+     * #1311: a refresh answer that lands after the session ended touches nothing.
+     * [Auth.store] and [Auth.clear] both reach [Settings] and throw
+     * [IllegalStateException] here, so an [AuthException] with the epoch unmoved
+     * proves neither ran.
+     */
+    @Test
+    fun aRefreshAnswerArrivingAfterTheSessionEndedIsNeitherStoredNorCleared() {
+        val started = Auth.sessionEpoch.value
+        assertFailsWith<IllegalStateException> { Auth.clear() }
+        val afterSignOut = Auth.sessionEpoch.value
+
+        assertFailsWith<AuthException> {
+            Auth.settleRefresh(started, RefreshAnswer.Tokens(tokenResponse("late")))
+        }
+        assertFailsWith<AuthException> {
+            Auth.settleRefresh(started, RefreshAnswer.Refused(400, """{"error":"invalid_grant"}"""))
+        }
+
+        assertEquals(afterSignOut, Auth.sessionEpoch.value)
+    }
+
+    @Test
+    fun aRefreshAnswerForTheCurrentSessionReachesTheStoreWithoutBumpingTheEpoch() {
+        val started = Auth.sessionEpoch.value
+
+        assertFailsWith<IllegalStateException> {
+            Auth.settleRefresh(started, RefreshAnswer.Tokens(tokenResponse("at5")))
+        }
+
+        assertEquals(started, Auth.sessionEpoch.value)
+    }
+
     @Test
     fun aStoreActionCapturedBeforeANewSessionIsEstablishedDoesNotCommitUnderIt() {
         // The reachable instance from the spec: an action with no `signedIn`

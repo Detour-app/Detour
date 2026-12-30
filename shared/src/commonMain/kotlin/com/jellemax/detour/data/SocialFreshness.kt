@@ -29,3 +29,10 @@ internal fun isStale(loadedAtMs: Long?, nowMs: Long, ttlMs: Long = SOCIAL_TTL_MS
     if (loadedAtMs == null) return true
     return nowMs - loadedAtMs !in 0L..ttlMs
 }
+
+/**
+ * [loadedAtMs] as a stamp [isStale] always refuses, for a list that is still worth showing but
+ * must be fetched on the next entry. Null stays null and a stamp never becomes null: screens
+ * read null as "never loaded" and would drop the list for a spinner or an error.
+ */
+internal fun expiredStamp(loadedAtMs: Long?): Long? = loadedAtMs?.let { 0L }

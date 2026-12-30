@@ -1,10 +1,12 @@
 package com.jellemax.detour.data
 
+import okio.Buffer
 import okio.BufferedSink
 import okio.FileSystem
-import okio.IOException
+import okio.ForwardingSource
 import okio.Path
 import okio.Path.Companion.toPath
+import okio.Source
 import okio.buffer
 import okio.use
 import kotlin.random.Random
@@ -16,7 +18,7 @@ import kotlin.random.Random
  * so they are gathered here rather than at ~40 call sites. Most stores are
  * small enough to pass through one String. traces.jsonl is not: at ~420k points
  * it is over 20 MB, and holding the text beside its lines ran the heap out
- * (#1244), so [readLines] and [writeLines] go line by line.
+ * (#1244), so [readLines] and [writeLinesAtomically] go line by line.
  */
 
 /**
@@ -75,13 +77,38 @@ internal fun Path.readLines(): List<String> = fileSystem.readLines(this)
 internal fun FileSystem.readLines(file: Path): List<String> =
     if (!exists(file)) emptyList() else read(file) { generateSequence { readUtf8Line() }.toList() }
 
+/** The lines in the first [byteCount] bytes of [file]: what it held when it was
+ *  that long, whatever has been appended since. */
+internal fun FileSystem.readLines(file: Path, byteCount: Long): List<String> {
+    if (!exists(file)) return emptyList()
+    return FirstBytes(source(file), byteCount).buffer().use { source ->
+        generateSequence { source.readUtf8Line() }.toList()
+    }
+}
+
+/** [delegate] cut off after [remaining] bytes. */
+private class FirstBytes(delegate: Source, private var remaining: Long) : ForwardingSource(delegate) {
+    override fun read(sink: Buffer, byteCount: Long): Long {
+        if (remaining == 0L) return -1L
+        val read = super.read(sink, minOf(byteCount, remaining))
+        if (read > 0) remaining -= read
+        return read
+    }
+}
+
+/** The length of [file] in bytes, 0 when it is missing. */
+internal fun FileSystem.sizeOrZero(file: Path): Long = metadataOrNull(file)?.size ?: 0L
+
 internal fun Path.writeText(text: String) = fileSystem.writeAtomically(this, text)
 
-internal fun Path.writeLines(lines: List<String>) = fileSystem.writeLinesAtomically(this, lines)
-
 /** Writes the bytes of `lines.joinToString("\n", postfix = "\n")`, so an empty
- *  list is a single newline, without building that String (#1244). */
-internal fun FileSystem.writeLinesAtomically(target: Path, lines: List<String>) = writeAtomically(target) {
+ *  list is a single newline, without building that String (#1244). [land] is
+ *  [writeAtomically]'s. */
+internal fun FileSystem.writeLinesAtomically(
+    target: Path,
+    lines: List<String>,
+    land: (tmp: Path) -> Unit = { atomicMove(it, target) },
+) = writeAtomically(target, land) {
     lines.forEachIndexed { i, line ->
         if (i > 0) writeUtf8("\n")
         writeUtf8(line)
@@ -101,8 +128,16 @@ internal fun FileSystem.writeAtomically(target: Path, text: String) = writeAtomi
  * over the target. The temp name is unique per call, so two writers racing on
  * one store each rename a whole file and the last one wins; a kill between
  * write and rename leaves a stray `.tmp` behind, never a broken target.
+ *
+ * [land] is the rename, handed the flushed temp file. A store that must hold a
+ * lock for the rename but not for the write passes its own (#1302); returning
+ * without moving the file abandons the write.
  */
-internal fun FileSystem.writeAtomically(target: Path, write: BufferedSink.() -> Unit) {
+internal fun FileSystem.writeAtomically(
+    target: Path,
+    land: (tmp: Path) -> Unit = { atomicMove(it, target) },
+    write: BufferedSink.() -> Unit,
+) {
     val dir = target.parent
     dir?.let { createDirectories(it) }
     val tmpName = "${target.name}.${Random.nextLong().toULong()}.tmp"
@@ -112,10 +147,21 @@ internal fun FileSystem.writeAtomically(target: Path, write: BufferedSink.() -> 
             handle.sink().buffer().use { it.write() }
             handle.flush()
         }
-        atomicMove(tmp, target)
-    } catch (e: IOException) {
+        land(tmp)
+    } finally {
+        // Already gone when [land] moved it.
         delete(tmp, mustExist = false)
-        throw e
+    }
+}
+
+/** Adds the bytes of [from] past [offset] to the end of [to], flushed like
+ *  [writeAtomically]'s own. Nothing past [offset] costs no write at all. */
+internal fun FileSystem.appendTail(from: Path, offset: Long, to: Path) {
+    if (sizeOrZero(from) <= offset) return
+    val tail = openReadOnly(from).use { handle -> handle.source(offset).buffer().use { it.readByteString() } }
+    openReadWrite(to, mustExist = true).use { handle ->
+        handle.appendingSink().buffer().use { it.write(tail) }
+        handle.flush()
     }
 }
 

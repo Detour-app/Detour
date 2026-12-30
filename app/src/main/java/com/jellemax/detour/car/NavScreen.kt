@@ -39,11 +39,9 @@ import com.jellemax.detour.data.LatLon
 import com.jellemax.detour.data.NavAnnouncer
 import com.jellemax.detour.data.NavEngine
 import com.jellemax.detour.data.NavInstruction
-import com.jellemax.detour.data.RouteCandidate
 import com.jellemax.detour.data.RoadRoulette
 import com.jellemax.detour.data.RouteResult
 import com.jellemax.detour.data.RoutingClient
-import com.jellemax.detour.data.ServerConfig
 import com.jellemax.detour.data.Settings
 import com.jellemax.detour.data.SpeedCameras
 import com.jellemax.detour.data.TravelMode
@@ -83,8 +81,8 @@ private const val TAG = "DetourNav"
 private const val FALLBACK_MPS = 14.0
 
 /**
- * The actual turn-by-turn screen, pushed from [SpinScreen] once a candidate
- * has real turn data. Runs its own independent nav loop against
+ * The actual turn-by-turn screen, pushed from [RoutePreviewScreen] once there
+ * is a route with turn data. Runs its own independent nav loop against
  * [TripTrackingService.lastFix] — deliberately not shared with MapScreen's
  * Compose-local navigation state (see the plan's Context: a shared session
  * would be a bigger, riskier refactor for no v1 benefit, since starting nav
@@ -102,30 +100,24 @@ private const val FALLBACK_MPS = 14.0
  *  - the **voice**, via [NavVoice] — the only one of the three that works while
  *    you are watching the road.
  */
-class NavScreen(
+internal class NavScreen(
     carContext: CarContext,
     /** The session's map — shared with [SpinScreen]'s free-drive view, so the
      *  car surface keeps drawing across the push and the pop. */
     private val renderer: CarMapRenderer,
-    private val origin: LatLon,
-    private val destination: LatLon,
-    initialRoute: RouteResult,
-    private val serverConfig: ServerConfig,
-    private val destinationName: String? = null,
+    private val trip: CarTrip,
+    private val drive: NavDrive,
 ) : Screen(carContext) {
+
+    private val destination = trip.destination
 
     /**
      * The drive's clock (#307).
      *
-     * A field rather than a constructor parameter, which is the one place in
-     * this change that does not hand the clock in. This constructor already
-     * takes seven, which is `docs/guidelines/boundaries.md` §8.4's limit, and
-     * the two call sites that build a [NavScreen] ([SpinScreen] and
-     * [SearchScreen]) would each have to grow a pass-through parameter to carry
-     * it. Nothing would be bought with that: the car surface has no test that
-     * could inject a fake — this repo has no Robolectric and no `androidTest` —
-     * so the seam would exist for nobody. Declared here, read once, and named so
-     * the reach is visible.
+     * A field rather than a constructor parameter: the car surface has no test
+     * that could inject a fake — this repo has no Robolectric and no
+     * `androidTest` — so the seam would exist for nobody. Declared here, read
+     * once, and named so the reach is visible.
      */
     private val clock: DriveClock = DriveClocks.current
 
@@ -139,7 +131,7 @@ class NavScreen(
 
     private val toneGen = runCatching { ToneGenerator(AudioManager.STREAM_NOTIFICATION, 90) }.getOrNull()
 
-    private var route = initialRoute
+    private var route = trip.route
     private var progress: NavEngine.Progress? = null
     /** Where the rider is along [route], moved forward only (#1014): the phone's
      *  #736 snap, so a route that rides a road twice is not placed on the leg
@@ -205,6 +197,9 @@ class NavScreen(
     private var simulation: Job? = null
 
     init {
+        // The first turn is up at once, not after the next fix: a parked phone
+        // can take a while to send one.
+        progress = progressOn(trip.from)
         lifecycle.addObserver(object : DefaultLifecycleObserver {
             override fun onStart(owner: LifecycleOwner) {
                 // The car can be the only thing driving this trip — the phone
@@ -216,8 +211,12 @@ class NavScreen(
                 // sitting locked in a cradle is exactly that. Losing the trip
                 // recording is survivable; taking the car app down mid-drive
                 // with it is not.
-                runCatching { TripTrackingService.start(carContext, destination.lat, destination.lon, fromCar = true) }
-                    .onFailure { Log.w(TAG, "could not start trip tracking", it) }
+                // Not for the demo, which is nowhere near the car.
+                if (drive != NavDrive.DEMO) {
+                    runCatching {
+                        TripTrackingService.start(carContext, destination.lat, destination.lon, fromCar = true)
+                    }.onFailure { Log.w(TAG, "could not start trip tracking", it) }
+                }
                 // navigationStarted() throws unless a callback is registered
                 // first. onStopNavigation fires when the host hands navigation
                 // to another app, which for us means leaving this screen.
@@ -227,7 +226,14 @@ class NavScreen(
                         // side; navigationEnded() must not follow it.
                         navigating = false
                         voice.stop()
-                        screenManager.pop()
+                        screenManager.popToRoot()
+                    }
+
+                    // Google's review turns this on to have the app drive
+                    // itself. The manager remembers it and calls again for each
+                    // new callback, so it holds for the rest of the session.
+                    override fun onAutoDriveEnabled() {
+                        if (simulation?.isActive != true) startSimulation()
                     }
                 })
                 runCatching {
@@ -251,9 +257,11 @@ class NavScreen(
                 renderer.setRoute(route.polyline, destination)
                 // #439: same cache the phone fills; either surface's fetch serves both.
                 RouteTileCache.prefetch(carContext, route.polyline, carContext.isDarkMode)
+                progress?.let { pushTrip(it) }
+                if (drive != NavDrive.REAL && simulation?.isActive != true) startSimulation()
             }
             // Covers every way this screen leaves the front of the stack —
-            // the Exit action, arrival, and the car's own back control alike.
+            // the Stop action, arrival, and the car's own back control alike.
             override fun onStop(owner: LifecycleOwner) {
                 if (navigating) {
                     navigating = false
@@ -261,7 +269,8 @@ class NavScreen(
                 }
                 runCatching { navigationManager.clearNavigationManagerCallback() }
                 voice.stop()
-                // A host that brings this screen back resumes it on real fixes.
+                // A host that brings this screen back walks a test drive again
+                // from the start.
                 // Only after a walk: a real drive would hear its prompts again.
                 if (simulation != null) forgetWalk()
                 simulation?.cancel()
@@ -269,7 +278,7 @@ class NavScreen(
                 // Navigation is leaving the front of the stack — end the trip
                 // it started so it does not outlive its guidance (#271). The
                 // service keeps it running if the rider is still driving on.
-                TripTrackingService.navigationEnded(carContext)
+                if (drive != NavDrive.DEMO) TripTrackingService.navigationEnded(carContext)
                 // The map outlives this screen — hand it back to free drive
                 // without the finished route still drawn on it.
                 renderer.setRoute(null, null)
@@ -288,7 +297,7 @@ class NavScreen(
         lifecycleScope.launch {
             TripTrackingService.lastFix.collect { fix ->
                 fix ?: return@collect
-                if (simulation?.isActive == true) return@collect
+                if (simulation?.isActive == true || drive != NavDrive.REAL) return@collect
                 // One bad fix must not take the app with it. Everything below
                 // runs against live network and host state — a reroute, an
                 // Overpass call, a template the host rejects — and an exception
@@ -396,7 +405,8 @@ class NavScreen(
         )) {
             NavPolicy.Decision.Arrived -> if (!arrived) {
                 arrived = true
-                screenManager.pop()
+                carContext.toast(R.string.car_nav_arrived)
+                screenManager.popToRoot()
             }
             NavPolicy.Decision.Reroute -> {
                 rerouting = true
@@ -412,11 +422,12 @@ class NavScreen(
                 lifecycleScope.launch {
                     try {
                         val fresh = withContext(Dispatchers.IO) {
-                            RoutingClient.route(serverConfig, pos, destination, TravelMode.CAR.ghProfile,
+                            RoutingClient.route(trip.config, pos, destination, TravelMode.CAR.ghProfile,
                                 Settings.routePreferences(), heading)
                         }
                         route = fresh
                         rerouteAttempts = rerouteAttempts.succeeded()
+                        offRoute = null // the old line's run would hold the new one's first prompt (#1283)
                         // The line on the map is only pushed when it changes, so a
                         // reroute is the one moment it has to be pushed again.
                         renderer.setRoute(fresh.polyline, destination)
@@ -534,7 +545,7 @@ class NavScreen(
      *  and the words are the core's; this screen only decides that speech is
      *  how the head unit delivers them. */
     private fun announce(p: NavEngine.Progress, speedMps: Double) {
-        announcer.onProgress(p, speedMps)?.let { speak(it) }
+        announcer.onProgress(p, speedMps, offRouteShown, rerouting)?.let { speak(it) }
     }
 
     // ---- host state -------------------------------------------------------
@@ -553,7 +564,7 @@ class NavScreen(
         // over the next 20 km and not over the next turn.
         val remainingSec = remainingSeconds(p.withTrafficDelay(traffic))
         val stepSec = secondsFor(p, p.distanceToTurnMeters)
-        val trip = runCatching {
+        val hostTrip = runCatching {
             val builder = Trip.Builder()
                 .addDestination(
                     Destination.Builder().setName(destinationLabel()).build(),
@@ -570,7 +581,7 @@ class NavScreen(
             Log.w(TAG, "could not build trip", it)
             return
         }
-        runCatching { navigationManager.updateTrip(trip) }
+        runCatching { navigationManager.updateTrip(hostTrip) }
             .onFailure { Log.w(TAG, "updateTrip failed", it) }
     }
 
@@ -715,32 +726,19 @@ class NavScreen(
                     }
                     .build(),
             )
-            // The strip allows a single action with a custom title, and that
-            // one is Exit; anything else added here has to be an icon.
+            // The one action with words, and the one that never fades out:
+            // how to stop has to be plain at any moment.
             .addAction(
-                Action.Builder().setTitle(carContext.getString(R.string.car_nav_exit))
-                    .setOnClickListener { screenManager.pop() }.build(),
-            )
-            .addAction(
-                Action.Builder()
-                    .setIcon(
-                        CarIcon.Builder(
-                            IconCompat.createWithResource(
-                                carContext,
-                                if (simulation?.isActive == true) R.drawable.ic_car_simulate_stop
-                                else R.drawable.ic_car_simulate,
-                            ),
-                        ).build(),
-                    )
-                    .setOnClickListener { toggleSimulation() }
-                    .build(),
+                Action.Builder().setTitle(carContext.getString(R.string.car_nav_stop))
+                    .stayVisible(carContext)
+                    .setOnClickListener { screenManager.popToRoot() }.build(),
             )
             .apply { CarBreakRegroup.breakAction(carContext)?.let { addAction(it) } }
             .build()
     }
 
     /**
-     * Starts or stops the test drive: a walk along the current [route] at its
+     * The test drive: a walk along the current [route] at its
      * own average pace, one fix a second, through the same [onFix] GPS goes
      * through — so the turn card, the voice, the cluster and arrival all
      * behave as on a real drive. A reroute swaps [route]; the walk notices and
@@ -748,15 +746,9 @@ class NavScreen(
      * At the end of the line it stands still, so [NavPolicy] sees a stop near
      * the destination and arrives.
      */
-    private fun toggleSimulation() {
+    private fun startSimulation() {
         forgetWalk()
-        if (simulation?.isActive == true) {
-            simulation?.cancel()
-            simulation = null
-            invalidate()
-            return
-        }
-        showToast(R.string.car_nav_simulation_started)
+        carContext.toast(R.string.car_nav_simulation_started)
         simulation = lifecycleScope.launch {
             var line = route
             var sim = RouteSimulator(line.polyline)
@@ -796,17 +788,10 @@ class NavScreen(
         announcer.routeChanged()
     }
 
-    private fun showToast(text: Int) {
-        runCatching {
-            carContext.getCarService(AppManager::class.java)
-                .showToast(carContext.getString(text), CarToast.LENGTH_SHORT)
-        }
-    }
-
     private val continueCue: String get() = carContext.getString(R.string.car_nav_continue)
 
     private fun destinationLabel(): String =
-        destinationName?.takeIf { it.isNotBlank() } ?: carContext.getString(R.string.car_nav_destination)
+        trip.name?.takeIf { it.isNotBlank() } ?: carContext.getString(R.string.car_nav_destination)
 
     private fun remainingSeconds(p: NavEngine.Progress): Long =
         ((p.remainingTimeMs ?: 0L) / 1000).coerceAtLeast(0)
@@ -874,18 +859,6 @@ class NavScreen(
 
     companion object {
         private const val SIMULATION_TICK_MS = 1000L
-
-        /** Builds a [NavScreen] for [candidate], or null if it has no turn
-         *  data to navigate with — caller falls back to the external handoff. */
-        fun forCandidate(
-            carContext: CarContext, renderer: CarMapRenderer, origin: LatLon,
-            candidate: RouteCandidate, serverConfig: ServerConfig,
-        ): NavScreen? {
-            val route = candidate.route ?: return null
-            if (route.instructions.isEmpty()) return null
-            return NavScreen(
-                carContext, renderer, origin, candidate.destination, route, serverConfig, candidate.name)
-        }
     }
 }
 

@@ -8,6 +8,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -187,7 +188,7 @@ fun FriendsScreen(
  * on the realm's own pages, which is why they are no longer offered here.
  */
 @Composable
-private fun SignInSection(onOpenServerSettings: () -> Unit) {
+private fun ColumnScope.SignInSection(onOpenServerSettings: () -> Unit) {
     val context = LocalContext.current
     // Sign-in is a suspending call now: the realm may have to be asked for.
     // This scope is the composition's, so the launched body runs on the main
@@ -274,7 +275,7 @@ private fun ServerSettingsButton(onClick: () -> Unit) {
  * IN is unaffected: [SignInSection] above is untouched.
  */
 @Composable
-private fun FriendsSection(username: String) {
+private fun ColumnScope.FriendsSection(username: String) {
     val scope = rememberCoroutineScope()
     // Own identity, for the presenter's refresh below — separate from
     // [username] because it resolves a beat later (a /me round trip after

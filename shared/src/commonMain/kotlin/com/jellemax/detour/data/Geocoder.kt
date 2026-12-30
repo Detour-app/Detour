@@ -222,20 +222,20 @@ object Geocoder {
 
     internal fun parse(json: String): List<GeocodeResult> {
         val features = jsonObjectOf(json).optArray("features") ?: return emptyList()
-        val results = ArrayList<GeocodeResult>(features.size)
-        for (feature in features.objects()) {
-            val coords = feature.optObject("geometry")?.optArray("coordinates") ?: continue
-            val props = feature.optObject("properties") ?: continue
-            // GeoJSON coordinates are [lon, lat].
-            val location = LatLon(coords.optDouble(1), coords.optDouble(0))
-            val label = label(props)
-            if (label.isBlank()) continue
-            val kind = PlaceKind.of(
-                props.optString("osm_key"), props.optString("osm_value"), props.optString("type"),
-            )
-            results.add(GeocodeResult(label, location, secondary(props, label), kind))
-        }
-        return results
+        return features.objects().mapNotNull(::result)
+    }
+
+    /** One GeoJSON feature as a row, or null when it has no position or nothing to call it. */
+    private fun result(feature: JsonObject): GeocodeResult? {
+        val coords = feature.optObject("geometry")?.optArray("coordinates") ?: return null
+        val props = feature.optObject("properties") ?: return null
+        // GeoJSON coordinates are [lon, lat].
+        val location = LatLon(coords.optDouble(1), coords.optDouble(0))
+        val label = label(props).ifBlank { return null }
+        val kind = PlaceKind.of(
+            props.optString("osm_key"), props.optString("osm_value"), props.optString("type"),
+        )
+        return GeocodeResult(label, location, secondary(props, label), kind)
     }
 
     // Rather than guess at which OSM tag is "the real one", drop a later result that is the same

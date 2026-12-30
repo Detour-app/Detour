@@ -108,6 +108,7 @@ fun failureReason(e: Throwable): String = when {
     // only status the rider fixes by signing in rather than by retrying.
     e is AuthException -> "the sign-in has expired. Sign in again."
     e is NoRoutingServerException -> "no routing server is set up. Add one in Settings → Servers & sync."
+    e is OutsideMapException -> "the start or destination is outside the map this routing server covers."
     e is NoRouteException -> "no road connects those points. Try moving them."
     // A 4xx the API explained says what to fix ("No rider goes by X") better
     // than any status reading; a 5xx detail may be internals, so it doesn't.

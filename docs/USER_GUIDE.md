@@ -65,7 +65,7 @@ key, so it can't be updated by a GitHub APK either.
 
 Everything above works with no account and no server. Sign-in only buys you
 sync, friends, convoys, circles and a shared fog of war — and it needs a server
-you run, since the published APKs deliberately ship with none baked in. Point
+you run, since the published builds deliberately ship with none baked in. Point
 Settings → Servers & sync at your own — your server tells the app which
 sign-in realm to use, and nothing here needs a custom build. See
 [Pointing the app at your server](#pointing-the-app-at-your-server).
@@ -545,15 +545,23 @@ fields exist for exactly that.
 The APKs published on the releases page are built by CI with **no** server
 configuration baked in, deliberately: a public release should not ship someone
 else's server address. That does not disable sign-in, only preconfigure it.
+The Google Play build is the one exception: it comes with a default routing
+server, `https://detour.jellemax.be`, which covers the Benelux, so a fresh
+install can navigate. Your own address replaces it.
 
 Standing those services up is [../docker/prod/README.md](../docker/prod/README.md) and
 [../backend/INSTALL.md](../backend/INSTALL.md).
 
 ## On the car screen
 
-Android Auto gets a car-sized spin: pick a radius, spin a destination, and drive
-it turn by turn on the head unit, with the same map, speed readout and camera
-warnings as the phone. Search works there too.
+The first car screen offers **Search for a destination** and **Spin for a
+destination**, with the spin's radius below them. Either way you get the route
+first: **Start navigation** drives it turn by turn, with the same map, speed
+readout and camera warnings as the phone, and **Stop** ends it. **Test drive**
+plays the route without moving, to see what guidance looks like. "Navigate to"
+a place starts straight away or shows the matches to choose from. When there is
+no route, the screen says why and what you can do next; a place outside the
+routing server's map offers a demo drive in Bruges.
 
 One catch, and it is Google's rather than the app's: a real head unit only lists
 apps built on the Android for Cars App Library when they were installed **from
@@ -599,6 +607,10 @@ Apple Developer account, which no CI trick removes.
 ## What leaves your device
 
 Even without a sync server, a few features talk to the network by design:
+a routing server gets the start and destination of each route you ask for. In
+the Google Play build that is the developer's `detour.jellemax.be` until you set
+your own, which it also asks at each start what it supports; the APK from GitHub has none until you do.
+Beyond that,
 your configured Detour server sees the spin center and radius you choose,
 OpenFreeMap's tiles see your current map viewport, and address/place search sends your query (and an
 approximate location, to rank nearby results first) to Photon — your own

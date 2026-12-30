@@ -386,7 +386,7 @@ fun CircleDetailScreen(
 }
 
 @Composable
-private fun CircleListSection(
+private fun ColumnScope.CircleListSection(
     listState: CirclesListState,
     busy: Boolean,
     /** True once the list has actually loaded ([CirclesState.loadedAtMs] is

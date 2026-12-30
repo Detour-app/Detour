@@ -157,16 +157,13 @@ object SavedPlaces {
      *  server deletes its copy too. See [remove]. */
     fun deletedIds(): Set<Long> = tombstones()
 
-    /** Overwrite the local store with the server's merged array (the union it
+    /** Replace the local store with the server's merged array (the union it
      *  holds), so a reinstall restores every shortcut on the first sync.
-     *  Tombstoned ids are dropped: a server that predates the delete field, or
-     *  another device re-uploading its copy, still returns them. */
-    fun replaceFromServer(json: String) {
-        val places = try {
-            withoutDeleted(decodeSavedPlaces(json).first, tombstones())
-        } catch (e: Exception) {
-            return // malformed payload: keep what we have
-        }
+     *  [uploadedJson] is the [rawJson] that went up; the local copy is read
+     *  here, not at upload, so an edit made in between is seen. See
+     *  [mergeServerPlaces] for what survives from this device. */
+    fun replaceFromServer(json: String, uploadedJson: String) {
+        val places = placesAfterSync(json, uploadedJson, rawJson(), tombstones()) ?: return
         loaded = true
         // write() persists an explicit kind for every row, so a server payload
         // written before the kind field existed is migrated the same way a local
@@ -224,6 +221,47 @@ internal fun withKind(places: List<SavedPlace>, id: Long, kind: SavedPlaceKind):
  *  as [withKind]. */
 internal fun withoutDeleted(places: List<SavedPlace>, deletedIds: Set<Long>): List<SavedPlace> =
     if (deletedIds.isEmpty()) places else places.filterNot { it.id in deletedIds }
+
+/** [mergeServerPlaces] on the stored text, or null when any of it can't be
+ *  parsed, which leaves the store as it is. All three go through
+ *  [decodeSavedPlaces], so a pre-kind upload is migrated the same way as the
+ *  local file and does not read as an edit. */
+internal fun placesAfterSync(
+    serverJson: String,
+    uploadedJson: String,
+    localJson: String,
+    deletedIds: Set<Long>,
+): List<SavedPlace>? = try {
+    mergeServerPlaces(
+        server = decodeSavedPlaces(serverJson).first,
+        uploaded = decodeSavedPlaces(uploadedJson).first,
+        local = decodeSavedPlaces(localJson).first,
+        deletedIds = deletedIds,
+    )
+} catch (e: Exception) {
+    null
+}
+
+/**
+ * The places to store after a sync: [mergeServerRoutes]' rule, for places
+ * (#1296). The server's union [server] minus [deletedIds] (a server that
+ * predates the delete field, or another device re-uploading its copy, still
+ * returns them), with this device's copy winning for every [local] place that
+ * differs from what was [uploaded]. Those go first into [enforceSingletonKinds],
+ * so a Home set mid-sync keeps the kind over the server's old one.
+ */
+internal fun mergeServerPlaces(
+    server: List<SavedPlace>,
+    uploaded: List<SavedPlace>,
+    local: List<SavedPlace>,
+    deletedIds: Set<Long>,
+): List<SavedPlace> {
+    val uploadedById = uploaded.associateBy { it.id }
+    val changedHere = local.filter { uploadedById[it.id] != it }
+    val changedIds = changedHere.mapTo(HashSet()) { it.id }
+    val merged = changedHere + server.filterNot { it.id in changedIds }
+    return enforceSingletonKinds(withoutDeleted(merged, deletedIds)).sortedBy { it.name.lowercase() }
+}
 
 /** deleted_saved_places.json: a JSON array of removed places' ids. */
 internal fun decodeDeletedIds(text: String): Set<Long> {

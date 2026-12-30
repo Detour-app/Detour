@@ -8,6 +8,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -128,7 +129,7 @@ private fun handleGoTap(
  *  chooser. Split out of [NavButton] so the routing logic lives in exactly one
  *  place, and stays there if a second trigger is ever added back. */
 @Composable
-private fun NavMenuItems(
+private fun ColumnScope.NavMenuItems(
     destination: LatLon?,
     route: List<LatLon>?,
     origin: LatLon?,

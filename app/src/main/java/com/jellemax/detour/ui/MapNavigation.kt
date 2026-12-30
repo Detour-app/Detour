@@ -141,7 +141,7 @@ internal fun MapNavigationSession(
 
         // Same policy the head unit and iOS read, so the three surfaces cannot
         // word one maneuver three ways.
-        announcer.onProgress(progress, fix.speedMps)?.let { announce(it) }
+        announcer.onProgress(progress, fix.speedMps, s.offRouteShown, s.rerouting)?.let { announce(it) }
 
         // Arrival and reroute are NavPolicy's call, shared with car/NavScreen.kt.
         val dest = s.destination
@@ -180,6 +180,9 @@ internal fun MapNavigationSession(
                         val fresh = fetchNavRoute(serverConfig, pos, target, mode, heading, s.vias)
                         s.route = fresh
                         s.rerouteAttempts = s.rerouteAttempts.succeeded()
+                        // The off-route run was measured against the old line; kept, it
+                        // would hold the new line's first prompt (#1283).
+                        s.offRoute = null
                         // #737: the new line may leave the corridor cached at the start,
                         // and this is the one moment there is signal to extend it.
                         RouteTileCache.prefetch(context, fresh.polyline, darkTheme)

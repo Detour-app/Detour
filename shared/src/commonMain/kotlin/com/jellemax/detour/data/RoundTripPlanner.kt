@@ -233,8 +233,9 @@ object RoundTripPlanner {
                                 sectorWaypoint(center, radiusMeters,
                                     startAngle + s * 2 * PI / SECTORS, highwayRegex, fetchRoads),
                             )
+                        } catch (e: CancellationException) {
+                            throw e
                         } catch (e: Exception) {
-                            if (e is CancellationException) throw e
                             Result.failure(e)
                         }
                     }
@@ -276,22 +277,21 @@ object RoundTripPlanner {
                 continue
             }
             answered = true
-            if (ways.isEmpty()) continue
-
-            val junctions = Curviness.junctionNodes(ways)
-            val scored = ways.map { it to Curviness.score(it, junctions) }
-
-            val curvy = scored.filter { it.second >= MIN_CURVY_SCORE }
-            val chosen = if (curvy.isNotEmpty()) {
-                weightedRandom(curvy)
-            } else {
-                // No curvy road here; keep the loop shape with the longest road.
-                scored.maxByOrNull { wayLength(it.first) }?.first ?: continue
-            }
-            return chosen.points[chosen.points.size / 2]
+            chooseRoad(ways)?.let { return it.points[it.points.size / 2] }
         }
         if (!answered) lastError?.let { throw it }
         return null
+    }
+
+    /** The road of [ways] to route a sector through, or null when there is none. */
+    private fun chooseRoad(ways: List<OverpassWay>): OverpassWay? {
+        val junctions = Curviness.junctionNodes(ways)
+        val scored = ways.map { it to Curviness.score(it, junctions) }
+
+        val curvy = scored.filter { it.second >= MIN_CURVY_SCORE }
+        // No curvy road here; keep the loop shape with the longest road.
+        if (curvy.isEmpty()) return scored.maxByOrNull { wayLength(it.first) }?.first
+        return weightedRandom(curvy)
     }
 
     private fun weightedRandom(candidates: List<Pair<OverpassWay, Double>>): OverpassWay {

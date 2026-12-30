@@ -107,11 +107,11 @@ object CirclesStore {
     @Throws(Exception::class)
     suspend fun reload() {
         _state.update { it.starting() }
-        fetchAndCommit(CirclesState::loaded, CirclesState::failed)
+        fetchAndCommit(CirclesState::loaded, CirclesState::failed, CirclesState::cancelled)
     }
 
     /** [reload]'s fetch step: gets the circle list and commits whichever of
-     *  [onLoaded]/[onFailed] the attempt earns, under the session-epoch guard
+     *  [onLoaded]/[onFailed]/[onCancelled] the attempt earns, under the session-epoch guard
      *  every mutation in this store uses. Kept parameterized rather than
      *  folded into [reload] directly since [ConvoysStore]'s still-live
      *  counterpart needs two callers — matching shapes keeps a future diff
@@ -128,6 +128,7 @@ object CirclesStore {
     private suspend fun fetchAndCommit(
         onLoaded: (CirclesState, List<Group>, Long) -> CirclesState,
         onFailed: (CirclesState, Exception) -> CirclesState,
+        onCancelled: (CirclesState) -> CirclesState,
     ) {
         val epoch = Auth.sessionEpoch.value
         val apply: (CirclesState) -> CirclesState = try {
@@ -135,6 +136,7 @@ object CirclesStore {
             val transform: (CirclesState) -> CirclesState = { s -> onLoaded(s, circles, nowMs()) }
             transform
         } catch (e: CancellationException) {
+            _state.update { it.commitIfCurrent(epoch, Auth.sessionEpoch.value, onCancelled(it)) }
             throw e
         } catch (e: Exception) {
             val transform: (CirclesState) -> CirclesState = { s -> onFailed(s, e) }
@@ -251,15 +253,14 @@ object CirclesStore {
             _state.value.detailLoaded(places, events)
         } catch (e: CancellationException) {
             // A cancelled load must not leave `detailBusy` stuck on with
-            // nothing left to clear it. Guarded the same way the commit below
-            // is: only touch it if `groupId` is still the circle being
-            // viewed. The ordinary case — this coroutine was cancelled
+            // nothing left to clear it, unless another circle has been opened
+            // since (see [detailCancelled]). The ordinary case — this coroutine was cancelled
             // because the rider tapped a different circle before this one
             // answered — has already moved `selectedId` on by the time this
             // runs, and that circle's own `detailStarting()` owns
             // `detailBusy` now; clearing it out from under that load would
             // flash the spinner off while it is still genuinely loading.
-            if (_state.value.selectedId == groupId) _state.update { it.detailIdle() }
+            _state.update { it.commitIfCurrent(epoch, Auth.sessionEpoch.value, it.detailCancelled(groupId)) }
             throw e
         } catch (e: Exception) {
             _state.value.detailFailed(e)
@@ -319,6 +320,7 @@ object CirclesStore {
         val result = try {
             block()
         } catch (e: CancellationException) {
+            _state.update { it.commitIfCurrent(epoch, Auth.sessionEpoch.value, it.cancelled()) }
             throw e
         } catch (e: Exception) {
             _state.update { it.commitIfCurrent(epoch, Auth.sessionEpoch.value, it.actionFailed(e)) }
@@ -339,10 +341,12 @@ object CirclesStore {
      *  else will. */
     private suspend fun <T> actDetail(block: suspend () -> T): T? {
         val epoch = Auth.sessionEpoch.value
+        val viewedId = _state.value.selectedId
         _state.update { it.detailActionStarting() }
         val result = try {
             block()
         } catch (e: CancellationException) {
+            _state.update { it.commitIfCurrent(epoch, Auth.sessionEpoch.value, it.detailCancelled(viewedId)) }
             throw e
         } catch (e: Exception) {
             _state.update { it.commitIfCurrent(epoch, Auth.sessionEpoch.value, it.detailActionFailed(e)) }
@@ -413,6 +417,12 @@ internal fun CirclesState.detailActionStarting() = copy(detailBusy = true, detai
  *  spinner that must stop. */
 internal fun CirclesState.detailIdle() = copy(detailBusy = false)
 
+/** A detail request made while [viewedId] was open was cancelled. Ends [CirclesState.detailBusy]
+ *  unless another circle is open by now: that one's own load set the flag again and owns it.
+ *  No freshness to expire, since opening a circle always loads its detail. */
+internal fun CirclesState.detailCancelled(viewedId: String?): CirclesState =
+    if (selectedId == null || selectedId == viewedId) detailIdle() else this
+
 /** Drops [CirclesState.selectedId] if it names a circle no longer in
  *  [circles] — a circle can vanish between the list load and the tap
  *  (someone removed you, or you left it on another device), and a detail
@@ -426,6 +436,10 @@ internal fun CirclesState.loaded(circles: List<Group>, nowMs: Long) = copy(
 )
 
 internal fun CirclesState.failed(e: Exception) = copy(busy = false, loadError = failureSentence(e))
+
+/** The list request's caller was cancelled: not busy, no error, list kept but stale. See
+ *  [FriendsState.cancelled]. [CirclesState.detailBusy] belongs to another request. */
+internal fun CirclesState.cancelled() = copy(busy = false, loadedAtMs = expiredStamp(loadedAtMs))
 
 internal fun CirclesState.actionFailed(e: Exception) = copy(busy = false, actionError = failureSentence(e))
 

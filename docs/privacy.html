@@ -32,7 +32,7 @@
 <body>
 
 <h1>Privacy Policy — Detour</h1>
-<p class="updated">Last updated: 10 November 2026</p>
+<p class="updated">Last updated: 28 December 2026</p>
 
 <p>Detour is an Android app that picks a random road destination within a radius
 you choose, routes you to it, and records the ride. This policy explains what
@@ -42,7 +42,9 @@ the app does with your data.</p>
 analytics, no advertising, no crash reporting and no third-party trackers. Your
 trips, traces and explored area are stored in the app's private storage on your
 device. Nothing is uploaded anywhere unless you deliberately configure a sync
-server, and that server is one you run or choose — with two exceptions: if
+server, and that server is one you run or choose — with three exceptions: the
+Google Play build asks a routing server run by the developer what it supports
+each time it starts, and for its routes, which needs your start and destination (see <a href="#routing">Routing</a>); if
 Android's own backup is on for your phone, it copies your trips and traces to
 your Google account (see <a href="#backup">Android backup</a>); and the
 published builds register with Google's push service when they start, which sends
@@ -99,8 +101,10 @@ is listed below is sent:</p>
       centre point and radius of a spin, and the area you are driving in, are
       sent to your configured Detour server's own OpenStreetMap-derived
       endpoints to find roads, points of interest, speed cameras and
-      municipality boundaries in that area. No routing server is configured
-      by default, so these requests only happen once you set one up.</li>
+      municipality boundaries in that area. No Detour server is configured
+      by default, so these requests only happen once you set one up. A road
+      spin asks the routing server below for a road near a random point
+      around you.</li>
   <li><strong>Address and place search, and place names</strong> — your
       search text and an approximate location (used to rank nearby results
       first) are sent to a <a href="https://photon.komoot.io/">Photon</a>
@@ -110,9 +114,19 @@ is listed below is sent:</p>
       route stop with no name, tapped or imported from GPX, are sent to the
       same geocoder. The public
       fallback can be switched off in Settings &rarr; Server.</li>
-  <li><strong>Routing</strong> — if you configure a GraphHopper routing server,
-      your start and destination coordinates are sent to it. No routing server
-      is configured by default.</li>
+  <li id="routing"><strong>Routing</strong> — when you ask for a route or a
+      road spin, and when a route is recalculated on the way, your start and
+      destination coordinates (and on the move your direction of travel) are
+      sent to a GraphHopper routing server. The Google Play build comes with
+      <code>detour.jellemax.be</code>, run by the developer of Detour. It also
+      asks that server which routing options it supports each time the app
+      starts; that request holds no location. The
+      requests hold no account or device identifier. Like any web server it
+      sees your IP address, and requests can appear in its technical logs.
+      They are used only to answer the request and keep the server running.
+      A server you set up yourself in Settings is used instead, and nothing
+      then goes to the developer's. The APK on GitHub has no routing server
+      until you configure one.</li>
   <li><strong>Live traffic (HERE)</strong> — only if you enter your own HERE
       API key in Settings &rarr; Navigation. The app then sends requests
       directly to <a href="https://www.here.com/">HERE</a> with your key: one
@@ -134,8 +148,8 @@ is listed below is sent:</p>
 </ul>
 <p>Apart from the HERE key above, these requests carry no account identifier and no device identifier beyond
 what any HTTPS request necessarily exposes to the server handling it (such as
-your IP address). Their operators are independent of Detour and handle those
-requests under their own policies.</p>
+your IP address). Except for the developer's routing server, their operators are
+independent of Detour and handle those requests under their own policies.</p>
 
 <h2 id="push">Push notifications (Firebase Cloud Messaging)</h2>
 <p>The Play Store build of Detour includes Google's

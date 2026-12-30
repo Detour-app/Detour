@@ -117,7 +117,7 @@ class PlaceMemoryReconcileTest {
 
     @Test
     fun aConfirmedKeyWhoseSuffixIsNotALongIsSkippedEntirely() {
-        // toLongOrNull() ?: continue - a key this malformed cannot name a
+        // toLongOrNull() is null - a key this malformed cannot name a
         // real place, so the loop must neither try to synthesize a
         // departure for it nor report it as stale; it simply isn't looked at.
         val drift = reconcilePlaceMemory(
