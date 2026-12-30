@@ -13,6 +13,19 @@ import io.ktor.http.parametersOf
 import io.ktor.http.formUrlEncode
 import okio.ByteString.Companion.decodeBase64
 
+/** What the realm sent back to a refresh. */
+internal sealed class RefreshAnswer(val code: Int, val body: String) {
+    class Tokens(body: String) : RefreshAnswer(HTTP_OK, body)
+    class Refused(code: Int, body: String) : RefreshAnswer(code, body)
+
+    private companion object {
+        const val HTTP_OK = 200
+    }
+}
+
+/** What [Auth.settleRefresh] does with a [RefreshAnswer]. */
+internal enum class RefreshAction { STORE, END_SESSION, KEEP_SESSION, DISCARD }
+
 /**
  * The rider's session, which is now a Keycloak session.
  *
@@ -292,7 +305,8 @@ object Auth {
      * write that blanks `refreshToken` and `auth_scope_key` — on sign-out, on a
      * 401, and on an issuer change — so a new session always starts from a
      * blank id and resolves exactly once, and a stale id can never survive into
-     * a different rider's session.
+     * a different rider's session. [resolveRiderIdForSession] holds up the other
+     * end of that: a `/me` answer that outlives its session is not written.
      *
      * Also skipped once [riderIdResolveFailed] is set, which is the other half
      * of that same budget: [bearer] calls this on every authenticated request,
@@ -307,8 +321,12 @@ object Auth {
         if (Settings.authRiderId.value.value.isNotEmpty() || riderIdResolveFailed) return
         riderIdResolveGate.runOnce {
             if (Settings.authRiderId.value.value.isNotEmpty() || riderIdResolveFailed) return@runOnce
-            val id = runCatching { Rider.me().id.value }.getOrDefault("")
-            if (id.isNotEmpty()) Settings.setRiderId(id) else riderIdResolveFailed = true
+            resolveRiderIdForSession(
+                epoch = { sessionEpoch.value },
+                signedIn = { signedIn },
+                fetch = { Rider.me().id.value },
+                settle = { id -> if (id.isNotEmpty()) Settings.setRiderId(id) else riderIdResolveFailed = true },
+            )
         }
     }
 
@@ -516,29 +534,59 @@ object Auth {
     }
 
     private suspend fun postRefreshAndStore() {
-        val response = try {
-            post("token", mapOf(
+        // Before the refresh token is read, so a session that ends any time after
+        // this line is noticed when the answer arrives (#1311).
+        val startedEpoch = sessionEpoch.value
+        val answer = try {
+            RefreshAnswer.Tokens(post("token", mapOf(
                 "grant_type" to "refresh_token",
                 "client_id" to CLIENT_ID,
                 "refresh_token" to Settings.refreshToken.value,
-            ))
+            )))
         } catch (e: HttpStatusException) {
-            if (refreshRefusalEndsSession(e.code, e.body)) {
-                clear()
-                throw AuthException(
-                    AuthRefusal.message(
-                        "Session expired — sign in again",
-                        AuthRefusal.SESSION_ENDED,
-                    ),
-                )
-            }
-            // Anything else is the realm or whatever sits in front of it, and the
-            // session is still good. Same translation as the sign-in leg gets:
-            // rethrowing `e` here surfaced "HTTP 502" and nothing about which of
-            // the two answered.
-            throw AuthException(tokenFailureMessage(e.code, e.body))
+            RefreshAnswer.Refused(e.code, e.body)
         }
-        store(response, establishesSession = false)
+        settleRefresh(startedEpoch, answer)
+    }
+
+    /**
+     * Acts on what the realm answered: returns once the new tokens are stored and
+     * throws [AuthException] otherwise, which is also what keeps [refresh] from
+     * going on to [resolveRiderId] for a session that is gone.
+     *
+     * [startedEpoch] is [sessionEpoch] from before the request. `internal` so a
+     * test can end the session between the two without a network seam.
+     */
+    internal fun settleRefresh(startedEpoch: Int, answer: RefreshAnswer) {
+        val failure = when (refreshAction(startedEpoch, sessionEpoch.value, answer)) {
+            RefreshAction.STORE -> return store(answer.body, establishesSession = false)
+            RefreshAction.END_SESSION -> {
+                clear()
+                AuthRefusal.message("Session expired — sign in again", AuthRefusal.SESSION_ENDED)
+            }
+            // The realm or whatever sits in front of it, and the session is still
+            // good. Same translation as the sign-in leg gets: letting the
+            // HttpStatusException through surfaced "HTTP 502" and nothing about
+            // which of the two answered.
+            RefreshAction.KEEP_SESSION -> tokenFailureMessage(answer.code, answer.body)
+            RefreshAction.DISCARD -> "The session ended while it was being refreshed"
+        }
+        throw AuthException(failure)
+    }
+
+    /**
+     * What a refresh answer is allowed to do. An answer for a session that has
+     * since ended does nothing (#1311): [clear], [signOut] and [exchangeCode] do
+     * not take [refreshLock], so the session can end while the request is out.
+     * Storing the answer would sign the rider back in, or hand an old realm's
+     * token to a new one; clearing on it would end a session it says nothing
+     * about.
+     */
+    internal fun refreshAction(startedEpoch: Int, currentEpoch: Int, answer: RefreshAnswer): RefreshAction = when {
+        startedEpoch != currentEpoch -> RefreshAction.DISCARD
+        answer is RefreshAnswer.Tokens -> RefreshAction.STORE
+        refreshRefusalEndsSession(answer.code, answer.body) -> RefreshAction.END_SESSION
+        else -> RefreshAction.KEEP_SESSION
     }
 
     /**
