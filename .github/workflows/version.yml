@@ -6,11 +6,13 @@ name: Version bump
 # rejected by Play (versionCode is derived from versionName).
 #
 # Refactors, docs, chore and test-only changes don't bump: label the PR
-# `no-bump`. The labeled/unlabeled triggers re-run this when the label changes.
+# `no-bump`. The labeled/unlabeled triggers re-run this when the label changes,
+# and `edited` re-runs it when the title is fixed: a bump must also fit the
+# title's type.
 
 on:
   pull_request:
-    types: [opened, synchronize, reopened, labeled, unlabeled]
+    types: [opened, synchronize, reopened, edited, labeled, unlabeled]
 
 permissions:
   contents: read
@@ -28,6 +30,7 @@ jobs:
         env:
           BASE_REF: ${{ github.event.pull_request.base.ref }}
           NO_BUMP: ${{ contains(github.event.pull_request.labels.*.name, 'no-bump') }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
         run: |
           # Compared against the base branch as it is now, not where the PR
           # forked, so two PRs can't both claim the same next version unseen.
@@ -44,6 +47,27 @@ jobs:
               echo "::error::versionName went from $old to $new; it must increase."
               exit 1
             fi
+            # Only conventional titles are held to a level; fix, perf and
+            # untyped titles may bump anything. A major bump for `!` is left
+            # to review.
+            type='' scope='' bang=''
+            if [[ "$PR_TITLE" =~ ^([a-z]+)(\(([^\)]*)\))?(!?): ]]; then
+              type=${BASH_REMATCH[1]} scope=${BASH_REMATCH[3]} bang=${BASH_REMATCH[4]}
+            fi
+            case "$type" in
+              feat)
+                if [ "${old%.*}" = "${new%.*}" ]; then
+                  echo "::error::A feat PR bumps minor (or major), but versionName only went from $old to $new."
+                  exit 1
+                fi
+                ;;
+              refactor|docs|test|ci|chore)
+                if [ "$scope" != "deps" ] && [ -z "$bang" ]; then
+                  echo "::error::A $type PR doesn't bump: revert versionName to $old, and label the PR no-bump if shipped code changed. If it is a fix or a feature, correct the title."
+                  exit 1
+                fi
+                ;;
+            esac
             exit 0
           fi
 

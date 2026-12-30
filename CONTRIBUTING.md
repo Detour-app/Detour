@@ -173,7 +173,9 @@ bump is tied to the commit type already used across this repo's history
 | Docs, refactor, chore, test-only | No bump | — |
 
 A PR that mixes a feature and a fix bumps for the higher of the two (minor),
-same as it always has here.
+same as it always has here. CI's `version` check compares a bump with the PR
+title's type: `feat` must change minor or major, and `refactor`, `docs`, `test`,
+`ci` and `chore` (except `chore(deps)`) must not bump.
 
 **This isn't cosmetic — `versionName` is the git tag and the GitHub release
 name** (`.github/workflows/build.yml`). Pushing to `main` twice without
