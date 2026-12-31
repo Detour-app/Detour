@@ -84,11 +84,12 @@ internal object SpinResultHolder {
         _state.value = if (ride != null && result.route?.polyline !== ride.line) result.copy(ride = null) else result
     }
 
-    /** Seeds a destination with no route and no candidates. Separate from
-     *  [publish] because a caller that has only a destination must not have to
-     *  invent the other four fields, and the two that tried spelled the empty
-     *  cases differently. */
-    fun seedDestination(destination: LatLon, name: String, route: RouteResult, vias: List<LatLon>) {
+    /** Seeds a destination with no candidates, and with [route] as its line if
+     *  there is one: null leaves the map to ask for it, as for a dropped pin.
+     *  Separate from [publish] because a caller that has only a destination
+     *  must not have to invent the other four fields, and the two that tried
+     *  spelled the empty cases differently. */
+    fun seedDestination(destination: LatLon, name: String, route: RouteResult?, vias: List<LatLon>) {
         _state.value = SpinResult(
             destination = destination,
             destinationName = name,
@@ -148,15 +149,23 @@ internal fun seedRouteNavigation(route: SavedRoute) {
     SpinResultHolder.seedDestination(
         destination = last.at,
         name = last.name.ifBlank { route.name },
-        route = RouteResult(
-            polyline = route.polyline,
-            waypoints = emptyList(),
-            distanceMeters = route.distanceMeters,
-            timeMs = route.timeMs,
-        ),
+        route = route.seedLine(),
         vias = ViaStops.of(route),
     )
 }
+
+/**
+ * The stored line as the map's route, or null when the route has none (saved
+ * before it was routed, or a GPX import without a track). An empty
+ * [RouteResult] would count as a route already there, so [MapRoutePreview]
+ * would not ask for one and the map would show a bare pin until Go (#1323).
+ */
+internal fun SavedRoute.seedLine(): RouteResult? = if (polyline.isEmpty()) null else RouteResult(
+    polyline = polyline,
+    waypoints = emptyList(),
+    distanceMeters = distanceMeters,
+    timeMs = timeMs,
+)
 
 /**
  * Hands a saved spin loop to the map already routed through its stops (#589),

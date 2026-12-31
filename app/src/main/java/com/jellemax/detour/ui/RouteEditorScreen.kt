@@ -56,6 +56,7 @@ import com.jellemax.detour.data.RouteFill
 import com.jellemax.detour.data.RouteOrigin
 import com.jellemax.detour.data.RouteStop
 import com.jellemax.detour.data.RouteStore
+import com.jellemax.detour.data.RoutedLine
 import com.jellemax.detour.data.RoutingClient
 import com.jellemax.detour.data.RoutingServer
 import com.jellemax.detour.data.SavedRoute
@@ -103,9 +104,10 @@ fun RouteEditorScreen(editing: SavedRoute?, onBack: () -> Unit, onSaved: () -> U
     var stops by remember { mutableStateOf(editing?.stops ?: emptyList()) }
     var name by remember { mutableStateOf(editing?.name ?: "") }
     var mode by remember { mutableStateOf(editing?.mode ?: Settings.tripMode.value) }
-    var polyline by remember { mutableStateOf(editing?.polyline ?: emptyList<LatLon>()) }
-    var distanceMeters by remember { mutableStateOf(editing?.distanceMeters) }
-    var timeMs by remember { mutableStateOf(editing?.timeMs) }
+    // The last line that was routed, with the stops and mode it was routed
+    // for. It outlives a failed or still running re-route, so it can be older
+    // than `stops`: save() checks before writing it (#1323).
+    var routed by remember { mutableStateOf(editing?.let(RoutedLine::of)) }
     var routing by remember { mutableStateOf(false) }
     // The last re-route failed: the summary line says "no route" rather than
     // the stale distance; why it failed went to the app snackbar (§5.4).
@@ -175,25 +177,25 @@ fun RouteEditorScreen(editing: SavedRoute?, onBack: () -> Unit, onSaved: () -> U
         if (stops.size < 2) {
             // Removing a stop while a request is in flight cancels this effect
             // mid-call, so the early return has to drop the spinner too.
-            polyline = emptyList()
-            distanceMeters = null
-            timeMs = null
+            routed = null
             routing = false
             routeFailed = false
             return@LaunchedEffect
         }
         routing = true
         routeFailed = false
+        // Captured before the request: `stops` and `mode` read live, so after
+        // it they could already be the next edit's.
+        val through = stops.map { it.at }
+        val routedMode = mode
         try {
             val result = withContext(Dispatchers.IO) {
                 RoutingClient.routeVia(
-                    serverConfig, stops.map { it.at }, mode.ghProfile,
+                    serverConfig, through, routedMode.ghProfile,
                     Settings.routePreferences(),
                 )
             }
-            polyline = result.polyline
-            distanceMeters = result.distanceMeters
-            timeMs = result.timeMs
+            routed = RoutedLine(through, routedMode, result.polyline, result.distanceMeters, result.timeMs)
         } catch (e: CancellationException) {
             // A stop or mode change superseded us. Falling into the catch below
             // would set routeFailed after the new run cleared it, and nothing
@@ -280,12 +282,12 @@ fun RouteEditorScreen(editing: SavedRoute?, onBack: () -> Unit, onSaved: () -> U
     // the camera fit below, which only reacts to the stop list itself:
     // fitting on every routed-polyline update would jump the camera mid-route
     // fetch instead of leaving it where the user left it.
-    LaunchedEffect(stops, polyline, mapOverlays) {
+    LaunchedEffect(stops, routed, mapOverlays) {
         val overlays = mapOverlays ?: return@LaunchedEffect
         overlays.render(
             myLocation = null,
             destination = null,
-            routePolyline = polyline,
+            routePolyline = routed?.polyline.orEmpty(),
             reachMeters = null,
             directionDeg = null,
             candidates = stops.map { CandidatePin(it.at, STOP_PIN_COLOR) },
@@ -368,6 +370,9 @@ fun RouteEditorScreen(editing: SavedRoute?, onBack: () -> Unit, onSaved: () -> U
     fun save() {
         val cleanedName = name.trim()
         val now = System.currentTimeMillis()
+        // No line rather than the old one: a route without a line is routed
+        // when it is opened on the map, a wrong line is never repaired.
+        val line = routed?.takeIfFor(stops, mode)
         // RouteStore.save writes routes.json straight through, so a full disk
         // or an unreadable account directory throws right here — on the main
         // thread, from a click handler. Leaving it uncaught took the app down;
@@ -380,9 +385,9 @@ fun RouteEditorScreen(editing: SavedRoute?, onBack: () -> Unit, onSaved: () -> U
                     createdMs = editing?.createdMs ?: now,
                     mode = mode,
                     stops = stops,
-                    polyline = polyline,
-                    distanceMeters = distanceMeters,
-                    timeMs = timeMs,
+                    polyline = line?.polyline.orEmpty(),
+                    distanceMeters = line?.distanceMeters,
+                    timeMs = line?.timeMs,
                     sharedBy = editing?.sharedBy ?: "",
                     // Edited stops still came from a spin; dropping the marker
                     // here would turn a saved spin into a planned route on save.
@@ -551,8 +556,8 @@ fun RouteEditorScreen(editing: SavedRoute?, onBack: () -> Unit, onSaved: () -> U
                             )
                             else -> Text(
                                 listOfNotNull(
-                                    distanceMeters?.let { formatDistanceKm(it) },
-                                    timeMs?.let { formatDurationHistory(it) },
+                                    routed?.distanceMeters?.let { formatDistanceKm(it) },
+                                    routed?.timeMs?.let { formatDurationHistory(it) },
                                 ).joinToString(" · ").ifEmpty { stringResource(R.string.route_editor_no_route) },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
