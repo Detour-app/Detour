@@ -3379,6 +3379,34 @@ check 'iOS navigation still knows no off-route state' 0 \
 
 ---
 
+## 48. Saving a route before its re-route lands: Android drops the old line, iOS stores it
+
+**New with `#1323`** — recorded because iOS is parked (owner decision 2026-10-27).
+
+**What.** The route editor re-routes in the background after each edit. Android keeps the line with
+the stops and mode it was routed for (`RoutedLine`) and, on Save, writes line, distance and time only
+if they match what is on screen; otherwise the route is saved without a line. iOS's
+`RouteEditorScreen.swift` writes whatever line it holds, so a save during a re-route, or after one
+that failed offline, stores the old route's line, km and time under the new stops.
+
+**Copies.** The match is in `shared/…/data/RoutedLine.kt`; only the phone's editor calls it.
+
+**Verdict: bug on iOS.** Hold a `RoutedLine` instead of the three `@State` values, and save what
+`takeIfFor` returns.
+
+**Fence.**
+
+```sh
+# Entry 48 — stale line on save. Measured against the #1323 branch. A changed count means
+# iOS adopted the check or Android lost it.
+check 'the Android editor checks the line before saving it' 1 \
+    "$(grep -c 'takeIfFor(stops, mode)' app/src/main/java/com/jellemax/detour/ui/RouteEditorScreen.kt)"
+check 'the iOS editor still saves the line unchecked' 0 \
+    "$(grep -c 'takeIfFor' iosApp/Detour/RouteEditorScreen.swift)"
+```
+
+---
+
 ## §D — Keeping this register current
 
 This file is stale the moment anyone edits a copy it cites, and it cites 40-odd line numbers

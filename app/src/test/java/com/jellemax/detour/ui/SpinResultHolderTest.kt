@@ -3,8 +3,12 @@ package com.jellemax.detour.ui
 import com.jellemax.detour.data.LatLon
 import com.jellemax.detour.data.RouteCandidate
 import com.jellemax.detour.data.RouteResult
+import com.jellemax.detour.data.RouteStop
+import com.jellemax.detour.data.SavedRoute
+import com.jellemax.detour.data.TravelMode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -100,6 +104,28 @@ class SpinResultHolderTest {
         assertTrue(s.candidates.isEmpty())
         assertFalse(s.navigating)
         assertEquals("#736: the planned stops ride along with the destination", listOf(LatLon(51.5, 4.5)), s.vias)
+    }
+
+    private fun savedRoute(polyline: List<LatLon>) = SavedRoute(
+        id = 1,
+        name = "Coast run",
+        createdMs = 1,
+        mode = TravelMode.MOTO,
+        stops = listOf(RouteStop(LatLon(51.0, 4.0)), RouteStop(LatLon(51.1, 4.1))),
+        polyline = polyline,
+        distanceMeters = null,
+        timeMs = null,
+    )
+
+    @Test
+    fun aSavedRouteWithoutALineSeedsNoRoute() {
+        assertNull("#1323: an empty route keeps the map from asking for a line", savedRoute(emptyList()).seedLine())
+    }
+
+    @Test
+    fun aSavedRouteWithALineSeedsThatLine() {
+        val line = listOf(LatLon(51.0, 4.0), LatLon(51.1, 4.1))
+        assertEquals(line, savedRoute(line).seedLine()?.polyline)
     }
 
     @Test
