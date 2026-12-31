@@ -33,6 +33,7 @@ import org.maplibre.geojson.FeatureCollection
 import org.maplibre.geojson.LineString
 import org.maplibre.geojson.Point
 import org.maplibre.geojson.Polygon
+import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
@@ -651,7 +652,7 @@ class MapOverlays(
             candidates.mapIndexed { i, c ->
                 Feature.fromGeometry(Point.fromLngLat(c.at.lon, c.at.lat)).apply {
                     addNumberProperty("index", i)
-                    addStringProperty("color", String.format("#%06X", 0xFFFFFF and c.colorArgb))
+                    addStringProperty("color", String.format(Locale.ROOT, "#%06X", 0xFFFFFF and c.colorArgb))
                 }
             }))
 

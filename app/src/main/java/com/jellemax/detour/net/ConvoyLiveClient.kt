@@ -131,29 +131,32 @@ object ConvoyLiveClient {
     val breakRequests: StateFlow<Map<RiderId, BreakRequest>> get() = relay.breakRequests
     val regroupPin: StateFlow<RegroupPin?> get() = relay.regroupPin
 
-    /** Forwards [TripTrackingService.lastFix] to [relay] for the life of the
-     *  process, not just while a convoy/circle is joined - [ConvoyRelay.sendLocation]
-     *  is a cheap no-op while nothing is connected (it throttles, then hands
-     *  off to a socket that is simply null), so there is no cost to leaving
-     *  this running versus starting/stopping it around every [join]/
-     *  [setNotifyCircles] cycle, and doing it once here avoids needing to.
-     *  Location is handed in rather than read from a platform API by
-     *  [ConvoyRelay] itself - see its `sendLocation` doc - so this is the
-     *  one Android-side collector that closes that gap. */
-    private val locationForwarder: Job = scope.launch {
-        TripTrackingService.lastFix.collect { fix ->
-            if (fix == null) return@collect
-            // Read fresh on every fix rather than collected as its own flow:
-            // a rider can flip the opt-in mid-ride, and the next fix is
-            // exactly when that should take effect either way (#158).
-            val vehicle = TripTrackingService.resolvedVehicle.value
-            val vehicleName = if (vehicle != null && vehicle.shareName) vehicle.displayName else null
-            // timeMs, not elapsedRealtimeMs - Fix's own doc: elapsedRealtimeMs
-            // is this device's uptime basis, meaningless to a peer reading it
-            // off the wire as FriendPosition.tsMs.
-            relay.sendLocation(
-                fix.lat, fix.lon, fix.bearingDeg?.toDouble(), fix.speedMps * 3.6, fix.timeMs, vehicleName,
-            )
+    // Forwards TripTrackingService.lastFix to relay for the life of the
+    // process, not just while a convoy/circle is joined - ConvoyRelay.sendLocation
+    // is a cheap no-op while nothing is connected (it throttles, then hands
+    // off to a socket that is simply null), so there is no cost to leaving
+    // this running versus starting/stopping it around every join/
+    // setNotifyCircles cycle, and doing it once here avoids needing to.
+    // Location is handed in rather than read from a platform API by
+    // ConvoyRelay itself - see its `sendLocation` doc - so this is the
+    // one Android-side collector that closes that gap.
+    // Must stay below relay and scope: an object initialises top to bottom.
+    init {
+        scope.launch {
+            TripTrackingService.lastFix.collect { fix ->
+                if (fix == null) return@collect
+                // Read fresh on every fix rather than collected as its own flow:
+                // a rider can flip the opt-in mid-ride, and the next fix is
+                // exactly when that should take effect either way (#158).
+                val vehicle = TripTrackingService.resolvedVehicle.value
+                val vehicleName = if (vehicle != null && vehicle.shareName) vehicle.displayName else null
+                // timeMs, not elapsedRealtimeMs - Fix's own doc: elapsedRealtimeMs
+                // is this device's uptime basis, meaningless to a peer reading it
+                // off the wire as FriendPosition.tsMs.
+                relay.sendLocation(
+                    fix.lat, fix.lon, fix.bearingDeg?.toDouble(), fix.speedMps * 3.6, fix.timeMs, vehicleName,
+                )
+            }
         }
     }
 
@@ -161,7 +164,7 @@ object ConvoyLiveClient {
      *  reports - see [ConvoysStore.watchPeers]'s own doc for the self-heal
      *  this drives: a peer who joins mid-ride arrives on [peers] by id before
      *  any member list names them. Wired here, on [scope], for the same
-     *  "life of the process" reason [locationForwarder] is above - a
+     *  "life of the process" reason the [TripTrackingService.lastFix] collector is above - a
      *  screen's own `rememberCoroutineScope()` is torn down the moment that
      *  screen leaves composition (Nav 3 disposes a destination on navigating
      *  away from it), so a peer joining while nobody has the map open would

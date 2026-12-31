@@ -20,8 +20,6 @@
     <ID>CyclomaticComplexMethod:SettingsVehicles.kt$@OptIn(ExperimentalMaterial3Api::class) @Composable internal fun VehicleSection()</ID>
     <ID>CyclomaticComplexMethod:SpinCards.kt$@Composable internal fun SpinSheet( mode: TravelMode, onSelectMode: (TravelMode) -&gt; Unit, radiusKm: Float, onRadiusChange: (Float) -&gt; Unit, minRadiusKm: Float, onMinRadiusChange: (Float) -&gt; Unit, poiKind: PoiKind, onPoiKindChange: (PoiKind) -&gt; Unit, directionDeg: Float?, onDirectionChange: (Float?) -&gt; Unit, spinning: Boolean, error: String?, route: RouteResult?, destinationName: String?, destination: LatLon?, origin: LatLon?, inAppAvailable: Boolean, onSpin: () -&gt; Unit, onCollapse: () -&gt; Unit, onNavigateInApp: () -&gt; Unit, onNavigate: () -&gt; Unit, loop: LoopResultActions, modifier: Modifier = Modifier, )</ID>
     <ID>CyclomaticComplexMethod:TripTrackingService.kt$TripTrackingService$override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int</ID>
-    <ID>ImplicitDefaultLocale:MapLibreMap.kt$MapOverlays$String.format("#%06X", 0xFFFFFF and c.colorArgb)</ID>
-    <ID>LambdaParameterInRestartableEffect:CirclesScreen.kt$onBack</ID>
     <ID>LargeClass:TripTrackingService.kt$TripTrackingService : Service</ID>
     <ID>LongMethod:CandidatesCard.kt$@Composable internal fun CandidatesCard( candidates: List&lt;RouteCandidate&gt;, // Same size/order as [candidates] - the mapper's read-out of exactly the // fields this card renders (name, distance, duration), spinStateFrom'd by // the caller so this card never formats a number itself. [candidates] // itself stays around for what the mapper doesn't carry: the RouteCandidate // identity onPick needs, and the coordinates the map pins are drawn from. rows: List&lt;SpinCandidateRow&gt;, onPick: (Int, RouteCandidate) -&gt; Unit, onReroll: () -&gt; Unit, onCancel: () -&gt; Unit, // The convoy's own membership, to resolve a voter's id to the handle // drawn under a candidate — this card has no store access of its own and // should not gain one just to look up a name. members: List&lt;GroupMember&gt;, modifier: Modifier = Modifier, // Null = a solo spin, not shared with anyone. Non-null (even empty) = // a convoy vote is in progress; the map holds rider id -&gt; chosen index. convoyVotes: Map&lt;RiderId, Int&gt;? = null, // Non-null only pre-share, in a convoy, with a spin actually on screen. onShare: (() -&gt; Unit)? = null, onGoWithLead: (() -&gt; Unit)? = null, // Keeps a candidate in Routes (#589). Null hides it - a convoy vote is // picking for everyone, not saving for one rider. onSave: ((RouteCandidate) -&gt; Unit)? = null, )</ID>
     <ID>LongMethod:CirclesScreen.kt$@Composable private fun CircleDetailSection( circle: Group, riderId: RiderId, state: CirclesState, onLeave: () -&gt; Unit, onToggleSharing: (Boolean) -&gt; Unit, onFocusRider: (RiderId, String) -&gt; Unit, )</ID>
@@ -54,7 +52,6 @@
     <ID>LongParameterList:TripCardRenderer.kt$( cardData: CardData, snapshot: TripCardMapSnapshot, routeColor: Color, backgroundTop: Color, dark: Boolean, modifier: Modifier = Modifier, fullBleed: Boolean = false, )</ID>
     <ID>LoopWithTooManyJumpStatements:CarMapRenderer.kt$CarMapRenderer$while</ID>
     <ID>LoopWithTooManyJumpStatements:PlaceGeofenceReceiver.kt$PlaceGeofenceReceiver$for</ID>
-    <ID>MatchingDeclarationName:TripOpen.kt$PendingTripOpen</ID>
     <ID>ModifierMissing:HubScreen.kt$HubScreen</ID>
     <ID>ModifierMissing:MapScreen.kt$MapScreen</ID>
     <ID>ModifierMissing:Obd2PairingScreen.kt$Obd2PairingScreen</ID>
@@ -63,7 +60,6 @@
     <ID>ModifierMissing:SettingsHub.kt$SettingsScreen</ID>
     <ID>MultipleEmitters:CirclesScreen.kt$CircleDetailSection</ID>
     <ID>MultipleEmitters:FriendsScreen.kt$ConvoysSection</ID>
-    <ID>MutableStateAutoboxing:TripDetailScreen.kt$mutableStateOf(0.0)</ID>
     <ID>NestedBlockDepth:BleNavServer.kt$BleNavServer$fun start(context: Context)</ID>
     <ID>NestedBlockDepth:DriveTransitions.kt$DriveTransitions$fun onTransitionIntent(intent: Intent)</ID>
     <ID>NestedBlockDepth:Obd2Connection.kt$Obd2Connection$private suspend fun pollLoop( input: InputStream, output: OutputStream, fuelType: FuelType, calibrationPct: Int, )</ID>
@@ -72,7 +68,5 @@
     <ID>ParameterNaming:RouteEditorScreen.kt$onSaved</ID>
     <ID>ParameterNaming:SettingsHub.kt$onOpenSpoke</ID>
     <ID>ThrowsCount:Obd2Connection.kt$Obd2Connection$internal fun handshake(input: InputStream, output: OutputStream)</ID>
-    <ID>UnusedPrivateProperty:ConvoyLiveClient.kt$ConvoyLiveClient$/** Forwards [TripTrackingService.lastFix] to [relay] for the life of the * process, not just while a convoy/circle is joined - [ConvoyRelay.sendLocation] * is a cheap no-op while nothing is connected (it throttles, then hands * off to a socket that is simply null), so there is no cost to leaving * this running versus starting/stopping it around every [join]/ * [setNotifyCircles] cycle, and doing it once here avoids needing to. * Location is handed in rather than read from a platform API by * [ConvoyRelay] itself - see its `sendLocation` doc - so this is the * one Android-side collector that closes that gap. */ private val locationForwarder: Job = scope.launch { TripTrackingService.lastFix.collect { fix -&gt; if (fix == null) return@collect // Read fresh on every fix rather than collected as its own flow: // a rider can flip the opt-in mid-ride, and the next fix is // exactly when that should take effect either way (#158). val vehicle = TripTrackingService.resolvedVehicle.value val vehicleName = if (vehicle != null &amp;&amp; vehicle.shareName) vehicle.displayName else null // timeMs, not elapsedRealtimeMs - Fix's own doc: elapsedRealtimeMs // is this device's uptime basis, meaningless to a peer reading it // off the wire as FriendPosition.tsMs. relay.sendLocation( fix.lat, fix.lon, fix.bearingDeg?.toDouble(), fix.speedMps * 3.6, fix.timeMs, vehicleName, ) } }</ID>
-    <ID>VariableNaming:Obd2ConnectionTest.kt$Obd2ConnectionTest$private val PROBING = Obd2Connection.PidProbe.Probing()</ID>
   </CurrentIssues>
 </SmellBaseline>
