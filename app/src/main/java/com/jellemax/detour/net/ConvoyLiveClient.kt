@@ -75,7 +75,7 @@ object ConvoyLiveClient {
      *  a process crash, not a caught exception - so nothing outside this
      *  object should ever reach it directly, contradicting this class's own
      *  doc had it stayed public with zero actual external references. */
-    private val relay = ConvoyRelay(voiceCapable = true)
+    private val relay = ConvoyRelay(voiceCapable = true, acceptedConvoyIds = ConvoysStore::reloadAcceptedIds)
 
     /** The one [OkHttpRelaySocket] [relay] runs against, for the same "one
      *  socket, many groups" reason there is only one [relay] - two sockets

@@ -42,6 +42,13 @@ class GroupsTest {
     }
 
     @Test
+    fun anOpenInviteDoesNotCountAsBeingInTheConvoy() {
+        val accepted = Group(id = "a", name = "Ardennes", kind = "convoy", status = "accepted", members = emptyList())
+
+        assertEquals(setOf("a"), listOf(accepted, accepted.copy(id = "b", status = "invited")).acceptedIds())
+    }
+
+    @Test
     fun group_member_parses_an_id_and_a_display_handle() {
         val json = jsonObjectOf(
             """

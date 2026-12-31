@@ -100,9 +100,13 @@ object ConvoysStore {
      *  calls this instead, so a reload it triggers is invisible to the
      *  screen. See [loadedQuietly] for why that flag specifically must stay
      *  untouched. */
-    private suspend fun reloadQuietly() {
+    private suspend fun reloadQuietly(): List<Group>? =
         fetchAndCommit(ConvoysState::loadedQuietly, ConvoysState::failedQuietly, ConvoysState::cancelledQuietly)
-    }
+
+    /** The convoys the server says this rider is in now, from a [reloadQuietly], or null if it
+     *  could not answer. For `ConvoyRelay`, which must not read a failed load as "in none". */
+    @Throws(Exception::class)
+    suspend fun reloadAcceptedIds(): Set<String>? = reloadQuietly()?.acceptedIds()
 
     /** The part [reload] and [reloadQuietly] share: fetch the convoy list
      *  and commit whichever of [onLoaded]/[onFailed]/[onCancelled] the attempt earns,
@@ -114,15 +118,20 @@ object ConvoysStore {
      *  See FriendsStore.reload's comment: the transform is built from the
      *  awaits' results and only applied to the live `it` inside the final
      *  `update { }` below, not to a `_state.value` snapshot taken before
-     *  either suspending call. */
+     *  either suspending call.
+     *
+     *  Returns the fetched list, or null if the load failed or the session
+     *  changed under it. */
     private suspend fun fetchAndCommit(
         onLoaded: (ConvoysState, List<Group>, Long) -> ConvoysState,
         onFailed: (ConvoysState, Exception) -> ConvoysState,
         onCancelled: (ConvoysState) -> ConvoysState,
-    ) {
+    ): List<Group>? {
         val epoch = Auth.sessionEpoch.value
+        var fetched: List<Group>? = null
         val apply: (ConvoysState) -> ConvoysState = try {
             val convoys = Groups.list(KIND)
+            fetched = convoys
             val transform: (ConvoysState) -> ConvoysState = { s -> onLoaded(s, convoys, nowMs()) }
             transform
         } catch (e: CancellationException) {
@@ -133,6 +142,7 @@ object ConvoysStore {
             transform
         }
         _state.update { it.commitIfCurrent(epoch, Auth.sessionEpoch.value, apply(it)) }
+        return fetched?.takeIf { epoch == Auth.sessionEpoch.value }
     }
 
     /** Drops [ConvoysState.actionError] once a screen has shown it. */
@@ -346,6 +356,10 @@ internal fun ConvoysState.nextIgnoredIds(
     knownAfter: Set<RiderId>,
 ): Set<RiderId> =
     if (knownAfter != knownBefore) emptySet() else ignored + (ids - knownAfter)
+
+/** The groups this rider is a member of: an open invite is listed too, but the relay refuses it. */
+internal fun List<Group>.acceptedIds(): Set<String> =
+    filter { it.status == "accepted" }.map { it.id }.toSet()
 
 /** [ConvoysState.actionError] dropped, once a screen has shown it; nothing else changes. */
 internal fun ConvoysState.actionCleared() = copy(actionError = null)
