@@ -237,14 +237,20 @@ object RouteStore {
             return // malformed payload: keep what we have
         }
         val local = readOrNull() ?: return // unreadable here: don't write over it
-        loaded = true
         write(mergeServerRoutes(incoming, uploaded, local, tombstones()))
+        // A store nobody loaded yet reads back what was just written. Only now:
+        // marked loaded before a write that fails, it would hold an empty list,
+        // and the next edit would write that over the file (#1324).
+        ensureLoaded()
     }
 
+    /** The file first, so a write that throws (storage full) leaves [routes] as
+     *  it was (#1324). Published only while [loaded]: a [reset] during the write
+     *  means another account's list belongs there now. */
     private fun write(routes: List<SavedRoute>) {
-        _routes.value = routes
         val array = buildJsonArray { for (r in routes) add(r.toJson()) }
         accountFile(FILE_NAME).writeText(array.string())
+        if (loaded) _routes.value = routes
     }
 
     private fun tombstones(): Set<Long> {

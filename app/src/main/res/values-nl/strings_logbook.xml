@@ -202,6 +202,7 @@
     <string name="routes_delete_title">Route verwijderen?</string>
     <string name="routes_delete_text">\"%1$s\" wordt van dit toestel verwijderd.</string>
     <string name="routes_delete">Verwijderen</string>
+    <string name="routes_delete_failed">Kon deze route niet van dit toestel verwijderen.</string>
     <string name="routes_sent">\"%1$s\" verstuurd naar %2$s</string>
     <string name="routes_more_for">Meer voor %1$s</string>
     <string name="routes_more">Meer opties</string>
@@ -211,6 +212,7 @@
     <string name="routes_export">GPX opslaan op toestel…</string>
     <string name="routes_send_friend">Naar een vriend sturen</string>
     <string name="routes_rename_title">Naam van route wijzigen</string>
+    <string name="routes_rename_failed">Kon de naam van deze route niet op dit toestel wijzigen. Probeer het opnieuw.</string>
     <string name="routes_save">Opslaan</string>
     <string name="routes_cancel">Annuleren</string>
     <string name="routes_no_friends">Voeg eerst een vriend toe, op het scherm Vrienden.</string>
@@ -225,6 +227,7 @@
     <string name="places_delete_title">Deze plaats verwijderen?</string>
     <string name="places_delete_text">\"%1$s\" wordt van dit toestel verwijderd. Dit kan niet ongedaan worden gemaakt.</string>
     <string name="places_delete">Verwijderen</string>
+    <string name="places_delete_failed">Kon deze plaats niet van dit toestel verwijderen.</string>
     <string name="places_empty_title">Nog geen opgeslagen plaatsen</string>
     <string name="places_empty_text">Voeg Thuis, Werk of een andere plek toe waar je vaak stopt.</string>
     <string name="places_more_for">Meer voor %1$s</string>
@@ -240,6 +243,7 @@
     <string name="places_address_label">Adres of plaats</string>
     <string name="places_selected">Gekozen: %1$s</string>
     <string name="places_save">Opslaan</string>
+    <string name="places_save_failed">Kon deze plaats niet op dit toestel opslaan. Probeer het opnieuw.</string>
     <string name="places_cancel">Annuleren</string>
     <string name="places_rename_title">Naam van plaats wijzigen</string>
 </resources>

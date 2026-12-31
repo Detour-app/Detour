@@ -7,6 +7,7 @@ import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.serialization.json.addJsonObject
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.put
+import okio.IOException
 
 /**
  * "Kerkstraat, Gent" for each saved place, so the Saved places list can say
@@ -83,7 +84,11 @@ object SavedPlaceLabels {
     // other's label.
     private fun write(change: (Map<Long, String>) -> Map<Long, String>) {
         val labels = _labels.updateAndGet(change)
-        accountFile(FILE_NAME).writeText(encodePlaceLabels(labels))
+        try {
+            accountFile(FILE_NAME).writeText(encodePlaceLabels(labels))
+        } catch (e: IOException) {
+            // inline: a cache the next fill rebuilds; the label still shows until then (#1324).
+        }
     }
 
     private fun read(): Map<Long, String> {

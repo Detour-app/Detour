@@ -6,6 +6,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.serialization.json.addJsonObject
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.put
+import okio.IOException
 
 /**
  * What a saved place is *to the rider* — not a label matched on its name.
@@ -98,7 +99,14 @@ object SavedPlaces {
         // renames keeps the kind it was promoted to instead of losing it the
         // next time the name no longer matches. write() re-sets _places.value,
         // which is harmless — it is the value we just set.
-        if (migrated) write(places)
+        if (migrated) {
+            try {
+                write(places)
+            } catch (e: IOException) {
+                // inline: nobody asked for this write. The list above already has
+                // the kinds, and the next edit or load persists them (#1324).
+            }
+        }
     }
 
     /** Drops this rider's places so the next [ensureLoaded] reads the new
@@ -164,16 +172,17 @@ object SavedPlaces {
      *  [mergeServerPlaces] for what survives from this device. */
     fun replaceFromServer(json: String, uploadedJson: String) {
         val places = placesAfterSync(json, uploadedJson, rawJson(), tombstones()) ?: return
-        loaded = true
         // write() persists an explicit kind for every row, so a server payload
         // written before the kind field existed is migrated the same way a local
         // file is — a reinstall that syncs down old rows gets the promotion once.
         write(places)
+        ensureLoaded() // see RouteStore.replaceFromServer
     }
 
+    /** See RouteStore.write: the file first, and only a loaded list is published. */
     private fun write(places: List<SavedPlace>) {
-        _places.value = places
         accountFile(FILE_NAME).writeText(encodeSavedPlaces(places))
+        if (loaded) _places.value = places
     }
 
     private fun tombstones(): Set<Long> {

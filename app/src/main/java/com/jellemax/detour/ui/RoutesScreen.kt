@@ -426,7 +426,11 @@ fun RoutesScreen(
     renaming?.let { route ->
         RenameRouteDialog(
             initial = route.name,
-            onSave = { RouteStore.rename(route.id, it); renaming = null },
+            onSave = { name ->
+                val saved = runCatching { RouteStore.rename(route.id, name) }.isSuccess
+                if (saved) renaming = null
+                saved
+            },
             onDismiss = { renaming = null },
         )
     }
@@ -435,7 +439,10 @@ fun RoutesScreen(
             title = stringResource(R.string.routes_delete_title),
             text = stringResource(R.string.routes_delete_text, route.name),
             confirmLabel = stringResource(R.string.routes_delete),
-            onConfirm = { RouteStore.remove(route.id) },
+            onConfirm = {
+                runCatching { RouteStore.remove(route.id) }
+                    .onFailure { messages.showError(context.getString(R.string.routes_delete_failed)) }
+            },
             onDismiss = { deleting = null },
         )
     }
@@ -582,22 +589,28 @@ private fun RouteThumbnail(polyline: List<LatLon>, modifier: Modifier = Modifier
     }
 }
 
+/** [onSave] returns whether the new name was stored; if not, the dialog stays open and says so. */
 @Composable
-private fun RenameRouteDialog(initial: String, onSave: (String) -> Unit, onDismiss: () -> Unit) {
+private fun RenameRouteDialog(initial: String, onSave: (String) -> Boolean, onDismiss: () -> Unit) {
     var name by remember { mutableStateOf(initial) }
+    var failed by remember { mutableStateOf(false) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.routes_rename_title)) },
         text = {
-            OutlinedTextField(
-                value = name,
-                onValueChange = { name = it },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-            )
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                // inline: inside an AlertDialog, where a snackbar would draw under it.
+                if (failed) DialogError(stringResource(R.string.routes_rename_failed))
+            }
         },
         confirmButton = {
-            TextButton(onClick = { onSave(name) }, enabled = name.isNotBlank()) {
+            TextButton(onClick = { failed = !onSave(name) }, enabled = name.isNotBlank()) {
                 Text(stringResource(R.string.routes_save))
             }
         },

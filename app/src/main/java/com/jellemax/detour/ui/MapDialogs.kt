@@ -106,28 +106,34 @@ private fun PermissionReason(name: String, why: String) {
     }
 }
 
-/** Name the current pin and save it as a shortcut. */
+/** Name the current pin and save it as a shortcut. [onSave] returns whether it
+ *  was stored; if not, the dialog stays open and says so. */
 @Composable
 internal fun SavePinDialog(
     suggestedName: String,
-    onSave: (String) -> Unit,
+    onSave: (String) -> Boolean,
     onDismiss: () -> Unit,
 ) {
     var name by remember { mutableStateOf(suggestedName) }
+    var failed by remember { mutableStateOf(false) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.map_save_place_title)) },
         text = {
-            OutlinedTextField(
-                value = name,
-                onValueChange = { name = it },
-                label = { Text(stringResource(R.string.map_save_place_name)) },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-            )
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    label = { Text(stringResource(R.string.map_save_place_name)) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                // inline: inside an AlertDialog, where a snackbar would draw under it.
+                if (failed) DialogError(stringResource(R.string.places_save_failed))
+            }
         },
         confirmButton = {
-            TextButton(onClick = { onSave(name) }, enabled = name.isNotBlank()) {
+            TextButton(onClick = { failed = !onSave(name) }, enabled = name.isNotBlank()) {
                 Text(stringResource(R.string.map_save))
             }
         },
@@ -179,8 +185,9 @@ internal fun MapScreenDialogs(
         SavePinDialog(
             suggestedName = s.destinationName?.takeIf { it != droppedPin } ?: "",
             onSave = { name ->
-                SavedPlaces.add(name, target)
-                s.savePinTarget = null
+                val saved = runCatching { SavedPlaces.add(name, target) }.isSuccess
+                if (saved) s.savePinTarget = null
+                saved
             },
             onDismiss = { s.savePinTarget = null },
         )
