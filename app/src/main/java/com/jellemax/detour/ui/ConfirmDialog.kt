@@ -39,3 +39,10 @@ internal fun ConfirmDialog(
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.confirm_cancel)) } },
     )
 }
+
+/** Why a dialog's own action failed, shown in its content while it stays open:
+ *  a snackbar would draw under the dialog window (§5.4). */
+@Composable
+internal fun DialogError(message: String) {
+    Text(message, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+}

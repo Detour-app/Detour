@@ -42,6 +42,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -95,6 +96,8 @@ fun SavedPlacesScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
     val here = fix?.let { LatLon(it.lat, it.lon) }
     val rows = remember(places, labels, here) { placesStateFrom(places, labels, here) }
 
+    val context = LocalContext.current
+    val messages = LocalAppMessages.current
     var addOpen by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<PlaceRow?>(null) }
     var deleting by remember { mutableStateOf<PlaceRow?>(null) }
@@ -139,7 +142,11 @@ fun SavedPlacesScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                             row = row,
                             menuOpen = menuOpenFor == row.id,
                             onMenuOpenChange = { open -> menuOpenFor = if (open) row.id else null },
-                            onSetKind = { menuOpenFor = null; SavedPlaces.setKind(row.id, it) },
+                            onSetKind = { kind ->
+                                menuOpenFor = null
+                                runCatching { SavedPlaces.setKind(row.id, kind) }
+                                    .onFailure { messages.showError(context.getString(R.string.places_save_failed)) }
+                            },
                             onRename = { menuOpenFor = null; editing = row },
                             onDelete = { menuOpenFor = null; deleting = row },
                         )
@@ -152,31 +159,17 @@ fun SavedPlacesScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
         }
     }
 
-    if (addOpen) {
-        AddPlaceDialog(
-            onSave = { name, picked ->
-                // The picked hit already names the place: label it now, no lookup.
-                val id = System.currentTimeMillis()
-                SavedPlaces.add(name, picked.location, id)
-                SavedPlaceLabels.put(id, picked.name)
-                addOpen = false
-            },
-            onDismiss = { addOpen = false },
-        )
-    }
-    editing?.let { row ->
-        RenameDialog(
-            initial = row.name,
-            onSave = { SavedPlaces.rename(row.id, it); editing = null },
-            onDismiss = { editing = null },
-        )
-    }
+    if (addOpen) AddPlaceDialog(onDismiss = { addOpen = false })
+    editing?.let { row -> RenameDialog(row, onDismiss = { editing = null }) }
     deleting?.let { row ->
         ConfirmDialog(
             title = stringResource(R.string.places_delete_title),
             text = stringResource(R.string.places_delete_text, row.name),
             confirmLabel = stringResource(R.string.places_delete),
-            onConfirm = { SavedPlaces.remove(row.id) },
+            onConfirm = {
+                runCatching { SavedPlaces.remove(row.id) }
+                    .onFailure { messages.showError(context.getString(R.string.places_delete_failed)) }
+            },
             onDismiss = { deleting = null },
         )
     }
@@ -313,15 +306,26 @@ private fun placeSearchStatus(search: SearchState): Int? = when {
     else -> null
 }
 
-/** Search an address, name it, save it. */
+/** Stores [picked] as a place called [name], then runs [onSaved]; false when it could not be written. */
+private fun savePlace(name: String, picked: GeocodeResult, onSaved: () -> Unit): Boolean {
+    val id = System.currentTimeMillis()
+    val saved = runCatching { SavedPlaces.add(name, picked.location, id) }.isSuccess
+    if (saved) {
+        onSaved()
+        // The picked hit already names the place: label it now, no lookup. Not part of
+        // `saved`: a retry over a lost label would add the place twice.
+        SavedPlaceLabels.put(id, picked.name)
+    }
+    return saved
+}
+
+/** Search an address, name it, save it. Stays open and says so when the save fails. */
 @Composable
-private fun AddPlaceDialog(
-    onSave: (String, GeocodeResult) -> Unit,
-    onDismiss: () -> Unit,
-) {
+private fun AddPlaceDialog(onDismiss: () -> Unit) {
     var name by remember { mutableStateOf("") }
     var query by remember { mutableStateOf("") }
     var picked by remember { mutableStateOf<GeocodeResult?>(null) }
+    var failed by remember { mutableStateOf(false) }
 
     // Picking a result writes its name into the box. Only clear `picked` once
     // the box no longer reads what was picked, or the pick undoes itself.
@@ -387,12 +391,14 @@ private fun AddPlaceDialog(
                         )
                     }
                 }
+                // inline: inside an AlertDialog, where a snackbar would draw under it.
+                if (failed) DialogError(stringResource(R.string.places_save_failed))
             }
         },
         confirmButton = {
             val chosen = picked
             TextButton(
-                onClick = { if (chosen != null) onSave(name, chosen) },
+                onClick = { if (chosen != null) failed = !savePlace(name, chosen, onSaved = onDismiss) },
                 enabled = chosen != null && name.isNotBlank(),
             ) { Text(stringResource(R.string.places_save)) }
         },
@@ -400,24 +406,34 @@ private fun AddPlaceDialog(
     )
 }
 
+/** Renames the place in [row]. Stays open and says so when the save fails. */
 @Composable
-private fun RenameDialog(initial: String, onSave: (String) -> Unit, onDismiss: () -> Unit) {
-    var name by remember { mutableStateOf(initial) }
+private fun RenameDialog(row: PlaceRow, onDismiss: () -> Unit) {
+    var name by remember { mutableStateOf(row.name) }
+    var failed by remember { mutableStateOf(false) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.places_rename_title)) },
         text = {
-            OutlinedTextField(
-                value = name,
-                onValueChange = { name = it },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-            )
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                // inline: inside an AlertDialog, where a snackbar would draw under it.
+                if (failed) DialogError(stringResource(R.string.places_save_failed))
+            }
         },
         confirmButton = {
-            TextButton(onClick = { onSave(name) }, enabled = name.isNotBlank()) {
-                Text(stringResource(R.string.places_save))
-            }
+            TextButton(
+                onClick = {
+                    val saved = runCatching { SavedPlaces.rename(row.id, name) }.isSuccess
+                    if (saved) onDismiss() else failed = true
+                },
+                enabled = name.isNotBlank(),
+            ) { Text(stringResource(R.string.places_save)) }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.places_cancel)) } },
     )

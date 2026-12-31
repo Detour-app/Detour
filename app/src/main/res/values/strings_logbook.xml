@@ -203,6 +203,7 @@
     <string name="routes_delete_title">Delete route?</string>
     <string name="routes_delete_text">\"%1$s\" will be removed from this device.</string>
     <string name="routes_delete">Delete</string>
+    <string name="routes_delete_failed">Could not delete this route from this device.</string>
     <string name="routes_sent">Sent \"%1$s\" to %2$s</string>
     <string name="routes_more_for">More for %1$s</string>
     <string name="routes_more">More options</string>
@@ -212,6 +213,7 @@
     <string name="routes_export">Save GPX to device…</string>
     <string name="routes_send_friend">Send to a friend</string>
     <string name="routes_rename_title">Rename route</string>
+    <string name="routes_rename_failed">Could not rename this route on this device. Try again.</string>
     <string name="routes_save">Save</string>
     <string name="routes_cancel">Cancel</string>
     <string name="routes_no_friends">Add a friend first, on the Friends screen.</string>
@@ -226,6 +228,7 @@
     <string name="places_delete_title">Delete this place?</string>
     <string name="places_delete_text">\"%1$s\" will be removed from this device. This can\'t be undone.</string>
     <string name="places_delete">Delete</string>
+    <string name="places_delete_failed">Could not delete this place from this device.</string>
     <string name="places_empty_title">No saved places yet</string>
     <string name="places_empty_text">Add Home, Work, or anywhere you stop often.</string>
     <string name="places_more_for">More for %1$s</string>
@@ -241,6 +244,7 @@
     <string name="places_address_label">Address or place</string>
     <string name="places_selected">Selected: %1$s</string>
     <string name="places_save">Save</string>
+    <string name="places_save_failed">Could not save this place to this device. Try again.</string>
     <string name="places_cancel">Cancel</string>
     <string name="places_rename_title">Rename place</string>
 </resources>
