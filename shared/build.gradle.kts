@@ -47,7 +47,7 @@ kotlin {
             // ContentEncoding (transparent gzip on responses) ships separately
             // from core.
             implementation("io.ktor:ktor-client-encoding:3.6.3")
-            implementation("com.squareup.okio:okio:3.18.2")
+            implementation("com.squareup.okio:okio:3.19.0")
             // The auto-theme's local clock hour and the nav ETA's zone;
             // java.util.Calendar has no common equivalent. `implementation` is
             // enough only because no *public* declaration a consumer calls
@@ -70,7 +70,7 @@ kotlin {
             // and pinned to the version commonMain already uses for okio
             // itself. This is what finally makes Platform.kt's "a fake in
             // tests" true — nothing had ever supplied one.
-            implementation("com.squareup.okio:okio-fakefilesystem:3.18.2")
+            implementation("com.squareup.okio:okio-fakefilesystem:3.19.0")
         }
     }
 }
