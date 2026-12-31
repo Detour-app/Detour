@@ -75,7 +75,7 @@ services:
   # ---------------------------------------------------------------------------
   osm-maxspeed:
     # The full image, not -slim, as tools/dev-rig runs the importers.
-    image: python:3.12-bookworm
+    image: python:3.15-bookworm
     restart: "no"
     # Root, as osm-extract: it writes beside that container's download.
     user: "0:0"
