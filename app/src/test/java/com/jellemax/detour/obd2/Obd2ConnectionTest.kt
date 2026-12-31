@@ -286,13 +286,13 @@ class Obd2ConnectionTest {
 
     // --- probePidCycle: probe-and-latch state machine (#103) ------------------
 
-    private val PROBING = Obd2Connection.PidProbe.Probing()
+    private val probing = Obd2Connection.PidProbe.Probing()
 
     @Test
     fun probeLatchesToPrimaryOnADataFrame() {
         val input = streamOf("41 5E 00 40\r\r>") // a 015E fuel-rate frame
         val cycle = Obd2Connection.probePidCycle(
-            input, ByteArrayOutputStream(), PROBING,
+            input, ByteArrayOutputStream(), probing,
             primary = Obd2Pids.PID_FUEL_RATE, fallback = Obd2Pids.PID_MAF,
             maxCycles = Obd2Connection.PID_PROBE_MAX_CYCLES,
         )
@@ -306,7 +306,7 @@ class Obd2ConnectionTest {
         // only after that poll returns, so the same cycle re-polls and latches it.
         val input = SequentialResponseStream(listOf("NO DATA\r\r>", "41 10 1A F0\r\r>"))
         val cycle = Obd2Connection.probePidCycle(
-            input, ByteArrayOutputStream(), PROBING,
+            input, ByteArrayOutputStream(), probing,
             primary = Obd2Pids.PID_FUEL_RATE, fallback = Obd2Pids.PID_MAF,
             maxCycles = Obd2Connection.PID_PROBE_MAX_CYCLES,
         )
@@ -318,7 +318,7 @@ class Obd2ConnectionTest {
     fun probeGoesUnsupportedWhenBothPidsAnswerUnsupported() {
         val input = SequentialResponseStream(listOf("NO DATA\r\r>", "NO DATA\r\r>"))
         val cycle = Obd2Connection.probePidCycle(
-            input, ByteArrayOutputStream(), PROBING,
+            input, ByteArrayOutputStream(), probing,
             primary = Obd2Pids.PID_THROTTLE_REL, fallback = Obd2Pids.PID_THROTTLE,
             maxCycles = Obd2Connection.PID_PROBE_MAX_CYCLES,
         )
@@ -331,7 +331,7 @@ class Obd2ConnectionTest {
         // lambda (0144) has no alternative PID — fallback is null.
         val input = streamOf("NO DATA\r\r>")
         val cycle = Obd2Connection.probePidCycle(
-            input, ByteArrayOutputStream(), PROBING,
+            input, ByteArrayOutputStream(), probing,
             primary = "0144", fallback = null,
             maxCycles = Obd2Connection.PID_PROBE_MAX_CYCLES,
         )
@@ -357,7 +357,7 @@ class Obd2ConnectionTest {
         // rather than concluding either PID is unsupported.
         val input = SequentialResponseStream(listOf("NO DATA\r\r>"))
         val cycle = Obd2Connection.probePidCycle(
-            input, ByteArrayOutputStream(), PROBING,
+            input, ByteArrayOutputStream(), probing,
             primary = Obd2Pids.PID_FUEL_RATE, fallback = Obd2Pids.PID_MAF,
             maxCycles = Obd2Connection.PID_PROBE_MAX_CYCLES,
         )

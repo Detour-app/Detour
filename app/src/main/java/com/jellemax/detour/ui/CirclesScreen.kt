@@ -50,6 +50,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -307,8 +308,9 @@ fun CircleDetailScreen(
     StaleLoadErrorEffect(state.loadError, state.loadedAtMs != null) { CirclesStore.reload() }
     val appContext = context.applicationContext
 
+    val currentOnBack by rememberUpdatedState(onBack)
     LaunchedEffect(circle, state.circles, state.busy) {
-        if (circle == null && state.circles.isNotEmpty() && !state.busy) onBack()
+        if (circle == null && state.circles.isNotEmpty() && !state.busy) currentOnBack()
     }
 
     // Nothing clears selectedId on the way out, and that matches what the app

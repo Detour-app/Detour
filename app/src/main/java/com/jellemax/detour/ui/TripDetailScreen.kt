@@ -53,6 +53,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -480,7 +481,7 @@ fun TripDetailScreen(
     val canReplay = (trace?.size ?: 0) >= 2 && rideDurationMs > 0L
 
     var replaying by remember { mutableStateOf(false) }
-    var rideElapsedMs by remember { mutableStateOf(0.0) }
+    var rideElapsedMs by remember { mutableDoubleStateOf(0.0) }
     var speedIndex by remember { mutableIntStateOf(0) }
     // Turned off for good the moment the user drags the map — see the touch
     // listener below. Deliberately doesn't turn back on by itself: fighting a
