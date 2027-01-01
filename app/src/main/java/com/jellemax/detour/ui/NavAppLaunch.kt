@@ -47,20 +47,20 @@ import com.jellemax.detour.data.TravelMode
 private fun launchNav(
     context: Context,
     app: Settings.NavApp,
-    destination: LatLon?,
-    route: List<LatLon>?,
-    origin: LatLon?,
-    mode: TravelMode,
+    target: NavTarget,
     onNavigateInApp: () -> Unit,
     onNavigate: () -> Unit,
 ) {
+    val destination = target.destination
+    val route = target.route
+    val origin = target.origin
     when (app) {
         Settings.NavApp.IN_APP -> onNavigateInApp()
         Settings.NavApp.GOOGLE_MAPS -> {
             onNavigate()
             // Waze can't take multi-waypoint routes; Google Maps only.
             if (route != null && origin != null) navigateRoundTrip(context, origin, route)
-            else destination?.let { navigateGoogleMaps(context, it, mode) }
+            else destination?.let { navigateGoogleMaps(context, it, target.mode) }
         }
         Settings.NavApp.WAZE -> { onNavigate(); destination?.let { navigateWaze(context, it) } }
         Settings.NavApp.OTHER -> { onNavigate(); destination?.let { navigateGeo(context, it) } }
@@ -75,13 +75,12 @@ private fun launchNav(
 private fun navAppUsableDirectly(
     app: Settings.NavApp,
     inAppAvailable: Boolean,
-    route: List<LatLon>?,
-    origin: LatLon?,
+    target: NavTarget,
 ): Boolean = when (app) {
     Settings.NavApp.ASK -> false
     Settings.NavApp.IN_APP -> inAppAvailable
     Settings.NavApp.GOOGLE_MAPS -> true
-    Settings.NavApp.WAZE, Settings.NavApp.OTHER -> !(route != null && origin != null)
+    Settings.NavApp.WAZE, Settings.NavApp.OTHER -> !target.roundTrip
 }
 
 private const val WAZE_PACKAGE = "com.waze"
@@ -108,18 +107,14 @@ private fun handleGoTap(
     context: Context,
     preferred: Settings.NavApp,
     inAppAvailable: Boolean,
-    destination: LatLon?,
-    route: List<LatLon>?,
-    origin: LatLon?,
-    mode: TravelMode,
-    onNavigateInApp: () -> Unit,
-    onNavigate: () -> Unit,
+    target: NavTarget,
+    launch: (Settings.NavApp) -> Unit,
     openMenu: () -> Unit,
 ) {
     if (navAppInstalled(context, preferred) &&
-        navAppUsableDirectly(preferred, inAppAvailable, route, origin)
+        navAppUsableDirectly(preferred, inAppAvailable, target)
     ) {
-        launchNav(context, preferred, destination, route, origin, mode, onNavigateInApp, onNavigate)
+        launch(preferred)
     } else {
         openMenu()
     }
@@ -130,19 +125,15 @@ private fun handleGoTap(
  *  place, and stays there if a second trigger is ever added back. */
 @Composable
 private fun ColumnScope.NavMenuItems(
-    destination: LatLon?,
-    route: List<LatLon>?,
-    origin: LatLon?,
-    mode: TravelMode,
+    target: NavTarget,
     inAppAvailable: Boolean,
-    onNavigateInApp: () -> Unit,
-    onNavigate: () -> Unit,
+    launch: (Settings.NavApp) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
     fun pick(app: Settings.NavApp) {
         onDismiss()
-        launchNav(context, app, destination, route, origin, mode, onNavigateInApp, onNavigate)
+        launch(app)
     }
     if (inAppAvailable) {
         DropdownMenuItem(
@@ -150,7 +141,7 @@ private fun ColumnScope.NavMenuItems(
             onClick = { pick(Settings.NavApp.IN_APP) },
         )
     }
-    if (route != null && origin != null) {
+    if (target.roundTrip) {
         DropdownMenuItem(
             text = { Text(stringResource(R.string.nav_google_maps_round_trip)) },
             onClick = { pick(Settings.NavApp.GOOGLE_MAPS) },
@@ -175,14 +166,9 @@ private fun ColumnScope.NavMenuItems(
 
 /** "Start" button with a chooser for the navigation app. */
 @OptIn(ExperimentalFoundationApi::class)
-// The tap needs the target, both hand-offs and the fill; none is one concern's state to hoist (§8.4).
-@Suppress("LongParameterList")
 @Composable
 internal fun NavButton(
-    destination: LatLon?,
-    route: List<LatLon>?,
-    origin: LatLon?,
-    mode: TravelMode,
+    target: NavTarget,
     inAppAvailable: Boolean,
     onNavigateInApp: () -> Unit,
     onNavigate: () -> Unit,
@@ -192,7 +178,10 @@ internal fun NavButton(
     var menuOpen by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val preferred by Settings.preferredNavApp.collectAsStateWithLifecycle()
-    val enabled = destination != null || (route != null && origin != null)
+    val enabled = target.destination != null || target.roundTrip
+    val launch = { app: Settings.NavApp ->
+        launchNav(context, app, target, onNavigateInApp, onNavigate)
+    }
     Box(modifier) {
         Surface(
             modifier = Modifier
@@ -201,8 +190,9 @@ internal fun NavButton(
                 .combinedClickable(
                     enabled = enabled,
                     onClick = {
-                        handleGoTap(context, preferred, inAppAvailable, destination, route, origin,
-                            mode, onNavigateInApp, onNavigate) { menuOpen = true }
+                        handleGoTap(context, preferred, inAppAvailable, target, launch) {
+                            menuOpen = true
+                        }
                     },
                     onLongClick = { menuOpen = true },
                 ),
@@ -226,8 +216,7 @@ internal fun NavButton(
             }
         }
         DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-            NavMenuItems(destination, route, origin, mode, inAppAvailable,
-                onNavigateInApp, onNavigate) { menuOpen = false }
+            NavMenuItems(target, inAppAvailable, launch) { menuOpen = false }
         }
     }
 }
