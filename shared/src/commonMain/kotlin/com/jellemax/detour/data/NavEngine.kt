@@ -287,20 +287,26 @@ object NavEngine {
                 val t = if (segment <= 0.0) 0.0 else (target - walked) / segment
                 val at = interpolate(line[i], line[i + 1], t)
                 behind.add(at)
-                // The cut point opens the far half. Skip the vertex it landed
-                // on when it landed *on* one, or the ahead line starts with the
-                // same point twice — and at the very last vertex that leaves
-                // one point, which is not a line at all.
-                val ahead = ArrayList<LatLon>(line.size - i)
-                ahead.add(at)
-                for (j in (if (t >= 1.0) i + 2 else i + 1) until line.size) ahead.add(line[j])
-                return Cut(behind, if (ahead.size >= 2) ahead else emptyList())
+                // Skip the vertex the cut landed on when it landed *on* one, or
+                // the ahead line starts with the same point twice.
+                return Cut(behind, aheadOf(line, at, if (t >= 1.0) i + 2 else i + 1))
             }
             walked += segment
             behind.add(line[i + 1])
         }
         // Rounding only: the loop above returns for every fraction under 1.
         return Cut(behind, emptyList())
+    }
+
+    /** [cut]'s far half: the cut point [at] opens it, then [line] from index
+     *  [next] on. Empty when a cut at the very last vertex leaves only [at],
+     *  which is not a line at all. */
+    private fun aheadOf(line: List<LatLon>, at: LatLon, next: Int): List<LatLon> {
+        if (next >= line.size) return emptyList()
+        val ahead = ArrayList<LatLon>(line.size - next + 1)
+        ahead.add(at)
+        for (j in next until line.size) ahead.add(line[j])
+        return ahead
     }
 
     /** The part of [line] behind you at [fraction] — [cut]'s near half. */

@@ -362,6 +362,15 @@ class NavEngineTest {
     }
 
     @Test
+    fun cutOnAVertexDoesNotRepeatItInTheAheadHalf() {
+        // Two equal segments, so half way is exactly the middle vertex.
+        val line = listOf(LatLon(0.0, 0.0), LatLon(0.0, 1.0), LatLon(0.0, 2.0))
+        val cut = NavEngine.cut(line, 0.5)
+        assertEquals(line.take(2), cut.behind)
+        assertEquals(line.drop(1), cut.ahead)
+    }
+
+    @Test
     fun cutGivesTheWholeLineToWhicheverSideOwnsIt() {
         // Nothing driven: it is all still ahead, and there is no behind to draw.
         assertTrue(NavEngine.cut(straightLine, 0.0).behind.isEmpty())
