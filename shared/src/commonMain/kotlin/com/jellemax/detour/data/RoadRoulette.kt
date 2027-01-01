@@ -147,24 +147,8 @@ object RoadRoulette {
         explored: ExploredArea? = null,
         minRadiusMeters: Double = 0.0,
     ): LatLon? {
-        data class Segment(val a: LatLon, val b: LatLon, val weight: Double)
-
-        val segments = ArrayList<Segment>()
-        for (way in ways) {
-            val pts = way.points
-            for (i in 0 until pts.size - 1) {
-                val a = pts[i]
-                val b = pts[i + 1]
-                val mid = LatLon((a.lat + b.lat) / 2, (a.lon + b.lon) / 2)
-                val dist = distanceMeters(center, mid)
-                if (dist in minRadiusMeters..radiusMeters &&
-                    (bearingDeg == null || withinWedge(center, mid, bearingDeg, 50.0))
-                ) {
-                    val factor = if (explored?.isExplored(mid) == true)
-                        ExploredArea.EXPLORED_WEIGHT else 1.0
-                    segments.add(Segment(a, b, distanceMeters(a, b) * factor))
-                }
-            }
+        val segments = ways.flatMap {
+            weightedSegments(it, center, radiusMeters, bearingDeg, explored, minRadiusMeters)
         }
         if (segments.isEmpty()) return null
 
@@ -182,6 +166,35 @@ object RoadRoulette {
             pick -= seg.weight
         }
         return segments.last().b
+    }
+
+    private data class Segment(val a: LatLon, val b: LatLon, val weight: Double)
+
+    /** The segments of [way] that [pickPoint] may land on, in order, each with its weight. */
+    private fun weightedSegments(
+        way: OverpassWay,
+        center: LatLon,
+        radiusMeters: Double,
+        bearingDeg: Double?,
+        explored: ExploredArea?,
+        minRadiusMeters: Double,
+    ): List<Segment> {
+        val segments = ArrayList<Segment>()
+        val pts = way.points
+        for (i in 0 until pts.size - 1) {
+            val a = pts[i]
+            val b = pts[i + 1]
+            val mid = LatLon((a.lat + b.lat) / 2, (a.lon + b.lon) / 2)
+            val dist = distanceMeters(center, mid)
+            if (dist in minRadiusMeters..radiusMeters &&
+                (bearingDeg == null || withinWedge(center, mid, bearingDeg, 50.0))
+            ) {
+                val factor = if (explored?.isExplored(mid) == true)
+                    ExploredArea.EXPLORED_WEIGHT else 1.0
+                segments.add(Segment(a, b, distanceMeters(a, b) * factor))
+            }
+        }
+        return segments
     }
 
     /**

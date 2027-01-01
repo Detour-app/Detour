@@ -71,15 +71,18 @@ data class Municipality(
         var inside = false
         for (ring in rings) {
             for (i in ring.indices) {
-                val a = ring[i]
-                val b = ring[(i + 1) % ring.size] // implicit closing segment
-                if ((a.lat > p.lat) != (b.lat > p.lat)) {
-                    val x = a.lon + (p.lat - a.lat) / (b.lat - a.lat) * (b.lon - a.lon)
-                    if (x > p.lon) inside = !inside
-                }
+                val next = ring[(i + 1) % ring.size] // implicit closing segment
+                if (rayCrosses(p, ring[i], next)) inside = !inside
             }
         }
         return inside
+    }
+
+    /** Whether the ray going east from [p] crosses the edge from [a] to [b]. */
+    private fun rayCrosses(p: LatLon, a: LatLon, b: LatLon): Boolean {
+        if ((a.lat > p.lat) == (b.lat > p.lat)) return false
+        val x = a.lon + (p.lat - a.lat) / (b.lat - a.lat) * (b.lon - a.lon)
+        return x > p.lon
     }
 
     private fun gridInterior(): Set<Long> {
