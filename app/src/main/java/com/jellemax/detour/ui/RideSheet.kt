@@ -164,12 +164,14 @@ internal fun DriveSheet(
                         subtitle = go.route?.distanceMeters?.let { formatDistanceKm(it) },
                     )
                     NavButton(
-                        destination = go.destination,
-                        // Only a loop (no destination) hands off as a round trip; a
-                        // destination's route, a pick's preview included (#1027), is A→B.
-                        route = go.route?.waypoints?.takeIf { go.destination == null },
-                        origin = go.origin,
-                        mode = go.mode,
+                        target = NavTarget(
+                            destination = go.destination,
+                            // Only a loop (no destination) hands off as a round trip; a
+                            // destination's route, a pick's preview included (#1027), is A→B.
+                            route = go.route?.waypoints?.takeIf { go.destination == null },
+                            origin = go.origin,
+                            mode = go.mode,
+                        ),
                         inAppAvailable = go.inAppAvailable,
                         onNavigateInApp = go.onNavigateInApp,
                         onNavigate = go.onNavigate,

@@ -183,10 +183,7 @@ internal fun NavigationDock(
                 // remembered-app tap, the chooser and the launch; the trip
                 // starts on go.onNavigate when it hands off.
                 NavButton(
-                    destination = go.destination,
-                    route = go.route?.waypoints,
-                    origin = go.origin,
-                    mode = go.mode,
+                    target = NavTarget(go.destination, go.route?.waypoints, go.origin, go.mode),
                     inAppAvailable = false,
                     onNavigateInApp = go.onNavigateInApp,
                     onNavigate = go.onNavigate,

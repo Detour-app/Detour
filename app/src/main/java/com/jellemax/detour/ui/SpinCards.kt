@@ -525,10 +525,7 @@ internal fun SpinSheet(
             // auto-detect (on by default) already covers recording with no
             // destination. (#272)
             NavButton(
-                destination = destination,
-                route = route?.waypoints,
-                origin = origin,
-                mode = mode,
+                target = NavTarget(destination, route?.waypoints, origin, mode),
                 inAppAvailable = inAppAvailable,
                 onNavigateInApp = onNavigateInApp,
                 onNavigate = onNavigate,
