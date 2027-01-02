@@ -32,7 +32,7 @@ object Push {
 
     /** Register the current FCM token, if signed in with a server configured and
      *  FCM available. A no-op when any precondition is unmet, so it is safe to
-     *  call unconditionally on app start and after sign-in. */
+     *  call unconditionally on app start, after sign-in and after a server change. */
     fun refresh(context: Context) {
         if (!available(context) || !Account.signedIn || !SyncClient.configured()) return
         scope.launch {

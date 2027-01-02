@@ -2622,7 +2622,8 @@ import (`probeQuietly`), while iOS has nothing from the new server until the nex
 The fix is all three: run `probeCapabilities` at app start and after a server change, as Android
 does; add the prompt that accepts or declines an announcement (`AnnouncedServicePrompt` in
 `SettingsServers.kt` is Android's); and add a field to type the routing address, since a plain-HTTP
-or non-announcing server produces no announcement a prompt could accept. Not checked: whether any iOS build is live; if none is, this waits for the unpark.
+or non-announcing server produces no announcement a prompt could accept. Not checked: whether any
+iOS build is live; if none is, this waits for the unpark.
 
 **Fence.**
 
