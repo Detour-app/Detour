@@ -447,4 +447,30 @@ class CapabilitiesTest {
         assertFalse(Capabilities.isDiscoveryDocument("<html>sign in</html>"), "a gateway page is not one")
         assertFalse(Capabilities.isDiscoveryDocument("""{"issuer":""}"""))
     }
+
+    // --- An answer that lands after the rider switched servers (#1331) ------
+
+    @Test
+    fun anAnswerFromTheStillConfiguredServerApplies() {
+        assertTrue(Capabilities.stillFrom("https://a.example", ServerConfig(url = "https://a.example/")))
+    }
+
+    @Test
+    fun anAnswerFromTheServerTheRiderJustLeftDoesNotApply() {
+        assertFalse(Capabilities.stillFrom("https://a.example", ServerConfig(url = "https://b.example")))
+        // Same general address, but the API now has its own.
+        val split = ServerConfig(url = "https://a.example", apiUrl = "https://api.b.example")
+        assertFalse(Capabilities.stillFrom("https://a.example", split))
+    }
+
+    @Test
+    fun anAnswerFromARemovedServerDoesNotApply() {
+        assertFalse(Capabilities.stillFrom("https://a.example", null))
+    }
+
+    @Test
+    fun changingAnotherServicesAddressMidProbeKeepsTheAnswer() {
+        val config = ServerConfig(url = "https://a.example", routingUrl = "https://gh.example")
+        assertTrue(Capabilities.stillFrom("https://a.example", config))
+    }
 }

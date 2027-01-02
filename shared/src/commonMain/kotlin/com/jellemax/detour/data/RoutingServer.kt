@@ -720,14 +720,15 @@ object RoutingServer {
      * stored feature list never stands beside routing state from no probe.
      *
      * A null [fetched] (failed or unparseable) changes nothing, so an offline
-     * rider keeps an accepted base. Features go last: a stored list is what
+     * rider keeps an accepted base. Nor does an answer from an [api] the rider
+     * has since left ([Capabilities.stillFrom]). Features go last: a stored list is what
      * [routingResolved] reads as "probed", and then trusts a blank routing
      * announcement as "none"; written first, a process death in between would
      * leave the rider without routing until the next start. Each put commits
      * the whole prefs file, so a later one on disk carries the earlier.
      */
     internal fun rememberProbe(fetched: ServerCapabilities?, api: String) {
-        if (fetched == null) return
+        if (fetched == null || !Capabilities.stillFrom(api, loadCustom())) return
         rememberAnnouncedService(ROUTING_KEYS, fetched.routingBaseUrl, api)
         rememberAnnouncedService(GEOCODER_KEYS, fetched.geocoderBaseUrl, api)
         rememberAnnouncedService(CAMERAS_KEYS, fetched.camerasBaseUrl, api)
