@@ -3,6 +3,7 @@ package com.jellemax.detour.data
 import android.content.Context
 import android.util.Log
 import com.jellemax.detour.notif.CircleNotifyService
+import com.jellemax.detour.notif.Push
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -19,7 +20,7 @@ private const val TAG = "ServerProbe"
 private val probeScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
 /**
- * Fire-and-forget [RoutingServer.probeCapabilities], then
+ * Fire-and-forget [RoutingServer.probeCapabilities], then [Push.refresh] and
  * [CircleNotifyService.refresh], because what the server can do decides which
  * transport carries circle events. For app start and for every change of the
  * configured server, which drops what the previous one announced (#1331).
@@ -28,6 +29,10 @@ fun RoutingServer.probeQuietly(context: Context) {
     val appContext = context.applicationContext
     probeScope.launch {
         runCatching { probeCapabilities() }
+        // Before the line that may stop the relay in favour of push: a server
+        // just switched to doesn't know this device's token yet. Registering is
+        // an upsert, so the repeat at app start costs one request.
+        Push.refresh(appContext)
         try {
             CircleNotifyService.refresh(appContext)
         } catch (e: IllegalStateException) {

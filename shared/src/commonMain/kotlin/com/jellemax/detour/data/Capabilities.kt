@@ -233,7 +233,7 @@ internal object Capabilities {
      * server. A probe can wait ten seconds, and a save or removal in that time
      * would otherwise file the old server's addresses under the new one (#1331).
      */
-    internal fun stillFrom(askedApi: String, custom: ServerConfig?): Boolean =
+    fun stillFrom(askedApi: String, custom: ServerConfig?): Boolean =
         RoutingServer.apiBase(custom) == askedApi
 
     /**
