@@ -124,7 +124,7 @@ class CircleNotifyService : Service() {
          *
          * An unprobed server (null, not an empty list) reads as "no": today's
          * behaviour is what a device falls back to while it does not know, and
-         * `MainActivity` re-runs this the moment the probe lands.
+         * `probeQuietly` re-runs this the moment the probe lands.
          */
         private fun pushCovers(context: Context): Boolean =
             Push.available(context) && RoutingServer.hasFeature(ServerFeature.PUSH_ANDROID)

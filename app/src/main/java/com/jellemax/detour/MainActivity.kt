@@ -72,6 +72,7 @@ import com.jellemax.detour.data.AuthException
 import com.jellemax.detour.data.ConvoyJoinStore
 import com.jellemax.detour.data.FeatureFlags
 import com.jellemax.detour.data.Flag
+import com.jellemax.detour.data.probeQuietly
 import com.jellemax.detour.data.refreshQuietly
 import com.jellemax.detour.data.runBackfillQuietly
 import com.jellemax.detour.data.RouteStore
@@ -164,10 +165,7 @@ class MainActivity : ComponentActivity() {
         // network round trip, and the line above has already made the decision
         // from the last answer. This one only corrects it — a deployment that
         // has since been given (or stripped of) Firebase credentials.
-        lifecycleScope.launch {
-            runCatching { RoutingServer.probeCapabilities() }
-            CircleNotifyService.refresh(this@MainActivity)
-        }
+        RoutingServer.probeQuietly(this)
         // Which avoid options the routing graph can honour (#587), read
         // synchronously by every routing request. Its own launch so a slow
         // routing server can't hold up the transport decision above.

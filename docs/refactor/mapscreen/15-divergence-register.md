@@ -2616,7 +2616,10 @@ that goes depends on where the routing address is:
   signing in fresh, has no routing and no way to set one. Signing in again and a startup probe
   don't cure it.
 
-The fix is all three: run `probeCapabilities` at app start, as Android does; add the prompt that
+A server switch is the same gap: since `#1331` Android probes after every save, removal and config
+import (`probeQuietly`), while iOS has nothing from the new server until the next sign-in.
+
+The fix is all three: run `probeCapabilities` at app start and after a server change, as Android does; add the prompt that
 accepts or declines an announcement (`SettingsServers.kt:331` is Android's); and add a field to type
 the routing address, since a plain-HTTP or non-announcing server produces no announcement a prompt
 could accept. Not checked: whether any iOS build is live; if none is, this waits for the unpark.

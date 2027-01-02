@@ -134,6 +134,9 @@ object Oidc {
             fetchedAnswers = Capabilities.displaces(fetched, stored) &&
                 Capabilities.discoveryAnswers(fetched, headers),
         )
+        // The rider switched servers while this waited: this realm is the old
+        // server's, so store nothing and answer for the one configured now.
+        if (!Capabilities.stillFrom(api, RoutingServer.loadCustom())) return issuer()
         // Writes only on a change, and clears the session when the change is a
         // change of realm — see [RoutingServer.rememberDiscoveredIssuer].
         RoutingServer.rememberDiscoveredIssuer(discovered)

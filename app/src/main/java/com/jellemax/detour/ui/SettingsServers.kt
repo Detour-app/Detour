@@ -41,6 +41,7 @@ import com.jellemax.detour.data.RoutingServer
 import com.jellemax.detour.data.ServerConfig
 import com.jellemax.detour.data.Settings
 import com.jellemax.detour.data.SyncClient
+import com.jellemax.detour.data.probeQuietly
 import com.jellemax.detour.presentation.ServersSyncState
 import com.jellemax.detour.presentation.failureText
 import com.jellemax.detour.presentation.fileFailureText
@@ -257,6 +258,7 @@ private fun ConfigFileButtons(
     fun runImport(uri: Uri) {
         try {
             ConfigFile.import(context, uri)
+            RoutingServer.probeQuietly(context)
             // An import writes RoutingServer behind the Server card's back,
             // so the card is told to re-read. Without this the status row,
             // the address fields and the Remove button all keep showing the
@@ -305,6 +307,7 @@ private fun ServerSection(
     onCustomChange: (ServerConfig?) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val context = LocalContext.current
     // One draft, not five loose `var`s. Every edit is a `copy(name = …)`, so an
     // address still cannot land in the wrong slot — which is what the old
     // save call's named arguments were guarding against, now guaranteed by
@@ -316,12 +319,13 @@ private fun ServerSection(
     var draft by remember(custom) { mutableStateOf(custom ?: ServerConfig()) }
     var saved by remember { mutableStateOf(false) }
     var invalid by remember { mutableStateOf<String?>(null) }
-    // Read once and cleared locally on a tap, rather than re-read from prefs:
-    // the whole point of the accept/decline pair (#177) is a one-time prompt,
-    // and re-reading after a state-changing tap would just show it again for
-    // the instant before the next composition catches up.
-    var pendingRouting by remember { mutableStateOf(RoutingServer.pendingRoutingAnnouncement()) }
-    var pendingGeocoder by remember { mutableStateOf(RoutingServer.pendingGeocoderAnnouncement()) }
+    // Re-read when a probe lands, so a server saved on this screen can ask here
+    // (#1331). Still cleared locally on a tap: the accept/decline pair (#177) is
+    // a one-time prompt, and waiting for the revision would leave it up for the
+    // instant before the next composition catches up.
+    val revision by RoutingServer.revision.collectAsStateWithLifecycle()
+    var pendingRouting by remember(revision) { mutableStateOf(RoutingServer.pendingRoutingAnnouncement()) }
+    var pendingGeocoder by remember(revision) { mutableStateOf(RoutingServer.pendingGeocoderAnnouncement()) }
     // Opens already expanded when anything inside it is set, so a split
     // deployment does not look unconfigured on the way back in. A stored
     // realm (#354) is not among them: it has no field to show any more.
@@ -384,6 +388,7 @@ private fun ServerSection(
                 )
                 val next = if (addresses.all { it.isBlank() }) null else draft.copy(enabled = true)
                 if (next == null) RoutingServer.clearCustom() else RoutingServer.save(next)
+                RoutingServer.probeQuietly(context)
                 onCustomChange(next)
                 saved = true
             }) { Text(stringResource(if (saved) R.string.settings_saved else R.string.settings_save_server)) }
@@ -392,6 +397,7 @@ private fun ServerSection(
                     builtInAvailable = builtInAvailable,
                     onRemove = {
                         RoutingServer.clearCustom()
+                        RoutingServer.probeQuietly(context)
                         onCustomChange(null)
                         saved = true
                     },
